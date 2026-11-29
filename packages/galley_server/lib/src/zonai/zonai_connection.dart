@@ -23,7 +23,7 @@ import 'zonai_tables.dart';
 /// a request through it. Rejected: [ZonaiStorage.none], which asserts on the first of those
 /// writes; and zonai_client's `ZonaiClient`, whose interceptor sends the token it stored last,
 /// which would make every store share one user's session.
-final class ZonaiConnection {
+final class ZonaiConnection implements GalleyConnection {
   /// The server at [url], reached through [client] (package:http's default when null).
   factory ZonaiConnection(Uri url, {http.Client? client}) {
     final retrying = RetryingClient(client ?? http.Client());
@@ -46,10 +46,11 @@ final class ZonaiConnection {
   final http.Client _http;
   final Server _server;
 
-  /// Signing in to it.
+  @override
   late final GalleyAuth auth = ZonaiAuth(_server.auth);
 
   /// Its rows and bytes, as [session]'s user.
+  @override
   GalleyStore as(Session session) =>
       ZonaiStore(_server.db, FrontDoorFiles(_http, server: url, token: session.token), session);
 
@@ -58,6 +59,6 @@ final class ZonaiConnection {
   /// front door has only the token the request carried.
   ZonaiTables tables(String token) => ZonaiTables(_server.db, token: token);
 
-  /// Closes the connection; nothing is sent after.
+  @override
   void close() => _http.close();
 }

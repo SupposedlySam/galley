@@ -6,7 +6,6 @@ import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 import 'package:galley_core/galley_core.dart';
 import 'package:galley_server/galley_server.dart';
-import 'package:http/http.dart' as http;
 
 import 'bundle.dart';
 import 'canvas.dart';
@@ -35,7 +34,7 @@ final class GalleyContext {
     Future<void> Function()? untilStopped,
     Fetch? fetch,
     PinnedCanvas? canvas,
-    this._client,
+    GalleyConnection Function(Uri url)? connect,
     String? Function()? readLine,
   }) : out = out ?? stdout,
        err = err ?? stderr,
@@ -46,6 +45,7 @@ final class GalleyContext {
        untilStopped = untilStopped ?? _untilSignalled,
        fetch = fetch ?? httpFetch,
        canvas = canvas ?? pinnedCanvas,
+       _connect = connect ?? ZonaiConnection.new,
        readLine = readLine ?? stdin.readLineSync;
 
   /// Where results go.
@@ -75,10 +75,23 @@ final class GalleyContext {
   /// The canvas `serve` serves when it is not given `--web`.
   final PinnedCanvas canvas;
 
-  /// What a galley linked to a server speaks to it through. Made when first needed: a command
-  /// on a galley kept here opens no connection.
-  http.Client get client => _client ??= http.Client();
-  http.Client? _client;
+  /// The connection to the server at [url], made when first asked for and kept until the
+  /// command is done: a command on a galley kept here opens none.
+  ///
+  /// galley_server's zonai client, unless a test gave a server of its own: the commands are
+  /// tested on one in memory, since what the store does with the wire is galley_server's to
+  /// test, and the real server is tested whole, served.
+  GalleyConnection connection(Uri url) => _connections[url] ??= _connect(url);
+  final GalleyConnection Function(Uri url) _connect;
+  final _connections = <Uri, GalleyConnection>{};
+
+  /// Closes every connection a command made.
+  void _closeConnections() {
+    for (final connection in _connections.values) {
+      connection.close();
+    }
+    _connections.clear();
+  }
 
   /// A line the user types: the sign-in code `login` asks for. Null at the end of input.
   final String? Function() readLine;
@@ -133,6 +146,8 @@ Future<int> runGalley(List<String> args, [GalleyContext? context]) async {
   } on FormatException catch (e) {
     c.err.writeln('galley: ${e.message}');
     return 1;
+  } finally {
+    c._closeConnections();
   }
 }
 

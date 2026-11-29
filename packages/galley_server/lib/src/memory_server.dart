@@ -14,12 +14,12 @@ import 'store.dart';
 /// does in the ways a client can see: what a user is shown depends on their membership, an
 /// event whose `seq` is not next is refused, a stale visit is refused, and a finish that does
 /// not place every earlier mark is refused. It does not judge content (that is the judge's,
-/// tested on its own), and it is not the server's rules: those are tested against a real
-/// server, through galley_cli's.
+/// tested on its own), and it is not the server's rules: those are galley_zonai's, tested
+/// against zonai serving them.
 ///
 /// Rejected: a fake of the server's HTTP. It would test the client's wire form a second time,
 /// which the zonai store's own tests do, and every test above the store would read in routes.
-final class MemoryServer {
+final class MemoryServer implements GalleyConnection {
   /// An empty server, whose rows are stamped `created` by [clock].
   MemoryServer({DateTime Function()? clock})
     : _clock = clock ?? (() => DateTime.utc(2026, 11, 27, 14, 34, 47, 123));
@@ -67,15 +67,35 @@ final class MemoryServer {
   /// (`members`, `rounds`, `marks`, `events`, ...).
   final signedOut = <String>{};
 
+  /// Awaited as each of the store's members is entered, by its name and the session asking,
+  /// before the store does anything: where a test does something in between, as another
+  /// client would (raises a mark while a round is finished), or throws, as a connection
+  /// dropped before the request was sent would.
+  ///
+  /// Rejected: a fake of the server's HTTP to put this in, for the reason above; and one hook
+  /// per member, which a test of a sequence would wire several of.
+  Future<void> Function(String member, Session asking)? before;
+
   var _ids = 0;
   String _id(String prefix) => '$prefix${++_ids}';
 
   /// The server as [session]'s user.
+  @override
   GalleyStore as(Session session) => _MemoryStore(this, session);
 
   /// Signing in to the server. A code is mailed only to a user the server has: one an invite
   /// made, or one [user] added.
+  @override
   late final GalleyAuth auth = _MemoryAuth(this);
+
+  /// How many times it was closed: each client given it closes it when done, as it would a
+  /// connection of its own. It answers after, since a test asks it again as the next client;
+  /// a real connection, closed, sends nothing.
+  int get closes => _closes;
+  var _closes = 0;
+
+  @override
+  void close() => _closes++;
 
   final _users = <String, String>{};
 
@@ -178,8 +198,10 @@ final class _MemoryStore implements GalleyStore {
 
   String get _user => session.userId;
 
-  /// Refuses as a server refuses a token that ran out, when the test said [name] is.
-  void _signedIn(String name) {
+  /// Entering the store's member [name]: [MemoryServer.before] is awaited first, then it is
+  /// refused as a server refuses a token that ran out, when the test said [name] is.
+  Future<void> _enter(String name) async {
+    await _server.before?.call(name, session);
     if (_server.signedOut.contains(name)) {
       throw const Refused.environment('the server no longer takes this session: sign in again');
     }
@@ -200,7 +222,7 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<List<Member>> members(String galley) async {
-    _signedIn('members');
+    await _enter('members');
     final mine = _server._membership(galley, _user);
     if (mine == null) return const [];
     // A revoked member is shown only their own membership, so they are told why.
@@ -213,7 +235,7 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<List<Member>> memberships() async {
-    _signedIn('memberships');
+    await _enter('memberships');
     return [
       for (final m in _server.members)
         if (m.user == _user) m,
@@ -222,7 +244,7 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<List<String>> invites() async {
-    _signedIn('invites');
+    await _enter('invites');
     return [
       for (final i in _server.invites)
         if (i.email == session.email && !i.accepted) i.galley,
@@ -231,7 +253,7 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<void> invite(String galley, String email) async {
-    _signedIn('invite');
+    await _enter('invite');
     _owns(galley);
     _server.user(email);
     _server.invites.add((galley: galley, email: email, accepted: false));
@@ -239,7 +261,7 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<Member> setRevoked(String member, {required bool revoked}) async {
-    _signedIn('setRevoked');
+    await _enter('setRevoked');
     final i = _server.members.indexWhere((m) => m.id == member);
     if (i < 0) throw Refused.missing('no member $member');
     final m = _server.members[i];
@@ -257,13 +279,13 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<String> createGalley(String name, {required String alias}) async {
-    _signedIn('createGalley');
+    await _enter('createGalley');
     return _server.galley(name, owner: session, alias: alias);
   }
 
   @override
   Future<Member> join(String galley, {required String alias}) async {
-    _signedIn('join');
+    await _enter('join');
     final i = _server.invites.indexWhere(
       (v) => v.galley == galley && v.email == session.email && !v.accepted,
     );
@@ -286,7 +308,7 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<List<RoundRow>> rounds(String galley, {bool unfinished = false}) async {
-    _signedIn('rounds');
+    await _enter('rounds');
     if (!_server._reads(galley, _user)) return const [];
     final owner = _server._membership(galley, _user)!.role == MemberRole.owner;
     return [
@@ -302,7 +324,7 @@ final class _MemoryStore implements GalleyStore {
     required List<String> frames,
     required List<RoundFile> manifest,
   }) async {
-    _signedIn('createRound');
+    await _enter('createRound');
     _owns(galley);
     final highest = _server.rounds
         .where((r) => r.galley == galley)
@@ -332,14 +354,14 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<List<RoundFile>> files(String round) async {
-    _signedIn('files');
+    await _enter('files');
     _member(_roundRow(round).galley);
     return [...?_server.files[round]];
   }
 
   @override
   Future<void> addFile(String round, RoundFile file) async {
-    _signedIn('addFile');
+    await _enter('addFile');
     final r = _roundRow(round);
     _owns(r.galley);
     if (r.finished) throw Refused.invalid('round ${r.number} is finished');
@@ -365,13 +387,13 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<bool> hasBytes(String sha256) async {
-    _signedIn('hasBytes');
+    await _enter('hasBytes');
     return _server.blobs.containsKey(sha256) && _naming(sha256).isNotEmpty;
   }
 
   @override
   Future<void> putBytes(String sha256Hex, Uint8List bytes) async {
-    _signedIn('putBytes');
+    await _enter('putBytes');
     if ('${sha256.convert(bytes)}' != sha256Hex) {
       throw Refused.invalid('the bytes sent are not $sha256Hex');
     }
@@ -386,7 +408,7 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<Uint8List> bytes(String sha256) async {
-    _signedIn('bytes');
+    await _enter('bytes');
     _server.reads.update(sha256, (n) => n + 1, ifAbsent: () => 1);
     return switch (_server.blobs[sha256]) {
       final b? when _naming(sha256).isNotEmpty => Uint8List.fromList(b),
@@ -400,7 +422,7 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<void> finishRound(String round, Placements placements) async {
-    _signedIn('finishRound');
+    await _enter('finishRound');
     final r = _roundRow(round);
     _owns(r.galley);
     if (r.finished) throw Refused.invalid('round ${r.number} is finished');
@@ -431,7 +453,7 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<List<JsonMap>> marks(String galley) async {
-    _signedIn('marks');
+    await _enter('marks');
     if (!_server._reads(galley, _user)) return const [];
     final ids = {
       for (final r in _server.rounds)
@@ -445,7 +467,7 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<List<JsonMap>> events(String galley) async {
-    _signedIn('events');
+    await _enter('events');
     final marks = {for (final m in await this.marks(galley)) m['id']};
     return _sorted([
       for (final e in _server.events)
@@ -460,7 +482,7 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<JsonMap> mark(String id) async {
-    _signedIn('mark');
+    await _enter('mark');
     final row = _markRow(id);
     _member(_server._galleyOf('${row['round']}'));
     return {...row};
@@ -468,7 +490,7 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<List<JsonMap>> eventsOf(String mark) async {
-    _signedIn('eventsOf');
+    await _enter('eventsOf');
     _member(_server._galleyOf('${_markRow(mark)['round']}'));
     return _sorted([
       for (final e in _server.events)
@@ -484,7 +506,7 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<JsonMap> createMark(JsonMap columns) async {
-    _signedIn('createMark');
+    await _enter('createMark');
     _member(_server._galleyOf('${columns['round']}'));
     final row = {...columns, 'id': _server._id('k'), 'author': _user, 'created': _server._created};
     _server.marks.add(row);
@@ -493,7 +515,7 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<void> createEvent(String mark, {required int seq, required JsonMap columns}) async {
-    _signedIn('createEvent');
+    await _enter('createEvent');
     _member(_server._galleyOf('${_markRow(mark)['round']}'));
     final next = _server.events.where((e) => e['mark'] == mark).length + 1;
     if (seq != next) {
@@ -511,14 +533,14 @@ final class _MemoryStore implements GalleyStore {
 
   @override
   Future<VisitRow?> visit(String member) async {
-    _signedIn('visit');
+    await _enter('visit');
     _ownVisit(member);
     return _server.visits[member];
   }
 
   @override
   Future<void> saveVisit(String member, Visit next, {VisitRow? over}) async {
-    _signedIn('saveVisit');
+    await _enter('saveVisit');
     _ownVisit(member);
     if (_server.visits[member] != over) {
       throw const Refused.conflict('the visit changed since it was read');

@@ -9,8 +9,8 @@ import 'package:test/test.dart';
 import 'round_fixture.dart';
 
 // RoundPush against a server held in memory: what it sends, and what it does with what it is
-// answered. That the server refuses a push out of turn is tested against a real one, through
-// galley_cli's.
+// answered. That the server refuses a push out of turn is galley_zonai's rules, tested against
+// zonai serving them.
 
 void main() {
   late MemoryServer server;
@@ -228,5 +228,117 @@ void main() {
     server.marks.single['pin'] = 'not a pin';
     await expectLater(push(roundFiles(note: 'x')), throwsA(isA<Refused>()));
     expect(server.rounds.map((r) => r.number), [1], reason: 'no round 2 left unfinished');
+  });
+
+  Future<String> raise(String note) async => (await as(
+    rae,
+  ).raise(frame: home, target: const AtPoint(20, 20), note: note, by: 'Rae')).mark.id;
+
+  test('a mark raised while the round is finished is carried in a second try', () async {
+    await push(roundFiles());
+    final finishes = <int>[];
+    String? raised;
+    server.before = (member, _) async {
+      if (member != 'finishRound') return;
+      finishes.add(finishes.length + 1);
+      // Raised after the push read the marks it carries: the first finish places none, and the
+      // server refuses it.
+      if (finishes.length == 1) {
+        server.before = null;
+        raised = await raise('raised mid-push');
+        server.before = (member, _) async {
+          if (member == 'finishRound') finishes.add(finishes.length + 1);
+        };
+      }
+    };
+    final (pushed, _) = await push(roundFiles(note: 'second'));
+    expect(finishes, [1, 2]);
+    expect(pushed.number, 2);
+    expect(pushed.carried.map((c) => c.mark.id), [raised]);
+    expect(server.rounds.map((r) => (r.number, r.finished)), [(1, true), (2, true)]);
+  });
+
+  test('a finish refused for another reason is not tried again', () async {
+    await push(roundFiles());
+    await raise('kept');
+    var finishes = 0;
+    server.before = (member, _) async {
+      if (member == 'finishRound' && ++finishes == 1) server.signedOut.add('finishRound');
+    };
+    await expectLater(
+      push(roundFiles(note: 'second')),
+      throwsA(isA<Refused>().having((r) => r.kind, 'kind', RefusalKind.environment)),
+    );
+    expect(finishes, 1, reason: 'no mark was raised under it, so nothing was carried again');
+  });
+
+  test('a mark that stops reading while the files upload refuses the finish; mended, the '
+      'same push finishes the round and carries it', () async {
+    await push(roundFiles());
+    final id = await raise('grey');
+    final row = server.marks.single;
+    final pin = row['pin'];
+    final asked = <String>[];
+    server.before = (member, _) async {
+      asked.add(member);
+      // Read whole before the round is made, damaged as the first bytes land: only the read
+      // at the finish can see it.
+      if (member == 'putBytes' && row['pin'] == pin) row['pin'] = 'not a pin';
+    };
+    await expectLater(
+      push(roundFiles(note: 'second')),
+      throwsA(
+        isA<Refused>()
+            .having((r) => r.kind, 'kind', RefusalKind.damaged)
+            .having((r) => r.message, 'message', contains('mark $id does not read')),
+      ),
+    );
+    expect(asked, contains('putBytes'), reason: 'the damage landed while the files uploaded');
+    // Refused by the galley before the finish is asked of the server, which would refuse it
+    // only as "not placed", without the reason.
+    expect(asked, isNot(contains('finishRound')));
+    expect(server.rounds.map((r) => (r.number, r.finished)), [(1, true), (2, false)]);
+
+    server.before = null;
+    row['pin'] = pin;
+    final (pushed, uploaded) = await push(roundFiles(note: 'second'));
+    expect((pushed.number, pushed.resumed), (2, true));
+    expect(uploaded, isEmpty, reason: 'every file landed before the refusal');
+    expect(pushed.carried.map((c) => c.mark.id), [id]);
+  });
+
+  test('a push cut off partway is finished by the same files, sending only what is '
+      'missing', () async {
+    var puts = 0;
+    server.before = (member, _) async {
+      if (member == 'putBytes' && ++puts == 3) {
+        throw const Refused.environment('the connection dropped');
+      }
+    };
+    await expectLater(
+      push(roundFiles()),
+      throwsA(isA<Refused>().having((r) => r.message, 'message', contains('dropped'))),
+    );
+    server.before = null;
+    expect(await as(rae).rounds(), isEmpty, reason: 'begun and not finished: no reviewer sees it');
+    final stored = server.writes.length;
+    expect(stored, inInclusiveRange(1, roundFiles().length - 1));
+
+    final (resumed, uploaded) = await push(roundFiles());
+    expect((resumed.number, resumed.resumed), (1, true));
+    expect(uploaded, hasLength(roundFiles().length - stored));
+    expect(server.writes.values, everyElement(1), reason: 'nothing was stored twice');
+    expect(await as(rae).rounds(), [1]);
+  });
+
+  test('a reviewer\'s push is refused, and makes nothing', () async {
+    final (:frames, :files, :round) = await pushable(roundFiles());
+    await expectLater(
+      RoundPush(as(rae)).push(frames: frames, files: files, round: round),
+      throwsA(isA<Refused>()),
+    );
+    expect(server.rounds, isEmpty);
+    expect(server.writes, isEmpty);
+    expect((await push(roundFiles())).$1.number, 1, reason: 'the owner\'s is not refused');
   });
 }

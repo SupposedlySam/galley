@@ -126,6 +126,24 @@ abstract interface class GalleyStore {
   Future<void> saveVisit(String member, Visit next, {VisitRow? over});
 }
 
+/// A Galley server, connected to: signing in to it, and what it keeps as each signed-in user.
+///
+/// What a client of the server is given, so the CLI's commands and the canvas name no
+/// server: the zonai client connects to a real one, and [MemoryServer] (`testing.dart`) is
+/// one in memory. Rejected: the CLI taking a URL and making the zonai client itself. Every
+/// test of a command would then need a real server, to learn what galley_server's tests
+/// already prove of the store.
+abstract interface class GalleyConnection {
+  /// Signing in to the server.
+  GalleyAuth get auth;
+
+  /// What the server keeps, as [session]'s user.
+  GalleyStore as(Session session);
+
+  /// Closes the connection: nothing is sent through it after.
+  void close();
+}
+
 /// Signing in to a Galley server by a mailed code, before there is a [Session].
 abstract interface class GalleyAuth {
   /// Asks the server to mail a code to [email]. The server answers the same whether or not

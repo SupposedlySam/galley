@@ -26,8 +26,8 @@ final class _Linked {
   /// revoked.
   static Future<_Linked> open(GalleyContext c, ServerLink link) async {
     final session = _signedIn(c, link.url);
-    final server = PocketBase(c.client, link.url);
-    final account = ServerAccount(server, session);
+    final store = c.connection(link.url).as(session);
+    final account = ServerAccount(store);
     final member = switch (await account.standingIn(link.galley)) {
       Joined(:final member) => member,
       RevokedFrom() => throw Refused.missing(
@@ -42,10 +42,7 @@ final class _Linked {
         '${session.email} is not a member of galley ${link.galley} on ${link.url}',
       ),
     };
-    return _Linked(
-      ServerGalley(server, galleyId: link.galley, session: session, now: c.now),
-      member,
-    );
+    return _Linked(ServerGalley(store, galleyId: link.galley, now: c.now), member);
   }
 
   final ServerGalley galley;
@@ -99,8 +96,8 @@ final class _Login extends _GalleyCommand {
     if (email == null || email.trim().isEmpty) {
       throw UsageException('--email is required', usage);
     }
-    final sign = SignIn(PocketBase(c.client, url));
-    final otpId = await sign.requestCode(email);
+    final sign = SignIn(c.connection(url).auth);
+    await sign.requestCode(email);
     // To err, so `out` stays what the command did. A code that never arrives is an email the
     // server has no user for: it answers the same, so as not to say who is invited.
     c.err.write('If $email is invited to a galley on $url, a code was sent to it. Type the code: ');
@@ -108,7 +105,7 @@ final class _Login extends _GalleyCommand {
     if (code == null || code.trim().isEmpty) {
       throw const Refused.invalid('no code was given');
     }
-    final session = await sign.withCode(otpId, code);
+    final session = await sign.withCode(email, code);
     _sessions(c).write(url, session);
     c.out.writeln('Signed in to $url as ${session.email}.');
     return 0;
@@ -158,7 +155,7 @@ final class _Link extends _GalleyCommand {
       );
     }
     final session = _signedIn(c, url);
-    final account = ServerAccount(PocketBase(c.client, url), session);
+    final account = ServerAccount(c.connection(url).as(session));
     final String galleyId;
     final String how;
     if (create != null) {
@@ -361,11 +358,7 @@ final class _Invite extends _LinkedCommand {
     final linked = await open();
     linked.mustOwn('invites');
     final l = requireLink;
-    await GalleyMembers(
-      linked.galley.server,
-      galleyId: l.galley,
-      session: linked.galley.session,
-    ).invite(rest.single);
+    await GalleyMembers(linked.galley.store, galleyId: l.galley).invite(rest.single);
     c.out
       ..writeln('Invited ${rest.single.trim().toLowerCase()} to galley ${l.galley}.')
       ..writeln(
@@ -390,9 +383,8 @@ final class _Members extends _LinkedCommand {
   Future<int> run() async {
     final linked = await open();
     final members = await GalleyMembers(
-      linked.galley.server,
+      linked.galley.store,
       galleyId: requireLink.galley,
-      session: linked.galley.session,
     ).members();
     for (final m in members) {
       c.out.writeln('${m.alias}  ${m.role.name}${m.revoked ? '  revoked' : ''}');
@@ -424,9 +416,8 @@ final class _Revoke extends _LinkedCommand {
     linked.mustOwn('revokes a reviewer');
     final restore = _args.flag('restore');
     final m = await GalleyMembers(
-      linked.galley.server,
+      linked.galley.store,
       galleyId: requireLink.galley,
-      session: linked.galley.session,
     ).setRevoked(rest.single, revoked: !restore);
     c.out.writeln(
       restore ? '${m.alias} has their access back.' : '${m.alias}\'s access is revoked.',
