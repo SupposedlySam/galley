@@ -163,6 +163,25 @@ void main() {
       }
     });
 
+    test('only a 401 is read back as signing in again', () async {
+      final statuses = [400, 401, 403, 404, 409, 422, 500, 502];
+      final read = <int, bool>{};
+      for (final status in statuses) {
+        answer = (_) => _error(status, 'said $status');
+        final refused = await store
+            .invite('ga1', 'dee@x.test')
+            .then<Refused>(
+              (_) => fail('$status was not refused'),
+              onError: (Object e) => e as Refused,
+            );
+        read[status] = ZonaiRefusals.isSignInAgain(refused);
+      }
+      expect(read, {for (final s in statuses) s: s == 401});
+      const words = ZonaiRefusals.signInAgain;
+      expect(ZonaiRefusals.isSignInAgain(const Refused.invalid('x: $words')), isFalse);
+      expect(ZonaiRefusals.isSignInAgain(const Refused.environment('x: $words, later')), isFalse);
+    });
+
     test('a 429 the server kept giving is the server being busy', () async {
       answer = (_) => _error(429, 'slow down');
       await expectLater(

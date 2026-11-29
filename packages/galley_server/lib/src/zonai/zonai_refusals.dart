@@ -31,6 +31,13 @@ abstract final class ZonaiRefusals {
   /// What a refused session is told.
   static const signInAgain = 'the server no longer takes this session: sign in again';
 
+  /// Whether [refused] is a session the server no longer takes, as [ofStatus] reads a 401:
+  /// the one refusal a front door answers its own caller as 401 again, so the caller signs in
+  /// again rather than reading a file as missing. Read here, beside where it is made, so the
+  /// two cannot drift.
+  static bool isSignInAgain(Refused refused) =>
+      refused.kind == RefusalKind.environment && refused.message.endsWith(': $signInAgain');
+
   /// The refusal [e] is, [what] naming what was asked.
   static Refused of(ServerException e, String what) =>
       ofStatus(e.statusCode, what, reason: _reason(e));
