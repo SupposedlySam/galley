@@ -1,4 +1,3 @@
-import 'dart:ffi' show Abi;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -85,7 +84,7 @@ void main() {
 
     test('unpacks it whole, with the program runnable by its owner only', () async {
       final archive = zipOf([
-        zfile('pocketbase', '#!/bin/sh\necho ran\n', mode: 0x81ff), // 0o100777: kept as 700
+        zfile('program', '#!/bin/sh\necho ran\n', mode: 0x81ff), // 0o100777: kept as 700
         zfile('LICENSE.md', 'MIT', mode: 0x81b6), // 0o100666: not made runnable
       ]);
       final pin = _Pin(archive);
@@ -93,60 +92,86 @@ void main() {
 
       final dir = (got as UnpackedAt).directory;
       expect(dir, '${root.path}/test/thing_1.0_any-${pin.sha256.substring(0, 16)}');
-      final ran = await Process.run('$dir/pocketbase', const []);
+      final ran = await Process.run('$dir/program', const []);
       expect(ran.stdout, 'ran\n');
-      expect(File('$dir/pocketbase').statSync().modeString(), 'rwx------');
+      expect(File('$dir/program').statSync().modeString(), 'rwx------');
       expect(File('$dir/LICENSE.md').statSync().mode & 0x49, 0, reason: 'nobody runs it');
     }, skip: Platform.isWindows ? 'no execute bit' : null);
 
+    test('makes a program its pin names runnable, when the archive kept no execute bit, and '
+        'nothing else', () async {
+      // As zonai's release zips are (zipinfo: `-rw-rw-rw-`).
+      final archive = zipOf([
+        zfile('program', '#!/bin/sh\necho ran\n', mode: 0x81b6),
+        zfile('README', 'read me', mode: 0x81b6),
+      ]);
+      final got = await ArchiveCache(
+        root.path,
+        fetch: (_) async => archive,
+      ).unpacked(_Pin(archive, executables: const ['program']));
+
+      final dir = (got as UnpackedAt).directory;
+      expect((await Process.run('$dir/program', const [])).stdout, 'ran\n');
+      expect(File('$dir/program').statSync().modeString(), 'rwx------');
+      expect(File('$dir/README').statSync().mode & 0x49, 0, reason: 'not named, not runnable');
+    }, skip: Platform.isWindows ? 'no execute bit' : null);
+
     test('without its marker at the root is refused, and nothing is kept', () async {
-      final archive = zipOf([zfile('bin/pocketbase', 'x')]);
+      final archive = zipOf([zfile('bin/program', 'x')]);
       final got = await ArchiveCache(
         root.path,
         fetch: (_) async => archive,
       ).unpacked(_Pin(archive));
-      expect((got as NotUnpacked).why, 'thing_1.0_any.zip has no pocketbase at its root');
+      expect((got as NotUnpacked).why, 'thing_1.0_any.zip has no program at its root');
       expect(root.listSync(), isEmpty);
     });
   });
 
-  group('PinnedPocketBase', () {
-    test('is pinned for every platform PocketBase is released for, by its own name', () {
-      final pins = {for (final abi in Abi.values) abi: ?PinnedPocketBase.forAbi(abi)};
+  group('PinnedZonai', () {
+    test('is pinned for the machines a server is built on or for, by zonai\'s own names', () {
       expect(
-        {for (final MapEntry(:key, :value) in pins.entries) '$key': value.platform},
-        {
-          'macos_x64': 'darwin_amd64',
-          'macos_arm64': 'darwin_arm64',
-          'linux_x64': 'linux_amd64',
-          'linux_arm64': 'linux_arm64',
-          'windows_x64': 'windows_amd64',
-          'windows_arm64': 'windows_arm64',
-        },
+        {for (final t in PinnedZonai.targets) '$t'},
+        {'macos-arm64', 'macos-x64', 'linux-x64', 'linux-arm64'},
       );
-      for (final pin in pins.values) {
-        expect(pin.version, pocketBaseVersion);
+      final pins = [for (final t in PinnedZonai.targets) PinnedZonai.forTarget(t)!];
+      for (final pin in pins) {
+        expect(pin.version, zonaiVersion);
         expect(pin.sha256, matches(RegExp(r'^[0-9a-f]{64}$')));
         expect(
           '${pin.url}',
-          'https://github.com/pocketbase/pocketbase/releases/download/'
-              'v$pocketBaseVersion/pocketbase_${pocketBaseVersion}_${pin.platform}.zip',
+          'https://github.com/mrgnhnt96/zonai/releases/download/v$zonaiVersion/'
+              'zonai-${pin.target}.zip',
         );
-        expect(pin.marker, pin.platform.startsWith('windows') ? 'pocketbase.exe' : 'pocketbase');
+        expect((pin.kind, pin.marker), ('zonai', 'zonai'));
+        expect(pin.executables, ['zonai']);
       }
-      expect({for (final p in pins.values) p.sha256}, hasLength(6), reason: 'one hash each');
-      expect(PinnedPocketBase.forAbi(Abi.linuxRiscv64), isNull);
-      expect(PinnedPocketBase.forAbi(), isNotNull, reason: 'this machine is one of them');
+      expect({for (final p in pins) p.sha256}, hasLength(4), reason: 'one hash each');
+      expect(PinnedZonai.forTarget(const Target('windows', 'x64')), isNull);
+      expect(PinnedZonai.forTarget(Target.current), isNotNull, reason: 'this machine is one');
+    });
+
+    test('has native libraries pinned for the Linux machines only, none of them a program', () {
+      final pins = {for (final t in PinnedZonai.targets) '$t': ?PinnedNativeLibs.forTarget(t)};
+      expect(pins.keys, {'linux-x64', 'linux-arm64'});
+      for (final pin in pins.values) {
+        expect(pin.asset, 'native-libs-${pin.target}.zip');
+        expect(pin.marker, 'libresqlite.so');
+        expect(pin.executables, isEmpty);
+        expect(pin.sha256, isNot(PinnedZonai.forTarget(pin.target)!.sha256));
+      }
     });
   });
 }
 
 /// A zip pinned by its own hash.
 final class _Pin implements PinnedArchive {
-  _Pin(Uint8List archive) : sha256 = '${crypto.sha256.convert(archive)}';
+  _Pin(Uint8List archive, {this.executables = const []})
+    : sha256 = '${crypto.sha256.convert(archive)}';
 
   @override
   final String sha256;
+  @override
+  final Iterable<String> executables;
   @override
   String get kind => 'test';
   @override
@@ -154,5 +179,5 @@ final class _Pin implements PinnedArchive {
   @override
   Uri get url => Uri.parse('https://example.invalid/$asset');
   @override
-  String get marker => 'pocketbase';
+  String get marker => 'program';
 }

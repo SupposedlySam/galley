@@ -6,14 +6,14 @@ import 'package:crypto/crypto.dart';
 import 'archive.dart';
 import 'modes.dart';
 
-// What a galley fetches and keeps (docs/DESIGN.md D14, D15): the canvas build for `serve`, and
-// PocketBase for `host`. Each is a release asset pinned by URL and SHA-256 in this package,
-// fetched once into a cache outside the app, checked before anything is unpacked, and
+// What a galley fetches and keeps (docs/DESIGN.md D14, D19): the canvas build for `serve`, and
+// zonai for `host` and `bundle`. Each is a release asset pinned by URL and SHA-256 in this
+// package, fetched once into a cache outside the app, checked before anything is unpacked, and
 // unpacked whole or not at all.
 
 /// An archive this package fetches: where it is, what it hashes to, and how it is kept.
 abstract interface class PinnedArchive {
-  /// The cache's directory for its kind, as `canvas` or `pocketbase`.
+  /// The cache's directory for its kind, as `canvas` or `zonai`.
   String get kind;
 
   /// The archive's file name, ending `.tar.gz` or `.zip`, which says how it is read.
@@ -28,6 +28,11 @@ abstract interface class PinnedArchive {
   /// A file every whole unpack has at its root, as `index.html`. It is what says, on the
   /// next start, that the directory holds the archive and not nothing.
   String get marker;
+
+  /// The files that are programs, runnable by their owner whatever mode the archive keeps.
+  /// An archive's own execute bit is kept too ([ArchiveEntry.executable]); this is for one that
+  /// keeps none, as zonai's zips do not.
+  Iterable<String> get executables;
 }
 
 /// Gets [url]'s body, or throws saying why.
@@ -89,9 +94,9 @@ final class ArchiveCache {
   /// How an archive is downloaded.
   final Fetch fetch;
 
-  /// The most an archive may be: the 0.3.8 canvas is 14 MB, and PocketBase's zips are 12 to
-  /// 13 MB. A body larger than this is not what was pinned, and is not held in memory to find
-  /// that out.
+  /// The most an archive may be: the 0.3.8 canvas is 14 MB, and zonai 0.16.1's zips are 13 to
+  /// 15 MB (its program unpacks to 42 to 45 MB). A body larger than this is not what was
+  /// pinned, and is not held in memory to find that out.
   static const maxArchive = 64 << 20;
 
   /// [pin]'s directory, keyed by its hash as well as its name: a re-pinned archive of the same
@@ -137,7 +142,7 @@ final class ArchiveCache {
             ..writeAsBytesSync(bytes);
           // The owner's alone, as chmod 700. Rejected: the archive's own mode bits. A
           // world-writable mode in an archive would be kept, and the cache is the user's.
-          if (e.executable) setMode(at, 0x1c0);
+          if (e.executable || pin.executables.contains(e.path)) setMode(at, 0x1c0);
         } else {
           Directory(at).createSync(recursive: true);
         }

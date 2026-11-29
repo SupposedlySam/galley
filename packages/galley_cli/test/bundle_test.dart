@@ -1,4 +1,4 @@
-@Timeout(Duration(minutes: 5))
+@Timeout(Duration(minutes: 15))
 library;
 
 import 'dart:convert';
@@ -6,13 +6,14 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:galley_cli/galley_cli.dart';
-import 'package:galley_cli/src/rest.dart';
-import 'package:galley_cli/src/server_source.dart';
+import 'package:galley_core/galley_core.dart';
+import 'package:galley_server/galley_server.dart';
+import 'package:galley_server/mail_sink.dart';
 import 'package:test/test.dart';
 
-import 'support/pocketbase.dart' show cache, codeAfter;
+import 'support/server.dart';
 
-// `galley bundle` (DESIGN D18): a Galley server written out for a machine elsewhere. The
+// `galley bundle` (DESIGN D18, D19): a Galley server written out for a machine elsewhere. The
 // bundle for this machine is run here, through its own `run`, as a host would run it; the
 // bundle for Linux is checked to be Linux's, since nothing here can run it.
 
@@ -45,112 +46,110 @@ void main() {
     return (code, '$out', '$err');
   }
 
-  final here = PinnedPocketBase.forAbi()!.platform;
+  final here = '${Target.current}';
 
-  test('for this machine, runs by its own `run`: the canvas, sign-in, and judged writes', () async {
+  test('for this machine, runs by its own `run`: the canvas, a sign-in mailed by the '
+      'operator\'s relay, and writes judged by Galley\'s rules', () async {
     final to = '${tmp.path}/server';
     final (code, out, err) = await bundle([to, '--platform', here, '--web', canvas()]);
     expect((code, err), (0, ''));
     expect(out, contains('Writing a Galley server for $here to $to'));
 
-    final port = await () async {
-      final s = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      final p = s.port;
-      await s.close();
-      return p;
-    }();
-    final data = '${tmp.path}/data';
-    final otp = Directory('${tmp.path}/otp')..createSync();
-    // Started from another directory: `run` finds its files beside itself.
-    final server = await Process.start(
-      '$to/run',
-      [],
-      workingDirectory: tmp.path,
-      environment: {
-        'GALLEY_DATA': data,
-        'GALLEY_HTTP': '127.0.0.1:$port',
-        'GALLEY_OWNERS': 'op@example.com',
-        'GALLEY_OTP_LOG': otp.path,
-      },
-    );
-    final said = StringBuffer();
-    server.stdout.transform(utf8.decoder).listen(said.write);
-    server.stderr.transform(utf8.decoder).listen(said.write);
-    addTearDown(() async {
-      server.kill();
-      await server.exitCode;
-    });
+    final port = await freePort();
     final url = Uri.parse('http://127.0.0.1:$port');
-    Answer? health;
-    for (var i = 0; i < 100 && health?.status != 200; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      try {
-        health = await send(url, 'GET', '/api/health', tries: 1);
-      } on Object {
-        // Not listening yet.
-      }
-    }
-    expect(health?.status, 200, reason: '$said');
-
-    final client = HttpClient();
+    final relay = await MailSink.start();
+    addTearDown(relay.close);
+    final data = '${tmp.path}/data';
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 1);
     addTearDown(client.close);
-    final root = await (await client.getUrl(url)).close();
-    expect(await utf8.decodeStream(root), '<html>canvas</html>');
+    Future<(int, String)> page(String path) async {
+      final r = await (await client.getUrl(url.resolve(path))).close();
+      return (r.statusCode, await utf8.decodeStream(r));
+    }
 
-    late Answer requested;
-    final otpCode = await codeAfter(otp.path, 'op@example.com', () async {
-      requested = await send(
-        url,
-        'POST',
-        '/api/collections/users/request-otp',
-        body: {'email': 'op@example.com'},
+    // Started from another directory: `run` finds its files beside itself.
+    Future<(Process, StringBuffer)> start() async {
+      final server = await Process.start(
+        '$to/run',
+        [],
+        workingDirectory: tmp.path,
+        environment: {
+          'GALLEY_DATA': data,
+          'GALLEY_HTTP': '127.0.0.1:$port',
+          'GALLEY_ZONAI_PORT': '${await freePort()}',
+          'GALLEY_URL': '$url',
+          'GALLEY_OWNERS': 'op@example.com',
+          'GALLEY_SMTP_HOST': '127.0.0.1',
+          'GALLEY_SMTP_PORT': '${relay.port}',
+          'GALLEY_MAIL_FROM': 'galley@galley.invalid',
+        },
       );
-    });
-    expect(otpCode, isNotNull, reason: '$said');
-    final signed = await send(
-      url,
-      'POST',
-      '/api/collections/users/auth-with-otp',
-      body: {'otpId': (requested.body as Map)['otpId'], 'password': otpCode},
-    );
-    expect(signed.status, 200, reason: '${signed.body}');
-    final (token, user) = (
-      (signed.body as Map)['token'] as String,
-      ((signed.body as Map)['record'] as Map)['id'] as String,
-    );
-
-    // A galley and its owner's membership: the membership is judged by the validator, so a
-    // bundle whose validator did not run would refuse it ("this server has no validator").
-    Future<Answer> makeGalley(String id, String alias) => send(
-      url,
-      'POST',
-      '/api/batch',
-      token: token,
-      body: {
-        'requests': [
-          {
-            'method': 'POST',
-            'url': '/api/collections/galleys/records',
-            'body': {'id': id, 'name': 'App', 'owner': user},
+      final said = StringBuffer();
+      server.stdout.transform(utf8.decoder).listen(said.write);
+      server.stderr.transform(utf8.decoder).listen(said.write);
+      addTearDown(() async {
+        server.kill();
+        // A `run` that does not stop when told is a failure the test reports, not a wait: what
+        // is left of this bundle is stopped by force.
+        await server.exitCode.timeout(
+          const Duration(seconds: 10),
+          onTimeout: () async {
+            await Process.run('pkill', ['-9', '-f', to]);
+            return server.exitCode;
           },
-          {
-            'method': 'POST',
-            'url': '/api/collections/members/records',
-            'body': {'galley': id, 'user': user, 'role': 'owner', 'alias': alias},
-          },
-        ],
-      },
-    );
-    // Ids of PocketBase's form: 15 of [a-z0-9].
-    final made = await makeGalley('bundledgallery1', 'Owner');
-    expect(made.status, 200, reason: '${made.body}');
-    // A refusal only the validator makes: an alias galley_core will not read.
-    final refused = await makeGalley('bundledgallery2', ' ');
-    expect(refused.status, 400, reason: '${refused.body}');
-    expect('${refused.body}', isNot(contains('no validator')));
-  });
+        );
+      });
+      int? ready;
+      for (var i = 0; i < 600 && ready != 200; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        try {
+          ready = (await page('/readyz')).$1;
+        } on IOException {
+          // Not listening yet.
+        }
+      }
+      expect(ready, 200, reason: '$said');
+      return (server, said);
+    }
 
-  test('for Linux: Linux executables, the schema, the canvas, and how it was made', () async {
+    var (server, said) = await start();
+    expect(await page('/'), (200, '<html>canvas</html>'));
+
+    final zonai = ZonaiConnection(url);
+    addTearDown(zonai.close);
+    final seen = relay.messages.length;
+    await zonai.auth.sendCode('op@example.com');
+    final mail = await relay.next('op@example.com', seen: seen);
+    final session = await zonai.auth.signIn('op@example.com', mail.code);
+    final account = ServerAccount(zonai.as(session));
+    expect(await account.create('Bundled', alias: 'Op'), isNotEmpty);
+    // A refusal only Galley's rules make: an alias galley_core will not read.
+    await expectLater(account.create('Blank', alias: ' '), throwsA(isA<Refused>()));
+
+    // Its secrets were made on the first start, kept readable by their owner alone.
+    final secrets = File('$data/secrets.env');
+    expect(secrets.statSync().modeString(), 'rw-------');
+    final made = secrets.readAsLinesSync();
+    expect(made.map((l) => l.split('=').first), ['JWT_SECRET', 'PASSWORD_SECRET']);
+    expect(made.map((l) => l.split('=').last).toSet(), hasLength(2));
+
+    // The server is the two of them: when zonai stops, `run` stops the door, and fails, so the
+    // machine's supervisor starts the pair again.
+    final killed = await Process.run('pkill', ['-f', '$to/zonai/zonai serve']);
+    expect(killed.exitCode, 0, reason: 'no zonai of this bundle was running');
+    expect(await server.exitCode.timeout(const Duration(seconds: 15)), 1);
+    expect('$said', contains('galley: zonai stopped'));
+    await expectLater(page('/readyz'), throwsA(isA<IOException>()));
+
+    // Started again on the same data, with the same secrets: the session signed in before is
+    // still one.
+    (server, said) = await start();
+    expect(secrets.readAsLinesSync(), made);
+    expect(await account.memberships(), hasLength(1), reason: '$said');
+  }, skip: Platform.isWindows ? 'a POSIX run script' : null);
+
+  test('for Linux: Linux programs, zonai\'s pinned native libraries, the canvas, and how it was '
+      'made', () async {
     final to = '${tmp.path}/linux';
     final (code, out, err) = await bundle([to, '--web', canvas()]);
     expect((code, err), (0, ''));
@@ -160,26 +159,53 @@ void main() {
       for (final e in Directory(dir).listSync(recursive: true))
         if (e is File) e.path.substring(dir.length + 1),
     ]..sort();
-    final schema = GalleySource.resolve().pocketbase;
-    expect(
-      entries(to),
-      [
-        'Dockerfile',
-        'bundle.json',
-        'galley_validate',
-        'pocketbase',
-        'public/index.html',
-        'run',
-        for (final f in entries(schema)) 'schema/$f',
-      ]..sort(),
-    );
-    for (final f in entries(schema)) {
-      expect(File('$to/schema/$f').readAsStringSync(), File('$schema/$f').readAsStringSync());
+    final all = entries(to);
+    expect(all.where((e) => !e.startsWith('zonai/.zonai/')), [
+      'Dockerfile',
+      'bundle.json',
+      'front',
+      'public/index.html',
+      'run',
+      'zonai/lib/src/email_templates/otp_code.html',
+      'zonai/zonai',
+      'zonai/zonai.contract',
+      'zonai/zonai.yaml',
+    ]);
+    // The rules and hooks, compiled: each program beside the contract zonai reads it by.
+    final hooks = [
+      for (final e in all)
+        if (e.startsWith('zonai/.zonai/executables/') && e.endsWith('.exe')) e,
+    ];
+    expect(hooks, contains('zonai/.zonai/executables/db_rules.exe'));
+    for (final hook in hooks) {
+      expect(all, contains('$hook.contract'));
+    }
+    expect(all.where((e) => e.startsWith('zonai/.zonai/migrations/')), isNotEmpty);
+
+    // zonai's own native libraries for Linux, as Galley pinned them, not as zonai fetched them.
+    final pinned = switch (await cache.unpacked(
+      PinnedNativeLibs.forTarget(const Target('linux', 'x64'))!,
+    )) {
+      UnpackedAt(:final directory) => directory,
+      NotUnpacked(:final why) => fail(why),
+    };
+    final libs = [
+      for (final e in all)
+        if (e.startsWith('zonai/.zonai/lib/') && !e.endsWith('.stamp'))
+          e.substring('zonai/.zonai/lib/'.length),
+    ];
+    expect(libs, unorderedEquals(['libargon2sodium.so', 'libresqlite.so']));
+    for (final lib in libs) {
+      expect(
+        File('$to/zonai/.zonai/lib/$lib').readAsBytesSync(),
+        File('$pinned/$lib').readAsBytesSync(),
+        reason: lib,
+      );
     }
 
     // An ELF file (0x7f "ELF"), 64-bit (class 2), little-endian, for x86-64 (machine 0x3e).
-    for (final exe in ['pocketbase', 'galley_validate']) {
-      final head = File('$to/$exe').openSync()..setPositionSync(0);
+    for (final exe in ['zonai/zonai', 'front', ...hooks]) {
+      final head = File('$to/$exe').openSync();
       final bytes = head.readSync(20);
       head.closeSync();
       expect(
@@ -188,12 +214,12 @@ void main() {
         reason: '$exe is not an x86-64 ELF executable',
       );
     }
-    for (final exe in ['pocketbase', 'galley_validate', 'run']) {
+    for (final exe in ['zonai/zonai', 'front', 'run', ...hooks]) {
       expect(File('$to/$exe').statSync().mode & 0x49, 0x49, reason: '$exe is not executable');
     }
     expect(jsonDecode(File('$to/bundle.json').readAsStringSync()), {
-      'platform': 'linux_amd64',
-      'pocketbase': pocketBaseVersion,
+      'platform': 'linux-x64',
+      'zonai': zonaiVersion,
       'canvas': 'a build',
       'made': '2026-11-27T12:00:00.000Z',
     });
@@ -219,10 +245,13 @@ void main() {
       expect([for (final e in to.listSync()) e.path], ['${to.path}/kept']);
     });
 
-    test('a platform it cannot build for', () async {
-      final (code, _, err) = await bundle(['${tmp.path}/w', '--platform', 'windows_amd64']);
-      expect(code, isNot(0));
-      expect(err, contains('not windows_amd64'));
+    test('a machine it cannot build for, naming those it can', () async {
+      for (final platform in ['windows-x64', 'linux_amd64', 'linux']) {
+        final (code, _, err) = await bundle(['${tmp.path}/w', '--platform', platform]);
+        expect(code, 64, reason: platform);
+        expect(err, contains('not $platform'));
+        expect(err, contains('linux-x64, linux-arm64'));
+      }
       expect(Directory('${tmp.path}/w').existsSync(), isFalse);
     });
 

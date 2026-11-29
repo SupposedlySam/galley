@@ -15,7 +15,6 @@ import 'galley_server.dart';
 import 'host.dart';
 import 'linked.dart';
 import 'local_galley.dart';
-import 'pocketbase.dart';
 import 'server_source.dart';
 import 'renderer.dart';
 
@@ -629,13 +628,13 @@ final class _Host extends _GalleyCommand {
       )
       ..addOption(
         'owner',
-        help: 'Make a user for this email, who can then make a galley and invite to it.',
+        help: 'An email that may sign in and make galleys (GALLEY_OWNERS, on a hosted server).',
         valueHelp: 'email',
       );
     addWeb();
   }
 
-  /// PocketBase's own default, and not `serve`'s, so the two can run at once.
+  /// Not `serve`'s, so the two can run at once.
   static const defaultPort = 8090;
 
   @override
@@ -643,8 +642,8 @@ final class _Host extends _GalleyCommand {
 
   @override
   String get description =>
-      'Run a Galley server on this machine: PocketBase with Galley\'s schema, on loopback. '
-      'Sign-in codes are written to its data directory, not mailed. Stops on Ctrl-C.';
+      'Run a Galley server on this machine: Galley\'s zonai project behind its front door, on '
+      'loopback. Sign-in codes are written to its data directory, not mailed. Stops on Ctrl-C.';
 
   @override
   Future<int> run() async {
@@ -655,7 +654,7 @@ final class _Host extends _GalleyCommand {
     final cache = cacheDirectory(c.environment);
     if (cache == null) {
       throw const Refused.environment(
-        'there is nowhere to cache PocketBase: set GALLEY_CACHE, or HOME',
+        'there is nowhere to cache the server: set GALLEY_CACHE, or HOME',
       );
     }
     final data =
@@ -666,9 +665,7 @@ final class _Host extends _GalleyCommand {
             'there is nowhere to keep its data: give --data <dir>',
           ),
         };
-    c.out.writeln(
-      'Starting PocketBase with Galley\'s schema (the first start fetches it into $cache)',
-    );
+    c.out.writeln('Starting a Galley server (the first start builds it into $cache)');
     final canvas = await canvasToServe();
     final server = await LocalServer.start(
       data: data,
@@ -681,6 +678,7 @@ final class _Host extends _GalleyCommand {
       // The operator's setting a hosted server reads (DESIGN D18), so `--owner` here is
       // GALLEY_OWNERS there, made by the same hook.
       environment: {'GALLEY_OWNERS': ?_args.option('owner')},
+      say: c.out.writeln,
     );
     try {
       if (_args.option('owner') case final owner?) {
@@ -707,7 +705,7 @@ final class _Host extends _GalleyCommand {
         server.exitCode.then<int?>((code) => code),
       ]);
       if (stopped != null) {
-        throw Refused.environment('PocketBase stopped by itself, with exit code $stopped');
+        throw Refused.environment('the server stopped by itself, with exit code $stopped');
       }
       return 0;
     } finally {
@@ -720,10 +718,8 @@ final class _Bundle extends _GalleyCommand {
   _Bundle(super.c) {
     argParser.addOption(
       'platform',
-      defaultsTo: 'linux_amd64',
-      help:
-          'The machine it runs on: linux_amd64, linux_arm64, or this one '
-          '(${PinnedPocketBase.forAbi()?.platform ?? 'none'}).',
+      defaultsTo: 'linux-x64',
+      help: 'The machine it runs on: ${bundleTargets.join(', ')}.',
       valueHelp: 'name',
     );
     addWeb();
@@ -737,26 +733,22 @@ final class _Bundle extends _GalleyCommand {
 
   @override
   String get description =>
-      'Write a Galley server to <dir>, for a machine elsewhere: PocketBase, the validator '
-      'compiled for it, the schema, the canvas, a run script and a Dockerfile (docs/HOSTING.md).';
+      'Write a Galley server to <dir>, for a machine elsewhere: zonai and Galley\'s project built '
+      'for it, the front door, the canvas, a run script and a Dockerfile (docs/HOSTING.md).';
 
   @override
   Future<int> run() async {
     final rest = _args.rest;
     if (rest.length != 1) throw UsageException('give the directory to write it to', usage);
     final platform = _args.option('platform')!;
-    final pin = PinnedPocketBase.forPlatform(platform);
-    if (pin == null || targetOf(platform) == null) {
-      throw UsageException(
-        '--platform is linux_amd64, linux_arm64 or ${PinnedPocketBase.forAbi()?.platform}, '
-        'not $platform',
-        usage,
-      );
+    final target = bundleTarget(platform);
+    if (target == null) {
+      throw UsageException('--platform is ${bundleTargets.join(', ')}, not $platform', usage);
     }
     final cache = cacheDirectory(c.environment);
     if (cache == null) {
       throw const Refused.environment(
-        'there is nowhere to cache PocketBase: set GALLEY_CACHE, or HOME',
+        'there is nowhere to cache the server: set GALLEY_CACHE, or HOME',
       );
     }
     final canvas = switch (await canvasToServe()) {
@@ -767,17 +759,15 @@ final class _Bundle extends _GalleyCommand {
         'no canvas to serve: $why. `--web <dir>` bundles a built one.',
       ),
     };
-    final pocketbase = switch (await ArchiveCache(cache, fetch: c.fetch).unpacked(pin)) {
-      UnpackedAt(:final directory) => '$directory/${pin.executable}',
-      NotUnpacked(:final why) => throw Refused.environment('no PocketBase: $why'),
-    };
-    c.out.writeln('Writing a Galley server for $platform to ${rest.single}');
-    await writeBundle(
+    final build = await GalleySource.resolve().build(
+      ArchiveCache(cache, fetch: c.fetch),
+      target: target,
+      say: c.out.writeln,
+    );
+    c.out.writeln('Writing a Galley server for $target to ${rest.single}');
+    writeBundle(
       to: rest.single,
-      platform: platform,
-      pocketbase: pocketbase,
-      source: GalleySource.resolve(),
-      cache: cache,
+      build: build,
       canvas: canvas,
       canvasNamed: _args.option('web') == null ? 'release ${c.canvas.version}' : 'a build',
       made: c.now(),

@@ -2,20 +2,22 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-/// A mail relay on this machine that takes every message and keeps it: where the server
-/// under test mails its sign-in codes.
+/// A mail relay on this machine that takes every message and keeps it: where a server that is
+/// not hosted mails its sign-in codes.
 ///
 /// Plain SMTP, as a local catcher speaks it, which zonai sends to only because the relay is
-/// on this machine (`EmailConfig.allowInsecure`, which `AppConfig` sets for a local relay
-/// alone). It offers no extension, so the sender never tries STARTTLS or a login.
-final class SmtpSink {
-  SmtpSink._(this._server) {
+/// on this machine (`EmailConfig.allowInsecure`, which galley_zonai's `AppConfig` sets for a
+/// local relay alone). It offers no extension, so the sender never tries STARTTLS or a login.
+///
+/// Only loopback: a relay that took mail from the network would be anyone's to fill.
+final class MailSink {
+  MailSink._(this._server) {
     _server.listen(_serve);
   }
 
-  /// A sink on a free port of this machine.
-  static Future<SmtpSink> start() async =>
-      SmtpSink._(await ServerSocket.bind(InternetAddress.loopbackIPv4, 0));
+  /// A sink on a free port of this machine's loopback.
+  static Future<MailSink> start() async =>
+      MailSink._(await ServerSocket.bind(InternetAddress.loopbackIPv4, 0));
 
   final ServerSocket _server;
   final _messages = <Mail>[];
@@ -26,6 +28,9 @@ final class SmtpSink {
 
   /// Every message taken so far, oldest first.
   List<Mail> get messages => List.unmodifiable(_messages);
+
+  /// Each message as it is taken, from when it is listened to.
+  Stream<Mail> get arrived => _arrived.stream;
 
   /// The next message to [address] after the [seen] already taken, waited for up to
   /// [within]. A message that never comes is a failure naming the address, never a code of
@@ -117,8 +122,10 @@ final class Mail {
   /// The address it was sent to.
   String get to => headers['to'] ?? '';
 
-  /// The sign-in code in it, as Galley's own `otp_code` template sets it, or a failure: a
-  /// code found anywhere else would be another template's, and the test would pass on it.
+  /// The sign-in code in it, as Galley's own `otp_code` template (galley_zonai's) sets it, or
+  /// a failure: a code found anywhere else would be another template's, and a test would pass
+  /// on it. galley_zonai's served test reads every code through this, so a change to the
+  /// template that this no longer reads fails there.
   String get code => switch (RegExp(r'<strong>(\d{6})</strong>').firstMatch(body)) {
     final m? => m[1]!,
     null => throw StateError('no code in Galley\'s template in the mail to $to:\n$body'),

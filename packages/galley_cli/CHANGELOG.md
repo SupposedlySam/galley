@@ -4,6 +4,20 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+It ships with the release that moves Galley's server to zonai (DESIGN D19).
+
+- `galley host` runs Galley's zonai project, built from the source this CLI was resolved with
+  and served by the pinned zonai, behind the front door. Its secrets are made on the first start
+  and kept in its data, readable by its owner only, so a session outlives a restart. Without
+  GALLEY_SMTP_HOST, each sign-in code is written to `<data>/otp/<email>`.
+- `galley bundle` writes that server for Linux (`--platform linux-x64` by default, or
+  `linux-arm64`) or for this machine: zonai's build with its pinned native libraries, the front
+  door, the canvas, a `run` script that keeps the two running together, and a Dockerfile.
+- PocketBase, its validator and their pins are gone from the CLI.
+
+
 ## 0.3.12
 
 The canvas (galley_web), from the first adopter's first look:

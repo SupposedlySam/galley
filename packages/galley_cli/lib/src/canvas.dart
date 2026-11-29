@@ -35,6 +35,9 @@ final class PinnedCanvas implements PinnedArchive {
 
   @override
   String get marker => 'index.html';
+
+  @override
+  Iterable<String> get executables => const [];
 }
 
 /// Where the canvas is, or why there is none.

@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'smtp_sink.dart';
+import 'package:galley_server/mail_sink.dart';
 
 /// Galley's zonai project, compiled and served as it ships, on a free port of this machine,
-/// with its data in a directory of its own and its mail sent to a [SmtpSink].
+/// with its data in a directory of its own and its mail sent to a [MailSink].
 ///
 /// The server's tables, rules and hooks can only be tested served: the rules run in zonai's
 /// workers, and what zonai does with a rule's answer (a scope applied to a single read, a
@@ -33,7 +33,7 @@ final class ZonaiServer {
   final Uri url;
 
   /// Where its mail goes.
-  final SmtpSink sink;
+  final MailSink sink;
 
   /// Everything the server has printed, for a failure to show.
   String get log => _log.toString();
@@ -79,7 +79,7 @@ final class ZonaiServer {
       'host: 127.0.0.1\nport: $port\ndataPath: data\n',
     );
 
-    final sink = await SmtpSink.start();
+    final sink = await MailSink.start();
     final process = await Process.start(
       zonai,
       ['serve', '--release'],

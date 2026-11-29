@@ -4,6 +4,15 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- Fixed: a `ZonaiConnection` to a URL ending in `/` (as `galley login` gives it) asked for
+  `//auth`, which the front door does not answer. A server's files are now also found under a
+  URL's path, not only at its root.
+- `MailSink` (`package:galley_server/mail_sink.dart`): an SMTP relay on loopback that keeps what
+  it is sent, for `galley host` and for tests.
+
+
 ## 0.3.12
 
 - No changes. Released with `galley_cli` 0.3.12 (DESIGN D8).

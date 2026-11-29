@@ -6,39 +6,16 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:galley_core/galley_core.dart';
 
-// What a Galley server is made of, wherever it runs (docs/DESIGN.md D15, D18): galley_server's
-// schema and hooks, the validator they call, and the flags PocketBase is started with. Said
-// once, here, for `galley host`, which runs it on this machine, and `galley bundle`, which
-// writes it out for a machine elsewhere: a hosted server started with other flags would be a
-// server nobody tested.
+import 'pinned.dart';
+import 'zonai.dart';
 
-/// The flags PocketBase is started with, by `galley host` and by a bundle's `run`: its data in
-/// [data], the schema and hooks in [schema] (a directory with `pb_migrations` and `pb_hooks`),
-/// and [public] served at `/`.
-List<String> serveFlags({required String data, required String schema, required String public}) => [
-  '--dir=$data/pb_data',
-  // Said, not defaulted. PocketBase takes itself for `go run`, and so for a developer's build,
-  // when it runs from under the user cache directory (tools/osutils/run.go, v0.40.6), which is
-  // where the galley cache is. Then it logs every SQL statement, users' emails and password
-  // hashes among them.
-  '--dev=false',
-  '--migrationsDir=$schema/pb_migrations',
-  '--hooksDir=$schema/pb_hooks',
-  // The schema and hooks are package source, maybe in a read-only pub cache. Automigrate would
-  // write a migration there for each change made in the dashboard; a change to the schema is
-  // a migration written by hand (pb_migrations/1795800000_galley.js).
-  '--automigrate=false',
-  // A change to the hooks is a new CLI, so a new start; and watching restarts PocketBase
-  // underneath the process that holds it.
-  '--hooksWatch=false',
-  // Its default is beside the binary. `galley host` serves the canvas's build from where it
-  // is, and does not copy it into the data directory: the pinned one is kept in the cache by
-  // version, so a copy would be a second one to keep in step. A relative path is read against
-  // the working directory, which PocketBase inherits.
-  '--publicDir=$public',
-];
+// What a Galley server is made of, wherever it runs (docs/DESIGN.md D19): galley_zonai, the
+// zonai project that keeps the galleys and judges every write, built by the pinned zonai; and
+// galley_front, the front door every client reaches it through, compiled. Built once, here,
+// for `galley host`, which runs it on this machine, and `galley bundle`, which writes it out
+// for a machine elsewhere: a hosted server built another way would be a server nobody tested.
 
-/// The machine a validator is compiled for, as `dart compile exe` names it.
+/// A machine a server is built for, as `dart compile exe` names it.
 final class Target {
   /// [os] and [arch], as `linux` and `x64`.
   const Target(this.os, this.arch);
@@ -59,7 +36,7 @@ final class Target {
   int get hashCode => Object.hash(os, arch);
 
   @override
-  String toString() => '${os}_$arch';
+  String toString() => zonaiName(this);
 }
 
 String _arch() {
@@ -68,117 +45,295 @@ String _arch() {
   return platform?.group(2) ?? 'x64';
 }
 
-/// galley_server and galley_core where this CLI was resolved: the schema and hooks, and the
-/// validator's source. Found through the package config, so they are always the versions this
-/// CLI runs with (DESIGN D15: the schema ships with the client).
+/// A server built for [target]: zonai's build of galley_zonai in [zonai], and the front door's
+/// program, [front].
+final class ServerBuild {
+  /// The build in [zonai] and [front], for [target].
+  const ServerBuild({required this.zonai, required this.front, required this.target});
+
+  /// What `zonai build --release` wrote: the zonai program, `zonai.yaml`, the compiled rules
+  /// and hooks in `.zonai/executables`, the migrations, the mail template under `lib/`, and,
+  /// for another machine than this one, `.zonai/lib`.
+  final String zonai;
+
+  /// The front door, compiled.
+  final String front;
+
+  /// The machine it runs on.
+  final Target target;
+
+  /// The zonai program in [zonai].
+  String get program => '$zonai/zonai';
+}
+
+/// The packages of Galley's server, where this CLI was resolved: galley_core and galley_server
+/// through the package config, and galley_zonai and galley_front beside them. So they are
+/// always the versions this CLI runs with (DESIGN D15: the server ships with the client).
+///
+/// galley_zonai and galley_front are not this CLI's dependencies, and are found as
+/// galley_server's siblings: they are zonai's and revali's projects, built against their own
+/// package configs (their pubspecs say why), not libraries a Dart program imports. Every way an
+/// app gets this CLI keeps them there: the repository's checkout, and pub's checkout of a git
+/// dependency, which is of the whole repository.
 final class GalleySource {
-  const GalleySource._(this.server, this.core, this.packageConfig);
+  /// The four packages' roots.
+  const GalleySource({
+    required this.core,
+    required this.server,
+    required this.zonai,
+    required this.front,
+  });
 
-  /// galley_server's root, and galley_core's.
-  final String server, core;
-
-  /// The package config the validator is compiled with.
-  final String packageConfig;
-
-  /// The directory with `pb_migrations` and `pb_hooks`.
-  String get pocketbase => '$server/lib/pocketbase';
+  /// galley_core's root, galley_server's, galley_zonai's and galley_front's.
+  final String core, server, zonai, front;
 
   /// The source this CLI runs with. Throws [Refused] when it is a compiled executable, which
-  /// has no source to find.
+  /// has no source to find, or when galley_zonai or galley_front is not beside galley_server.
   static GalleySource resolve() {
     String root(String library) {
       final uri = Isolate.resolvePackageUriSync(Uri.parse(library));
       if (uri == null || uri.scheme != 'file') {
         throw Refused.environment(
-          'a Galley server needs galley_server\'s source, and could not find $library: run '
-          'galley with `dart run`, not as a compiled executable',
+          'a Galley server is built from galley_server\'s source, and could not find $library: '
+          'run galley with `dart run`, not as a compiled executable',
         );
       }
       return File.fromUri(uri).parent.parent.path;
     }
 
-    final config = Isolate.packageConfigSync;
-    if (config == null || config.scheme != 'file') {
-      throw const Refused.environment(
-        'a Galley server needs the package config galley was run with',
-      );
+    final server = root('package:galley_server/galley_server.dart');
+    final packages = Directory(server).parent.path;
+    String beside(String name, String has) {
+      final dir = '$packages/$name';
+      if (!File('$dir/$has').existsSync()) {
+        throw Refused.environment(
+          'a Galley server is built from $name, which is not beside galley_server in '
+          '$packages (it has no $has)',
+        );
+      }
+      return dir;
     }
-    return GalleySource._(
-      root('package:galley_server/judge.dart'),
-      root('package:galley_core/galley_core.dart'),
-      File.fromUri(config).path,
+
+    return GalleySource(
+      core: root('package:galley_core/galley_core.dart'),
+      server: server,
+      zonai: beside('galley_zonai', 'zonai.yaml'),
+      front: beside('galley_front', 'routes/front_app.dart'),
     );
   }
 
-  /// The validator compiled from this source for [target] (this machine by default), in the
-  /// cache under [root]: compiled once per version of the source, of Dart, and of the target,
-  /// by the Dart that runs this CLI.
+  /// Each package's root, by its name.
+  Map<String, String> get roots => {
+    'galley_core': core,
+    'galley_server': server,
+    'galley_zonai': zonai,
+    'galley_front': front,
+  };
+
+  /// The files a server is built from, by package, as paths within it: each package's pubspec,
+  /// lockfile and `lib/`, galley_zonai's `zonai.yaml` and migrations, and galley_front's routes.
+  /// Never a test, nor what a build of one wrote (`.dart_tool`, `.zonai/executables`, `.revali`,
+  /// `build`): a stale one would be copied as if it were source.
+  Map<String, List<String>> get sources {
+    const package = ['pubspec.yaml', 'pubspec.lock', 'lib'];
+    const parts = {
+      'galley_core': package,
+      'galley_server': package,
+      'galley_zonai': [...package, 'zonai.yaml', '.zonai/migrations'],
+      'galley_front': [...package, 'routes'],
+    };
+    return {
+      for (final MapEntry(key: name, value: root) in roots.entries)
+        name: [for (final part in parts[name]!) ..._filesAt(root, part)]..sort(),
+    };
+  }
+
+  /// The files at [part] of [root], as paths within [root]: [part] itself when it is a file,
+  /// every file under it when it is a directory, and none when it is neither (a package with no
+  /// lockfile has none to copy).
+  static Iterable<String> _filesAt(String root, String part) sync* {
+    final at = '$root/$part';
+    switch (FileSystemEntity.typeSync(at, followLinks: false)) {
+      case FileSystemEntityType.file:
+        yield part;
+      case FileSystemEntityType.directory:
+        for (final e in Directory(at).listSync(recursive: true, followLinks: false)) {
+          if (e is File) yield e.path.substring(root.length + 1);
+        }
+      default:
+        return;
+    }
+  }
+
+  /// The server built from this source for [target] (this machine by default), in [cache]'s
+  /// `server/`: built once per version of the source, of Dart, of the zonai pin, and of the
+  /// target, by the Dart that runs this CLI and the pinned zonai, fetched into [cache].
   ///
-  /// Keyed by a hash of every file it is compiled from, not by the package's version: a
-  /// checkout between releases has the version of the last one, and a validator compiled from
-  /// other source would judge by other rules.
+  /// Keyed by a hash of every file it is built from, not by the packages' version: a checkout
+  /// between releases has the version of the last one, and a server built from other source
+  /// would judge by other rules.
   ///
-  /// Another target is cross-compiled (`dart compile exe --target-os`, Dart 3.8 and later),
-  /// so a bundle for a Linux server is written on a Mac with no Linux in reach. Observed: a
-  /// build for linux/x64 on macOS arm64 is an x86-64 ELF executable, linked against glibc.
-  Future<String> validator(String root, {Target? target}) async {
+  /// Built in a copy of the source, never in it: an app's copy is pub's, which pub expects
+  /// nobody to write to, and building writes into the project (`.zonai/executables`,
+  /// `.revali`, `build`). The copy has no workspace around it, so `dart pub get` resolves each
+  /// project from its own lockfile, as it was tested (`--enforce-lockfile`, which refuses a
+  /// resolution the lockfile does not hold).
+  ///
+  /// For another machine, zonai downloads its own program and native libraries for it, and
+  /// checks neither against anything (zonai 0.16.1, `versions.dart`). So both are checked here
+  /// against this package's pins, and a build whose bytes are not the pinned ones is refused.
+  /// Another machine is cross-compiled (`dart compile exe --target-os`, Dart 3.8 and later),
+  /// so a bundle for a Linux server is written on a Mac with no Linux in reach.
+  ///
+  /// [say] is told when a build begins, which is slow: half a minute on an M-series Mac.
+  Future<ServerBuild> build(
+    ArchiveCache cache, {
+    Target? target,
+    void Function(String)? say,
+  }) async {
     final to = target ?? Target.current;
+    final here = _pinned(PinnedZonai.forTarget(Target.current), Target.current);
+    final there = _pinned(PinnedZonai.forTarget(to), to);
+    final libs = to == Target.current ? null : PinnedNativeLibs.forTarget(to);
+
+    final sources = this.sources;
     final input = BytesBuilder(copy: false)
       ..add(utf8.encode(Platform.version))
-      ..add(utf8.encode('\u0000$to'));
-    for (final dir in ['$server/bin', '$server/lib', '$core/lib']) {
-      final files = [
-        for (final f in Directory(dir).listSync(recursive: true))
-          if (f is File && f.path.endsWith('.dart')) f,
-      ]..sort((a, b) => a.path.compareTo(b.path));
-      for (final f in files) {
+      ..add(utf8.encode('\u0000$to\u0000${here.sha256}\u0000${there.sha256}'))
+      ..add(utf8.encode('\u0000${libs?.sha256}'));
+    for (final MapEntry(key: package, value: paths) in sources.entries) {
+      for (final path in paths) {
         input
-          ..add(utf8.encode('\u0000${f.path.substring(dir.length)}\u0000'))
-          ..add(f.readAsBytesSync());
+          ..add(utf8.encode('\u0000$package/$path\u0000'))
+          ..add(File('${roots[package]}/$path').readAsBytesSync());
       }
     }
-    final hash = sha256.convert(input.takeBytes());
-    final suffix = to.os == 'windows' ? '.exe' : '';
-    final exe = '$root/validate/galley_validate-${'$hash'.substring(0, 16)}$suffix';
-    if (File(exe).existsSync()) return exe;
+    final hash = '${sha256.convert(input.takeBytes())}'.substring(0, 16);
+    final dir = '${cache.root}/server/$hash-$to';
+    final built = ServerBuild(zonai: '$dir/zonai', front: '$dir/front', target: to);
+    if (File('$dir/done').existsSync()) return built;
 
-    Directory('$root/validate').createSync(recursive: true);
-    // Compiled into a directory of its own, then renamed into place: two starts at once, in
-    // two processes or in one, each compile their own. Observed: a name made of the pid alone
-    // was shared by two test files in one process, and the first rename took the other's file
-    // ("Cannot rename file ... No such file or directory"). Rejected: a lock. The loser of the
-    // race costs one compile, and a lock left by a killed start would stop every start.
-    final staging = Directory('$root/validate').createTempSync('partial-');
-    final partial = '${staging.path}/galley_validate$suffix';
+    final zonai = '${await _unpacked(cache, here)}/${here.executable}';
+    final expected = (
+      program: File('${await _unpacked(cache, there)}/${there.executable}'),
+      libs: libs == null ? null : Directory(await _unpacked(cache, libs)),
+    );
+
+    say?.call('Building Galley\'s server for $to (once for each version of it)');
+    Directory('${cache.root}/server').createSync(recursive: true);
+    // Built in a directory of its own, then renamed into place, so two builds at once each
+    // finish (the loser's costs a build) and an interrupted one leaves nothing that looks
+    // whole. Rejected: a lock, which a killed build would leave behind to stop every build.
+    final staging = Directory('${cache.root}/server').createTempSync('partial-');
     try {
-      final built = await Process.run(Platform.resolvedExecutable, [
-        'compile',
-        'exe',
-        '--packages=$packageConfig',
-        if (to != Target.current) ...['--target-os=${to.os}', '--target-arch=${to.arch}'],
-        '-o',
-        partial,
-        '$server/bin/galley_validate.dart',
-      ]);
-      if (built.exitCode != 0) {
-        throw Refused.environment(
-          'could not compile the validator for $to with ${Platform.resolvedExecutable}: '
-          '${'${built.stderr}${built.stdout}'.trim()}',
+      final src = '${staging.path}/src';
+      for (final MapEntry(key: package, value: paths) in sources.entries) {
+        for (final path in paths) {
+          final at = '$src/$package/$path';
+          File(at).parent.createSync(recursive: true);
+          File('${roots[package]}/$path').copySync(at);
+        }
+      }
+      final out = Directory('${staging.path}/out')..createSync();
+      final sdk = File(Platform.resolvedExecutable).parent.parent.path;
+      final dart = Platform.resolvedExecutable;
+
+      for (final project in ['galley_zonai', 'galley_front']) {
+        await _run(dart, ['pub', 'get', '--enforce-lockfile'], in_: '$src/$project');
+      }
+      if (to != Target.current) {
+        File('$src/galley_zonai/zonai.yaml').writeAsStringSync(
+          '\nbuildSettings:\n  targetOs: ${to.os}\n  targetArch: ${to.arch}\n',
+          mode: FileMode.append,
         );
       }
+      // zonai compiles the rules and hooks with the Dart in DART_SDK, and refuses a worker
+      // built by another (zonai 0.16.1, `mailman.dart`): this CLI's, which pub get resolved.
+      await _run(
+        zonai,
+        ['build', '--release'],
+        in_: '$src/galley_zonai',
+        environment: {'DART_SDK': sdk},
+      );
+      _check('$src/galley_zonai/build', expected.program, expected.libs);
+      Directory('$src/galley_zonai/build').renameSync('${out.path}/zonai');
+
+      await _run(dart, ['run', 'revali', 'build'], in_: '$src/galley_front');
+      await _run(dart, [
+        'compile',
+        'exe',
+        if (to != Target.current) ...['--target-os=${to.os}', '--target-arch=${to.arch}'],
+        '-o',
+        '${out.path}/front',
+        '.revali/server/server.dart',
+      ], in_: '$src/galley_front');
+      File('${out.path}/done').writeAsStringSync('$hash\n');
+
       try {
-        File(partial).renameSync(exe);
+        out.renameSync(dir);
       } on FileSystemException {
-        // Windows will not rename onto a file: another start put the same build there first.
-        if (!File(exe).existsSync()) rethrow;
+        // Another build put the same one there first.
+        if (!File('$dir/done').existsSync()) rethrow;
       }
-      return exe;
+      return built;
     } finally {
       staging.deleteSync(recursive: true);
     }
   }
-}
 
-/// The validator `galley host` runs, compiled into the cache under [root] when it is not there
-/// yet; its path. Here for its test: two compiles at once each finish.
-Future<String> compiledValidator(String root) => GalleySource.resolve().validator(root);
+  static PinnedZonai _pinned(PinnedZonai? pin, Target target) =>
+      pin ??
+      (throw Refused.environment(
+        'zonai is pinned for ${PinnedZonai.targets.join(', ')}, and not for $target',
+      ));
+
+  static Future<String> _unpacked(ArchiveCache cache, PinnedArchive pin) async =>
+      switch (await cache.unpacked(pin)) {
+        UnpackedAt(:final directory) => directory,
+        NotUnpacked(:final why) => throw Refused.environment('no ${pin.asset}: $why'),
+      };
+
+  /// Refuses [build] unless its zonai is [program]'s bytes, and its native libraries are
+  /// [libs]' (or there are none, when [libs] is null). zonai writes a `.stamp` beside each
+  /// library it fetched, which is its own and is not checked.
+  static void _check(String build, File program, Directory? libs) {
+    String hashOf(File f) => '${sha256.convert(f.readAsBytesSync())}';
+    if (hashOf(File('$build/zonai')) != hashOf(program)) {
+      throw const Refused.environment(
+        'zonai built with a program that is not the pinned $zonaiVersion one: nothing was kept',
+      );
+    }
+    final shipped = {
+      if (Directory('$build/.zonai/lib') case final dir when dir.existsSync())
+        for (final f in dir.listSync().whereType<File>())
+          if (!f.path.endsWith('.stamp')) f.uri.pathSegments.last: hashOf(f),
+    };
+    final pinned = {
+      if (libs != null)
+        for (final f in libs.listSync().whereType<File>()) f.uri.pathSegments.last: hashOf(f),
+    };
+    final same =
+        shipped.length == pinned.length && shipped.entries.every((e) => pinned[e.key] == e.value);
+    if (!same) {
+      throw Refused.environment(
+        'zonai built with native libraries that are not the pinned ones '
+        '(${shipped.keys.join(', ')} against ${pinned.keys.join(', ')}): nothing was kept',
+      );
+    }
+  }
+
+  static Future<void> _run(
+    String program,
+    List<String> args, {
+    required String in_,
+    Map<String, String> environment = const {},
+  }) async {
+    final r = await Process.run(program, args, workingDirectory: in_, environment: environment);
+    if (r.exitCode != 0) {
+      throw Refused.environment(
+        'building Galley\'s server failed at `${[program.split('/').last, ...args].join(' ')}` '
+        'in ${in_.split('/').last}:\n${'${r.stderr}${r.stdout}'.trim()}',
+      );
+    }
+  }
+}

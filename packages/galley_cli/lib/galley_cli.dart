@@ -10,5 +10,6 @@ export 'src/galley_server.dart';
 export 'src/host.dart' show LocalServer, dataDirectory;
 export 'src/local_galley.dart';
 export 'src/pinned.dart';
-export 'src/pocketbase.dart';
+export 'src/server_source.dart' show GalleySource, ServerBuild, Target;
+export 'src/zonai.dart';
 export 'src/renderer.dart';
