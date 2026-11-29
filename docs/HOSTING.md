@@ -110,6 +110,11 @@ fly deploy --ha=false --remote-only
 `--remote-only` builds the image on Fly's builder, so no Docker is needed here. `--ha=false`
 makes one machine. Two would each have a volume, and each its own galleys.
 
+If the deploy stops at `pushing layer` for many minutes, stop it and add `--depot=false`, which
+builds on Fly's own builder instead of Depot's. Seen on 2026-11-29: Depot's push of the
+bundle's largest layer (about 140 MB) had not finished after 24 minutes; Fly's builder built
+and pushed the same image (232 MB) in a few.
+
 ## 4. Check it
 
 ```sh
@@ -144,6 +149,8 @@ The last is 429. Then run it again with another made-up address. If the second r
 at once, the proxy
 replaced the header, as it should. If it starts afresh, the client's own header got through:
 unset `GALLEY_PROXY_HEADER` and say so in this repo's issues. Fly's docs do not say which.
+Seen on 2026-11-29: the proxy replaced it. The 11th code was 429, and codes asked for after it,
+naming `203.0.113.9` and then `198.51.100.7`, were each 429 at once.
 
 ## Updating
 
@@ -160,7 +167,9 @@ Galley's clients make, and never a superuser's sign-in, whose token would pass e
 
 ## What is not done
 
-- A bundle has been written for both Linux machines and checked to hold Linux executables, but
-  has not yet been run on Linux (DESIGN D19).
+- The `linux-x64` bundle of 0.4.0 runs on Fly (2026-11-29): `/readyz` was ok, `/status` was
+  503 for the missing relay alone, `/` was the canvas, and the limit held against a forged
+  header. A sign-in, a push and a review on it have not been tried, since it has no relay
+  yet. The `linux-arm64` bundle holds arm64 executables, and has not been run (DESIGN D19).
 - Backups are Fly's daily snapshots of the volume, and nothing else.
 - Any invited user can create a galley of their own on the server.

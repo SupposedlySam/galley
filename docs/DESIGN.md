@@ -1114,7 +1114,9 @@ under a hash its manifest did not list, and no reader could ever read it: the by
 by the row's hash, and checked against the manifest's.
 
 ### Not built, and open
-- Running the Linux bundle on Linux, and on the host.
+- Running the `linux-arm64` bundle, and a sign-in, push and review on a hosted server. The
+  `linux-x64` bundle of 0.4.0 runs on Fly (2026-11-29, docs/HOSTING.md): it starts, answers
+  ready, serves the canvas, and limits sign-ins per client behind Fly's proxy.
 - zonai's fixed mail subject.
 - A quota on rounds (as in D15).
 - Backups beyond the host's snapshots of the volume.
