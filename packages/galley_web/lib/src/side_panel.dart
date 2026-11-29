@@ -3,21 +3,34 @@ import 'package:material_ui/material_ui.dart';
 
 import 'board.dart';
 import 'canvas_model.dart';
+import 'canvas_view.dart';
 import 'compare.dart';
 import 'marks.dart';
+import 'widget_choice.dart';
 
-/// Beside the board: who is reviewing, every mark, and the open mark's thread.
+/// Beside the board: the comments, filtered, and what changed since the reviewer's last visit,
+/// in two tabs; or the open comment's thread.
 ///
-/// Every mark is listed, including those the board cannot draw, each with why it is not drawn
-/// (DESIGN: an unknown is never nothing). Rejected: listing only the marks on the board, which
-/// would hide exactly the marks a reviewer most needs to see, the ones that lost their widget.
+/// Every comment is listed under some filter, including those the board cannot draw, each with
+/// why it is not drawn (DESIGN: an unknown is never nothing). Rejected: listing only the comments
+/// on the board, which would hide exactly the ones a reviewer most needs to see, the ones that
+/// lost their widget.
 class SidePanel extends StatelessWidget {
   /// The panel for [shown].
-  const SidePanel({super.key, required this.model, required this.shown, required this.onShow});
+  const SidePanel({
+    super.key,
+    required this.model,
+    required this.view,
+    required this.shown,
+    required this.onShow,
+  });
 
   /// What a reviewer does.
   final CanvasModel model;
 
+  /// The tab and filter chosen.
+  final CanvasView view;
+
   /// The round shown.
   final Shown shown;
 
@@ -25,108 +38,118 @@ class SidePanel extends StatelessWidget {
   final void Function(FrameKey frame) onShow;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-        child: switch (model.signedIn) {
-          final s? => _SignedInAs(s),
-          null => _ReviewerField(model: model),
-        },
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: view,
+    builder: (context, _) => switch (model.selectedMark) {
+      final m? => Thread(model: model, shown: shown, mark: m, onShow: onShow),
+      null => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _Tabs(model: model, view: view),
+          const Divider(height: 1),
+          Expanded(
+            child: switch (view.tab) {
+              PanelTab.comments => CommentList(
+                model: model,
+                view: view,
+                shown: shown,
+                onShow: onShow,
+              ),
+              PanelTab.changes => ListView(
+                children: [SinceSection(model: model, board: shown.board, onShow: onShow)],
+              ),
+            },
+          ),
+        ],
       ),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Text(_counts(shown), style: Theme.of(context).textTheme.bodySmall),
-      ),
-      const Divider(height: 24),
-      Expanded(
-        child: switch (model.selectedMark) {
-          final m? => Thread(model: model, shown: shown, mark: m, onShow: onShow),
-          null => MarkList(model: model, shown: shown, onShow: onShow),
-        },
-      ),
-    ],
+    },
   );
 }
 
-/// The round shown, and how many marks it lists: those that do not read counted apart, so
-/// the count of marks is never read as all of them.
-String _counts(Shown shown) {
+class _Tabs extends StatelessWidget {
+  const _Tabs({required this.model, required this.view});
+
+  final CanvasModel model;
+  final CanvasView view;
+
+  @override
+  Widget build(BuildContext context) {
+    // The frames to look at again: changed, new, or not compared (an unknown is never
+    // nothing). A gone frame is listed but not counted, as there is nothing of it to open;
+    // rejected: counting every line of the list, which promises a frame the board lacks.
+    final changed = switch (model.since) {
+      ChangesSince(:final changes) =>
+        changes.where((c) => c is! FrameSame && c is! FrameGone).length,
+      _ => null,
+    };
+    Widget tab(PanelTab t, String label) {
+      final on = view.tab == t;
+      final theme = Theme.of(context);
+      return InkWell(
+        key: ValueKey('tab ${t.name}'),
+        onTap: () => view.tab = t,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: on ? theme.colorScheme.onSurface : Colors.transparent,
+                width: 2,
+              ),
+            ),
+          ),
+          child: Text(
+            label,
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: on ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        tab(PanelTab.comments, 'Comments'),
+        tab(PanelTab.changes, changed == null ? 'Changes' : 'Changes ($changed)'),
+      ],
+    );
+  }
+}
+
+/// The round shown, and how many comments it lists: those that do not read counted apart, so
+/// the count of comments is never read as all of them.
+String roundSummary(Shown shown) {
   String n(int count, String one, String many) => '$count ${count == 1 ? one : many}';
   return [
     'Round ${shown.n}',
     n(shown.round.frames.length, 'frame', 'frames'),
-    n(shown.marks.length, 'mark', 'marks'),
+    n(shown.marks.length, 'comment', 'comments'),
     if (shown.damaged.isNotEmpty) n(shown.damaged.length, 'that does not read', 'that do not read'),
   ].join(' · ');
 }
 
-/// Who a member on a server is reviewing as, and the way out.
-class _SignedInAs extends StatelessWidget {
-  const _SignedInAs(this.signedIn);
-
-  final SignedIn signedIn;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: Text(
-          'Reviewing as ${signedIn.alias} (${signedIn.email})',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-      ),
-      TextButton(onPressed: signedIn.signOut, child: const Text('Sign out')),
-    ],
-  );
-}
-
-class _ReviewerField extends StatefulWidget {
-  const _ReviewerField({required this.model});
-
-  final CanvasModel model;
-
-  @override
-  State<_ReviewerField> createState() => _ReviewerFieldState();
-}
-
-class _ReviewerFieldState extends State<_ReviewerField> {
-  late final _name = TextEditingController(text: widget.model.reviewer);
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => TextField(
-    controller: _name,
-    // The name is given on Enter: that is when the visit is recorded, so a name half typed is
-    // not recorded as a reviewer who opened the round.
-    onSubmitted: (_) => widget.model.visit(),
-    decoration: const InputDecoration(
-      labelText: 'Reviewing as',
-      hintText: 'Your name, on every mark you raise',
-      border: OutlineInputBorder(),
-      isDense: true,
-    ),
-    onChanged: (v) => widget.model.reviewer = v,
-  );
-}
-
-/// What waits on the reviewer, then every mark, newest first, with where it is.
+/// The comments of the filter in force, newest first, under the filters and their counts.
 ///
-/// The panel opens on this, so what is for the reviewer is the first thing they see (the bet's
-/// "what's for me" landing): their answered marks, each a tap from its answer and its widget
-/// then and now.
-class MarkList extends StatelessWidget {
-  /// The list of [shown]'s marks.
-  const MarkList({super.key, required this.model, required this.shown, required this.onShow});
+/// It opens on For you when an answer waits on the reviewer (the bet's "what's for me"
+/// landing), each a tap from its answer and its widget then and now ([CanvasView.filterFor]).
+/// Comments that do not read are shown above every filter: no filter can tell whether they
+/// belong in it, and one that left them out would make an unknown look like nothing.
+class CommentList extends StatelessWidget {
+  /// The list of [shown]'s comments.
+  const CommentList({
+    super.key,
+    required this.model,
+    required this.view,
+    required this.shown,
+    required this.onShow,
+  });
 
   /// Opens a thread.
   final CanvasModel model;
+
+  /// The filter chosen.
+  final CanvasView view;
 
   /// The round shown.
   final Shown shown;
@@ -134,71 +157,89 @@ class MarkList extends StatelessWidget {
   /// Moves the board to a frame.
   final void Function(FrameKey frame) onShow;
 
+  /// The comments [filter] lists, newest first; For you's oldest answer first, as [model]'s
+  /// queue is, so the one waiting longest is checked first.
+  List<PlacedMark> _of(CommentFilter filter) => switch (filter) {
+    CommentFilter.forYou => model.queue,
+    CommentFilter.open => _newest((m) => !m.mark.status.isFinal),
+    CommentFilter.resolved => _newest((m) => m.mark.status.isFinal),
+    CommentFilter.all => _newest((_) => true),
+  };
+
+  List<PlacedMark> _newest(bool Function(PlacedMark) test) =>
+      [...shown.marks.where(test)]..sort((a, b) => b.mark.at.compareTo(a.mark.at));
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final filter = view.filterFor(somethingForYou: model.queue.isNotEmpty);
+    final listed = _of(filter);
     final damaged = shown.damaged;
-    final marks = [...shown.marks]..sort((a, b) => b.mark.at.compareTo(a.mark.at));
-    final queue = model.queue;
-    final text = Theme.of(context).textTheme;
-    Widget heading(String s) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      child: Text(s, style: text.titleSmall),
-    );
     return ListView(
+      padding: const EdgeInsets.only(bottom: 16),
       children: [
-        if (queue.isNotEmpty) ...[
-          heading('${queue.length} ${queue.length == 1 ? 'answer waits' : 'answers wait'} on you'),
-          for (final m in queue)
-            ListTile(
-              key: ValueKey('queue ${m.mark.id}'),
-              leading: Icon(Icons.circle, size: 14, color: statusColor(m.mark.status)),
-              title: Text(m.mark.note, maxLines: 2, overflow: TextOverflow.ellipsis),
-              subtitle: Text(_answerLine(m.mark), maxLines: 2, overflow: TextOverflow.ellipsis),
-              onTap: () {
-                model.select(m.mark.id);
-                onShow(m.mark.frame);
-              },
-            ),
-          const Divider(height: 16),
-        ],
-        // After what waits on the reviewer, before every mark: a mark that does not read has no
-        // status, so it waits on nobody, and it is said here so its absence from the board is
-        // not read as no mark. Mending it is the server's superuser's, so this only says why.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final f in CommentFilter.values)
+                ChoiceChip(
+                  key: ValueKey('filter ${f.name}'),
+                  label: Text('${f.label} ${_of(f).length}'),
+                  selected: f == filter,
+                  showCheckmark: false,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) => view.filter = f,
+                ),
+            ],
+          ),
+        ),
+        SwitchListTile(
+          key: const ValueKey('show resolved'),
+          dense: true,
+          title: const Text('Show resolved pins on the board'),
+          value: view.showResolved,
+          onChanged: (v) => view.showResolved = v,
+        ),
+        const Divider(height: 1),
+        // A comment that does not read has no status, so no filter is its; it is said here so
+        // its absence from the board is not read as no comment. Mending it is the server's
+        // superuser's, so this only says why.
         if (damaged.isNotEmpty) ...[
-          heading('${damaged.length} ${damaged.length == 1 ? 'mark does' : 'marks do'} not read'),
+          _Heading(
+            '${damaged.length} ${damaged.length == 1 ? 'comment does' : 'comments do'} not read',
+          ),
           for (final d in damaged)
             ListTile(
               key: ValueKey('damaged ${d.id}'),
-              leading: Icon(
-                Icons.error_outline,
-                size: 18,
-                color: Theme.of(context).colorScheme.error,
-              ),
+              leading: Icon(Icons.error_outline, size: 18, color: theme.colorScheme.error),
               title: Text(d.id),
               subtitle: SelectableText(d.why),
             ),
-          const Divider(height: 16),
+          const Divider(height: 1),
         ],
-        SinceSection(model: model, board: shown.board, onShow: onShow),
-        const Divider(height: 16),
-        if (queue.isNotEmpty || damaged.isNotEmpty) heading('Every mark'),
-        if (shown.marks.isEmpty && damaged.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text('No marks yet. Click a widget in a frame to raise one.'),
-          ),
-        for (final m in marks)
-          ListTile(
-            key: ValueKey(m.mark.id),
-            leading: Icon(Icons.circle, size: 14, color: statusColor(m.mark.status)),
-            title: Text(m.mark.note, maxLines: 2, overflow: TextOverflow.ellipsis),
-            subtitle: Text(
-              [
-                '${m.mark.status.name} · ${m.mark.by} · ${m.mark.anchor.type}',
-                if (shown.notDrawn(m) case final why?) 'Not on the board: $why',
-              ].join('\n'),
+        if (listed.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              _empty(
+                filter,
+                reviewer: model.reviewer,
+                none: shown.marks.isEmpty,
+                unread: damaged.isNotEmpty,
+              ),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
-            isThreeLine: shown.notDrawn(m) != null,
+          ),
+        for (final m in listed)
+          CommentCard(
+            key: ValueKey(m.mark.id),
+            mark: m,
+            shown: shown,
             onTap: () {
               model.select(m.mark.id);
               onShow(m.mark.frame);
@@ -208,19 +249,145 @@ class MarkList extends StatelessWidget {
     );
   }
 
-  /// Who answered [mark], and how.
-  static String _answerLine(Mark mark) {
+  /// What an empty list says: never a blank, and how to fill it when it can be. Never "no
+  /// comments" while some do not read: those are comments, of a status not known.
+  static String _empty(
+    CommentFilter filter, {
+    required String reviewer,
+    required bool none,
+    required bool unread,
+  }) {
+    const how = 'Choose Comment (C) in the toolbar, then click anything in a frame.';
+    return switch (filter) {
+      CommentFilter.forYou when reviewer.isEmpty =>
+        'Say who you are in the toolbar to see what waits on you.',
+      CommentFilter.forYou =>
+        'Nothing waits on you. When one of your comments is answered, it is listed here for '
+            'you to check.',
+      _ when none && unread =>
+        'The only comments on this round do not read: they are listed above.',
+      _ when none => 'No comments yet. $how',
+      CommentFilter.open => 'No open comments. $how',
+      CommentFilter.resolved => 'Nothing resolved yet.',
+      CommentFilter.all => 'No comments yet. $how',
+    };
+  }
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+    child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+  );
+}
+
+/// One comment in the list: who left it and on what, its status, what it says, and its answer
+/// when it has one.
+class CommentCard extends StatelessWidget {
+  /// The card of [mark].
+  const CommentCard({super.key, required this.mark, required this.shown, required this.onTap});
+
+  /// The comment.
+  final PlacedMark mark;
+
+  /// The round shown, which names its frame and says whether it is drawn.
+  final Shown shown;
+
+  /// Opens its thread.
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final m = mark.mark;
+    final quiet = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: theme.dividerColor)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Avatar(m.by),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      // One line, cut at its end: a long name gives way to its time, and the
+                      // status is never pushed out (seen: a name and time overflowed 294 px).
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: m.by, style: theme.textTheme.labelLarge),
+                              TextSpan(text: '  ${whenSaid(m.at)}', style: quiet),
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      StatusChip(m.status),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${shown.board.nameOf(m.frame)} · ${WidgetChoice.describeAnchor(m.anchor)}',
+                    style: quiet,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(m.note, maxLines: 3, overflow: TextOverflow.ellipsis),
+                  if (m.status == MarkStatus.answered)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        answerLine(m),
+                        style: quiet,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  if (shown.notDrawn(mark) case final why?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text('Not on the board: $why', style: quiet),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Who answered [mark], and how, the commit short.
+  static String answerLine(Mark mark) {
     final a = mark.history.whereType<Answered>().last;
     final how = _answered(a.answer, commit: _short);
     return '${a.by}: $how${a.answer.note == null ? '' : ' · ${a.answer.note}'}';
   }
 
   /// A commit as `git log --oneline` names it. Seen in a browser: a whole one filled the
-  /// queue's two lines and cut the answer's note off. The thread names it whole, to be copied.
+  /// list's two lines and cut the answer's note off. The thread names it whole, to be copied.
   static String _short(String commit) => commit.length > 7 ? commit.substring(0, 7) : commit;
 }
 
-/// How an answer reads in a line: the same words in the queue and in the thread, the commit
+/// How an answer reads in a line: the same words in the list and in the thread, the commit
 /// as [commit] gives it (whole, unless given).
 String _answered(Answer answer, {String Function(String) commit = _whole}) => switch (answer) {
   // Answer.fixed requires the commit; one without is said, never named "null".
@@ -231,6 +398,13 @@ String _answered(Answer answer, {String Function(String) commit = _whole}) => sw
 };
 
 String _whole(String commit) => commit;
+
+/// When something was said, to the minute, in the reviewer's own time.
+String whenSaid(DateTime at) {
+  final l = at.toLocal();
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${l.year}-${two(l.month)}-${two(l.day)} ${two(l.hour)}:${two(l.minute)}';
+}
 
 /// What changed in the round shown since the reviewer last opened one: the frames new,
 /// changed, gone and not compared, each a tap from the board, and how many are the same.
@@ -258,10 +432,7 @@ class SinceSection extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
       child: Text(s, style: text.bodySmall),
     );
-    Widget heading(String s) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      child: Text(s, style: text.titleSmall),
-    );
+    const heading = _Heading.new;
     return Column(
       key: const ValueKey('since'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -270,8 +441,8 @@ class SinceSection extends StatelessWidget {
           heading('Since your last visit'),
           line(
             model.signedIn == null
-                ? 'Say who you are above, and press Enter, to see what changed since you last '
-                      'looked.'
+                ? 'Say who you are in the toolbar, and press Enter, to see what changed since '
+                      'you last looked.'
                 : 'Not asked yet.',
           ),
         ],
@@ -329,7 +500,7 @@ String sinceCounts(List<FrameChange> changes) {
   ].join(' · ');
 }
 
-/// One mark's thread: what was said, by whom and when, and what the reviewer can do next.
+/// One comment's thread: what was said, by whom and when, and what the reviewer can do next.
 class Thread extends StatefulWidget {
   /// The thread of [mark].
   const Thread({
@@ -346,7 +517,7 @@ class Thread extends StatefulWidget {
   /// The round shown.
   final Shown shown;
 
-  /// The mark.
+  /// The comment.
   final PlacedMark mark;
 
   /// Moves the board to a frame.
@@ -360,6 +531,9 @@ class _ThreadState extends State<Thread> {
   final _note = TextEditingController();
   String? _error;
   bool _sending = false;
+
+  /// Whether the reviewer chose Withdraw where there is no reply field, and is giving why.
+  bool _withdrawing = false;
 
   @override
   void dispose() {
@@ -390,7 +564,10 @@ class _ThreadState extends State<Thread> {
     setState(() {
       _sending = false;
       _error = error;
-      if (error == null) _note.clear();
+      if (error == null) {
+        _note.clear();
+        _withdrawing = false;
+      }
     });
   }
 
@@ -398,115 +575,148 @@ class _ThreadState extends State<Thread> {
   Widget build(BuildContext context) {
     final mark = _mark;
     final model = widget.model;
-    final text = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final text = theme.textTheme;
     final offered = [
       for (final r in Review.values)
         if (model.offers(mark, r)) r,
     ];
-    final needsNote = offered.any((r) => r != Review.verify);
+    // A field is shown where a reply is the next thing to do: under an answer, which may be
+    // reopened. Withdrawing one's own comment is a step further: its why is asked for when it is
+    // chosen, as Figma keeps a comment's removal behind its menu. Observed: an open comment of
+    // one's own showed an empty "Reply" field, labelled "Needed to withdraw", under every post.
+    final reopens = offered.contains(Review.reopen);
+    final withdraws = offered.contains(Review.withdraw);
+    final field = reopens || (withdraws && _withdrawing);
     return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.fromLTRB(8, 8, 16, 16),
       children: [
         Row(
           children: [
             IconButton(
-              tooltip: 'Every mark',
+              tooltip: 'All comments',
               onPressed: () => model.select(null),
               icon: const Icon(Icons.arrow_back),
             ),
-            Icon(Icons.circle, size: 14, color: statusColor(mark.status)),
+            StatusChip(mark.status),
             const SizedBox(width: 8),
-            // The status gives way, not the buttons: with wide text (a large browser font, or
-            // the test font) the row overflowed the 380-pixel panel by 59 pixels.
+            // The button gives way, its label cut, before the row overflows the panel.
             Expanded(
-              child: Text(
-                mark.status.name,
-                style: text.titleMedium,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () => widget.onShow(mark.frame),
+                  icon: const Icon(Icons.center_focus_strong_outlined, size: 18),
+                  label: const Text('Show on board', overflow: TextOverflow.ellipsis),
+                ),
               ),
-            ),
-            TextButton(
-              onPressed: () => widget.onShow(mark.frame),
-              child: const Text('Show on board'),
             ),
           ],
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 0, 8),
+          child: Text(
+            '${widget.shown.board.nameOf(mark.frame)} · '
+            'on ${WidgetChoice.describeAnchor(mark.anchor)}',
+            style: text.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+        ),
         if (widget.shown.notDrawn(widget.mark) case final why?)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.fromLTRB(8, 0, 0, 8),
             child: Text('Not on the board: $why', style: text.bodySmall),
           ),
         if (mark.status == MarkStatus.answered)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.fromLTRB(8, 0, 0, 8),
             child: Compare(model: model, shown: widget.shown, mark: widget.mark),
           ),
-        _Entry(
-          who: mark.by,
-          at: mark.at,
-          what: 'raised it on ${mark.anchor.type}',
-          note: mark.note,
-        ),
+        _Entry(who: mark.by, at: mark.at, what: 'commented', note: mark.note),
         for (final e in mark.history) _Entry.of(e),
         const SizedBox(height: 12),
-        if (needsNote)
-          TextField(
-            controller: _note,
-            minLines: 1,
-            maxLines: 4,
-            decoration: const InputDecoration(
-              labelText: 'What is still wrong (for Not yet), or why you withdraw it',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
+        Padding(
+          padding: const EdgeInsets.only(left: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (field)
+                TextField(
+                  controller: _note,
+                  autofocus: !reopens,
+                  minLines: 1,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    labelText: reopens ? 'Reply' : 'Why withdraw it?',
+                    helperText: switch ((reopens, withdraws)) {
+                      (true, true) => 'To reopen, say what is still wrong; to withdraw, why',
+                      (true, false) => 'To reopen, say what is still wrong',
+                      _ => null,
+                    },
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final r in offered)
+                    switch (r) {
+                      // Figma's and Webflow's word for "this is done" (DESIGN D20). It records
+                      // `Verified`: the reviewer says the answer is what they asked for.
+                      Review.verify => FilledButton(
+                        onPressed: _sending ? null : () => _do(r),
+                        child: const Text('Resolve'),
+                      ),
+                      Review.reopen => OutlinedButton(
+                        onPressed: _sending ? null : () => _do(r),
+                        child: const Text('Reopen'),
+                      ),
+                      Review.withdraw => TextButton(
+                        onPressed: _sending
+                            ? null
+                            : field
+                            ? () => _do(r)
+                            : () => setState(() => _withdrawing = true),
+                        child: const Text('Withdraw'),
+                      ),
+                    },
+                  if (_withdrawing && !reopens)
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _withdrawing = false;
+                        _note.clear();
+                        _error = null;
+                      }),
+                      child: const Text('Keep it'),
+                    ),
+                ],
+              ),
+              if (offered.isEmpty) Text(_nothingToDo(mark, model.reviewer), style: text.bodySmall),
+              if (_error case final e?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(e, style: TextStyle(color: theme.colorScheme.error)),
+                ),
+            ],
           ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final r in offered)
-              switch (r) {
-                // The bet's words: a reviewer says whether the answer looks right, and the
-                // events they record are named for that (verified, reopened).
-                Review.verify => FilledButton(
-                  onPressed: _sending ? null : () => _do(r),
-                  child: const Text('Looks right'),
-                ),
-                Review.reopen => OutlinedButton(
-                  onPressed: _sending ? null : () => _do(r),
-                  child: const Text('Not yet'),
-                ),
-                Review.withdraw => TextButton(
-                  onPressed: _sending ? null : () => _do(r),
-                  child: const Text('Withdraw'),
-                ),
-              },
-          ],
         ),
-        if (offered.isEmpty) Text(_nothingToDo(mark, model.reviewer), style: text.bodySmall),
-        if (_error case final e?)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(e, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          ),
-        const SizedBox(height: 16),
       ],
     );
   }
 
   /// Why no button is offered, so an empty row is never left to be guessed at.
   static String _nothingToDo(Mark mark, String reviewer) => switch (mark.status) {
-    _ when reviewer.isEmpty => 'Say who you are above to act on this mark.',
-    MarkStatus.open ||
-    MarkStatus.reopened => 'Waiting on an answer from the app (`galley answer ${mark.id}`).',
-    MarkStatus.verified || MarkStatus.withdrawn => 'Closed: ${mark.status.name}.',
-    MarkStatus.answered => 'Nothing to do here.',
+    _ when reviewer.isEmpty => 'Say who you are in the toolbar to act on this comment.',
+    MarkStatus.open || MarkStatus.reopened =>
+      "Waiting on an answer from the app's developer (`galley answer ${mark.id}`).",
+    MarkStatus.verified || MarkStatus.withdrawn => 'Closed: ${statusLabel(mark.status)}.',
+    MarkStatus.answered => 'Nothing to do here: the person who left it checks the answer.',
   };
 }
 
-/// One line of a thread.
+/// One line of a thread: who, when, what they did, and what they said.
 class _Entry extends StatelessWidget {
   const _Entry({required this.who, required this.at, required this.what, this.note});
 
@@ -517,7 +727,7 @@ class _Entry extends StatelessWidget {
       what: 'answered: ${_answered(answer)}',
       note: answer.note,
     ),
-    Verified() => _Entry(who: e.by, at: e.at, what: 'verified it'),
+    Verified() => _Entry(who: e.by, at: e.at, what: 'resolved it'),
     Reopened(:final note) => _Entry(who: e.by, at: e.at, what: 'reopened it', note: note),
     Withdrawn(:final note) => _Entry(who: e.by, at: e.at, what: 'withdrew it', note: note),
   };
@@ -529,23 +739,31 @@ class _Entry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final text = theme.textTheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(
+      padding: const EdgeInsets.fromLTRB(8, 8, 0, 8),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('$who $what', style: text.labelLarge),
-          Text(_when(at), style: text.bodySmall),
-          if (note case final n?) Padding(padding: const EdgeInsets.only(top: 4), child: Text(n)),
+          Avatar(who),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('$who $what', style: text.labelLarge),
+                Text(
+                  whenSaid(at),
+                  style: text.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+                if (note case final n?)
+                  Padding(padding: const EdgeInsets.only(top: 4), child: Text(n)),
+              ],
+            ),
+          ),
         ],
       ),
     );
-  }
-
-  static String _when(DateTime at) {
-    final l = at.toLocal();
-    String two(int v) => v.toString().padLeft(2, '0');
-    return '${l.year}-${two(l.month)}-${two(l.day)} ${two(l.hour)}:${two(l.minute)}';
   }
 }

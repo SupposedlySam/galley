@@ -5,12 +5,17 @@ import 'package:material_ui/material_ui.dart';
 
 import 'board.dart';
 import 'canvas_model.dart';
+import 'canvas_view.dart';
 import 'composer.dart';
 import 'marks.dart';
+import 'widget_choice.dart';
 
-/// One frame in its device's outline, with its caption above, its marks pinned to it, and the
-/// widget under the cursor outlined. A click raises a mark there, once the frame is drawn large
-/// enough to see ([markable]); before that it opens the frame.
+/// One frame in its device's outline, with its caption above, its comments pinned to it, and,
+/// with the Comment tool, the widget under the cursor outlined.
+///
+/// A click on a frame too small to see ([markable]) opens it, whatever the tool. On one large
+/// enough, the Comment tool places a comment where it lands, and the Move tool does nothing, so
+/// a reviewer can click to look (DESIGN D20).
 ///
 /// The frame's screen is drawn at its logical size, so a point in it is a point in the frame's
 /// tree with no conversion: the board's zoom is the [InteractiveViewer]'s, outside it.
@@ -21,6 +26,7 @@ class FrameTile extends StatefulWidget {
     required this.tile,
     required this.model,
     required this.shown,
+    required this.view,
     required this.scale,
     required this.thumbnail,
     required this.markable,
@@ -36,14 +42,17 @@ class FrameTile extends StatefulWidget {
   /// The round it is in, with the marks.
   final Shown shown;
 
+  /// The tool in hand, the pins drawn, and the comment being written.
+  final CanvasView view;
+
   /// The board's zoom: pins and outlines keep one size on screen whatever it is.
   final double scale;
 
   /// Whether it is drawn small: its image decoded small, and its mark count shown large.
   final bool thumbnail;
 
-  /// Whether a click raises a mark. When it does not, the frame outlines no widget, and a click
-  /// calls [onOpen].
+  /// Whether it is drawn large enough to comment on. When it is not, it outlines no widget, and
+  /// a click calls [onOpen].
   final bool markable;
 
   /// Shows the frame large enough to mark.
@@ -99,9 +108,9 @@ class _FrameTileState extends State<FrameTile> {
           Container(
             padding: const EdgeInsets.all(Board.bezel - _rim),
             decoration: BoxDecoration(
-              color: const Color(0xFF2B3038),
+              color: const Color(0xFF1E1E1E),
               borderRadius: BorderRadius.circular(Board.bezel * 2),
-              border: Border.all(color: const Color(0xFF454C57), width: _rim),
+              border: Border.all(color: const Color(0xFFBDBDBD), width: _rim),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(Board.bezel),
@@ -130,7 +139,7 @@ class _FrameTileState extends State<FrameTile> {
           child: Text(
             widget.tile.caption,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 13, color: Colors.white60),
+            style: const TextStyle(fontSize: 13, color: Color(0xFF6B6B6B)),
           ),
         ),
         // Since the reviewer's last visit (D17): a frame to look at again says so on the board
@@ -145,24 +154,28 @@ class _FrameTileState extends State<FrameTile> {
           Padding(
             key: ValueKey('since ${_record.key}'),
             padding: const EdgeInsets.only(left: 6),
-            child: Text(since, style: const TextStyle(fontSize: 12, color: Color(0xFF8AB4F8))),
+            child: Text(since, style: const TextStyle(fontSize: 12, color: Color(0xFF0D99FF))),
           ),
         if (findings.isNotEmpty)
+          // Said in words, not left as a bare count: observed, a reviewer asked what the
+          // triangle and its number were.
           Tooltip(
-            message: findings.join('\n'),
+            message:
+                'What the capture noticed on this frame, for the app\'s developer:\n'
+                '${findings.join('\n')}',
             child: Padding(
               padding: const EdgeInsets.only(left: 6),
-              child: _Counted(Icons.warning_amber, findings.length, const Color(0xFFE0B341)),
+              child: _Counted(Icons.warning_amber, findings.length, const Color(0xFFB7791F)),
             ),
           ),
         if (waiting + closed > 0)
           Tooltip(
-            message: '$waiting waiting, $closed closed',
+            message: '$waiting open, $closed closed',
             child: Padding(
               padding: const EdgeInsets.only(left: 6),
               child: waiting > 0
-                  ? _Counted(Icons.circle, waiting, const Color(0xFFE5675A))
-                  : _Counted(Icons.check_circle_outline, closed, Colors.white38),
+                  ? _Counted(Icons.circle, waiting, statusColor(MarkStatus.open))
+                  : _Counted(Icons.check_circle_outline, closed, const Color(0xFF8B8D98)),
             ),
           ),
       ],
@@ -182,29 +195,43 @@ class _FrameTileState extends State<FrameTile> {
     final image = record.image;
     final tree = _frame.tree;
     final markable = widget.markable;
+    final view = widget.view;
+    final commenting = markable && view.tool == CanvasTool.comment;
+    final draft = switch (view.draft) {
+      final d? when d.frame == record.key => d,
+      _ => null,
+    };
+    final selected = widget.model.selected;
     final screen = MouseRegion(
       cursor: !markable
           ? SystemMouseCursors.zoomIn
-          : tree == null
+          : !commenting || tree == null
           ? MouseCursor.defer
           : SystemMouseCursors.precise,
       onHover: (e) =>
-          _hover(markable ? tree?.deepestAt(e.localPosition.dx, e.localPosition.dy) : null),
+          _hover(commenting ? tree?.deepestAt(e.localPosition.dx, e.localPosition.dy) : null),
       onExit: (_) => _hover(null),
       child: GestureDetector(
-        onTapUp: (e) => markable ? _tap(context, tree, e.localPosition) : widget.onOpen(),
+        onTapUp: (e) => switch ((markable, view.tool)) {
+          (false, _) => widget.onOpen(),
+          (true, CanvasTool.comment) => _comment(context, tree, e.localPosition),
+          // Move, on a frame already large: a click to look, which leaves nothing.
+          (true, CanvasTool.move) => view.cancelDraft(),
+        },
         child: Stack(
           fit: StackFit.expand,
           children: [
             if (image == null)
               const _Card(
                 title: 'No image was captured',
-                lines: ['Its widgets can still be marked, from the tree.'],
+                lines: ['Its widgets can still be commented on, from the tree.'],
                 color: Color(0xFF2A3A5A),
               )
             else
               _image(image),
-            if (_hovered case final node? when markable) _Outline(node, scale: widget.scale),
+            if (_hovered case final node? when commenting && draft == null)
+              _Outline(node, scale: widget.scale),
+            if (draft != null) _Outline(draft.chosen.node, scale: widget.scale, chosen: true),
             if (widget.thumbnail)
               _Name(name, scale: widget.scale, fitting: widget.tile.screen.width),
             if (widget.thumbnail && waiting > 0)
@@ -212,20 +239,27 @@ class _FrameTileState extends State<FrameTile> {
                 child: _Count(waiting, scale: widget.scale, fitting: widget.tile.screen.width),
               ),
             for (final m in pins)
-              if (m.carried.pin case (final x, final y))
-                Positioned(
-                  left: x,
-                  top: y,
-                  child: FractionalTranslation(
-                    translation: const Offset(-0.5, -0.5),
-                    child: Pin(
-                      mark: m.mark,
-                      scale: widget.scale,
-                      selected: widget.model.selected == m.mark.id,
-                      onTap: () => widget.model.select(m.mark.id),
-                    ),
+              if (m.carried.pin case (final x, final y)
+                  when view.drawsPin(m.mark.status) || selected == m.mark.id)
+                _at(
+                  x,
+                  y,
+                  Pin(
+                    mark: m.mark,
+                    scale: widget.scale,
+                    selected: selected == m.mark.id,
+                    onTap: () => widget.model.select(m.mark.id),
                   ),
                 ),
+            if (draft != null)
+              _at(
+                draft.at.x,
+                draft.at.y,
+                KeyedSubtree(
+                  key: const ValueKey('draft pin'),
+                  child: draftPin(widget.model.reviewer, widget.scale),
+                ),
+              ),
           ],
         ),
       ),
@@ -234,26 +268,29 @@ class _FrameTileState extends State<FrameTile> {
     return widget.thumbnail ? Tooltip(message: name, child: screen) : screen;
   }
 
+  /// [child] centred on the point ([x], [y]) of the frame.
+  static Widget _at(double x, double y, Widget child) => Positioned(
+    left: x,
+    top: y,
+    child: FractionalTranslation(translation: const Offset(-0.5, -0.5), child: child),
+  );
+
   void _hover(WidgetNode? node) {
     if (!identical(node, _hovered)) setState(() => _hovered = node);
   }
 
-  Future<void> _tap(BuildContext context, FrameTree? tree, Offset at) async {
+  void _comment(BuildContext context, FrameTree? tree, Offset at) {
     if (tree == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('This frame has no widget tree, so nothing in it can be pinned.'),
-        ),
+      return sayNothingThere(
+        context,
+        'This frame has no widget tree, so nothing in it can take a comment.',
       );
-      return;
     }
-    await showComposer(
-      context,
-      model: widget.model,
-      frame: _record.key,
-      candidates: tree.allAt(at.dx, at.dy),
-      at: (x: at.dx, y: at.dy),
-    );
+    final placed = widget.view.startDraft(_record.key, (
+      x: at.dx,
+      y: at.dy,
+    ), tree.allAt(at.dx, at.dy));
+    if (!placed) sayNothingThere(context, 'Nothing was captured at that point.');
   }
 }
 
@@ -277,40 +314,73 @@ class _Counted extends StatelessWidget {
   );
 }
 
-/// The widget under the cursor: its box, and its type above it.
+/// A widget's box, and what a designer calls it above it ([WidgetChoice.describe]): the one
+/// under the cursor, or, [chosen], the one the comment being written is on.
+///
+/// The name sits above the box, as Figma's does, so it never covers what it names. Observed:
+/// drawn inside, it hid a short label wholly ("at /home" read as "at /"). It goes inside only
+/// for a widget at the frame's top edge, where above is off the frame and would be cut.
 class _Outline extends StatelessWidget {
-  const _Outline(this.node, {required this.scale});
+  const _Outline(this.node, {required this.scale, this.chosen = false});
 
   final WidgetNode node;
   final double scale;
+  final bool chosen;
+
+  static const _blue = Color(0xFF0D99FF);
+
+  /// The name's height and widest, in screen pixels.
+  static const _tagHeight = 17.0, _tagWidth = 280.0;
 
   @override
   Widget build(BuildContext context) {
     final r = node.rect;
+    final above = r.top >= _tagHeight / scale;
+    final tag = ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: _tagWidth / scale),
+      child: ColoredBox(
+        color: _blue,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 4 / scale),
+          child: Text(
+            WidgetChoice.of([node]).single.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12 / scale, color: Colors.white),
+            // Exactly [_tagHeight] tall, so the name sits on the box, with no gap.
+            strutStyle: StrutStyle(
+              fontSize: 12 / scale,
+              height: _tagHeight / 12,
+              forceStrutHeight: true,
+            ),
+          ),
+        ),
+      ),
+    );
     return Positioned(
       left: r.left,
       top: r.top,
       width: r.width,
       height: r.height,
       child: IgnorePointer(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border.all(color: const Color(0xFF4FC3F7), width: 2 / scale),
-            color: const Color(0x224FC3F7),
-          ),
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: ColoredBox(
-              color: const Color(0xFF4FC3F7),
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4 / scale),
-                child: Text(
-                  node.type,
-                  style: TextStyle(fontSize: 12 / scale, color: Colors.black),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(color: _blue, width: (chosen ? 2.5 : 1.5) / scale),
+                  color: _blue.withValues(alpha: chosen ? 0.12 : 0.06),
                 ),
               ),
             ),
-          ),
+            Positioned(
+              key: ValueKey(above ? 'tag above' : 'tag inside'),
+              left: 0,
+              top: above ? -_tagHeight / scale : 0,
+              child: tag,
+            ),
+          ],
         ),
       ),
     );
@@ -353,7 +423,7 @@ class _Name extends StatelessWidget {
   }
 }
 
-/// How many of a frame's marks wait on someone, drawn large when the board is zoomed out.
+/// How many of a frame's comments are open, drawn large when the board is zoomed out.
 ///
 /// It grows to 14 screen pixels, but its text never past a sixth of the frame's width, so it
 /// stays inside the frame. Observed: uncapped at the first adopter's fitted zoom (about 6%),
@@ -372,11 +442,11 @@ class _Count extends StatelessWidget {
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: size * 0.7, vertical: size * 0.3),
         decoration: BoxDecoration(
-          color: const Color(0xDDE5675A),
+          color: statusColor(MarkStatus.open).withValues(alpha: 0.9),
           borderRadius: BorderRadius.circular(size),
         ),
         child: Text(
-          '$count waiting',
+          '$count open',
           style: TextStyle(fontSize: size, color: Colors.white),
         ),
       ),

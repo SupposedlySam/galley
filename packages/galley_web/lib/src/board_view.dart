@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'board.dart';
 import 'canvas_model.dart';
+import 'canvas_view.dart';
+import 'composer.dart';
 import 'frame_tile.dart';
 
 /// The board, panned and zoomed, drawing only what is in view.
@@ -15,7 +17,13 @@ import 'frame_tile.dart';
 /// Rejected: a [Stack] of every tile, which is that.
 class BoardView extends StatefulWidget {
   /// The board of [shown].
-  const BoardView({super.key, required this.model, required this.shown});
+  const BoardView({
+    super.key,
+    required this.model,
+    required this.shown,
+    required this.view,
+    required this.transform,
+  });
 
   /// What a reviewer does.
   final CanvasModel model;
@@ -23,25 +31,28 @@ class BoardView extends StatefulWidget {
   /// The round shown.
   final Shown shown;
 
+  /// The tool in hand, the pins drawn, and the comment being written.
+  final CanvasView view;
+
+  /// The board's pan and zoom. The page's, so the toolbar reads the zoom it shows.
+  final TransformationController transform;
+
   @override
   State<BoardView> createState() => BoardViewState();
 }
 
 /// The [BoardView]'s state, which can move the view to a frame.
 class BoardViewState extends State<BoardView> {
-  final _transform = TransformationController();
+  TransformationController get _transform => widget.transform;
   Size? _viewport;
+
+  /// How far the board zooms, out and in.
+  static const minScale = 0.01, maxScale = 6.0;
 
   /// Below this scale a frame is a thumbnail: decoded small, and drawn with its mark count.
   static const thumbnailBelow = 0.4;
 
   Board get _board => widget.shown.board;
-
-  @override
-  void dispose() {
-    _transform.dispose();
-    super.dispose();
-  }
 
   /// Moves the view to [frame] at full size, centred. Nothing happens when the round lacks it.
   void showFrame(FrameKey frame) {
@@ -77,6 +88,27 @@ class BoardViewState extends State<BoardView> {
   /// so no frame was ever a thumbnail and the flow names stayed too small to read.
   double get scale => _transform.value.getMaxScaleOnAxis();
 
+  /// Zooms by [factor] about the middle of the view, within [minScale] and [maxScale].
+  void zoomBy(double factor) {
+    final viewport = _viewport;
+    if (viewport == null) return;
+    final f = (scale * factor).clamp(minScale, maxScale) / scale;
+    final cx = viewport.width / 2, cy = viewport.height / 2;
+    _transform.value = Matrix4.identity()
+      ..translateByDouble(cx, cy, 0, 1)
+      ..scaleByDouble(f, f, f, 1)
+      ..translateByDouble(-cx, -cy, 0, 1)
+      ..multiply(_transform.value);
+  }
+
+  /// Zooms to [to] (1 is 100%), about the middle of the view.
+  void zoomTo(double to) => zoomBy(to / scale);
+
+  /// Fits the whole board in the view, as it opens.
+  void fit() {
+    if (_viewport case final v?) _fit(v);
+  }
+
   void _fit(Size viewport) {
     _viewport = viewport;
     if (_board.width == 0) return;
@@ -93,54 +125,95 @@ class BoardViewState extends State<BoardView> {
       if (_viewport == null) _fit(size);
       _viewport = size;
       return ColoredBox(
-        color: const Color(0xFF15181D),
-        child: InteractiveViewer.builder(
-          transformationController: _transform,
-          boundaryMargin: const EdgeInsets.all(double.infinity),
-          minScale: 0.01,
-          maxScale: 6,
-          builder: (context, viewport) {
-            final xs = [viewport.point0.x, viewport.point1.x, viewport.point2.x, viewport.point3.x];
-            final ys = [viewport.point0.y, viewport.point1.y, viewport.point2.y, viewport.point3.y];
-            final left = xs.reduce(math.min), right = xs.reduce(math.max);
-            final top = ys.reduce(math.min), bottom = ys.reduce(math.max);
-            final w = right - left, h = bottom - top;
-            final view = LogicalRect(left - w / 2, top - h / 2, w * 2, h * 2);
-            final scale = this.scale;
-            return SizedBox(
-              width: _board.width,
-              height: _board.height,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  for (final row in _board.rows)
-                    if (row.rect.overlapWith(view) > 0) ...[
-                      _flowLabel(row, scale),
-                      for (final column in row.columns)
-                        if (column.rect.overlapWith(view) > 0) ...[
-                          _label(column.rect.left, column.rect.top, column.state, 20, scale),
-                          for (final tile in column.tiles)
-                            if (_outline(tile).overlapWith(view) > 0)
-                              Positioned(
-                                left: tile.screen.left - Board.bezel,
-                                top: tile.screen.top - Board.bezel - Board.tileLabel,
-                                child: FrameTile(
-                                  key: ValueKey(tile.frame.record.key),
-                                  tile: tile,
-                                  model: widget.model,
-                                  shown: widget.shown,
-                                  scale: scale,
-                                  thumbnail: scale < thumbnailBelow,
-                                  markable: _markable(tile, scale, size),
-                                  onOpen: () => showFrame(tile.frame.record.key),
-                                ),
-                              ),
-                        ],
-                    ],
-                ],
-              ),
-            );
-          },
+        color: canvasColor,
+        child: ListenableBuilder(
+          listenable: widget.view,
+          builder: (context, _) => Stack(
+            children: [
+              Positioned.fill(child: _viewer(size)),
+              if (widget.view.draft case final d?) _composerAt(d, size),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
+  /// The board's grey: the neutral a design tool's canvas is, so the frames' own colours are
+  /// what stands out (DESIGN D20).
+  static const canvasColor = Color(0xFFE9E9E9);
+
+  /// The composer for [draft], beside its pin wherever the board is panned or zoomed to, kept
+  /// inside the view: to the pin's right, or its left where the right has no room.
+  Widget _composerAt(Draft draft, Size view) => ListenableBuilder(
+    key: ValueKey(('composer', draft.frame, draft.at)),
+    listenable: _transform,
+    builder: (context, child) {
+      final tile = _board.tileOf(draft.frame);
+      if (tile == null) return const SizedBox.shrink();
+      final pin = MatrixUtils.transformPoint(
+        _transform.value,
+        Offset(tile.screen.left + draft.at.x, tile.screen.top + draft.at.y),
+      );
+      const gap = 18.0, margin = 8.0, height = 230.0;
+      final right = pin.dx + gap;
+      final left = right + Composer.width + margin <= view.width
+          ? right
+          : pin.dx - gap - Composer.width;
+      return Positioned(
+        left: left.clamp(margin, math.max(margin, view.width - Composer.width - margin)),
+        top: (pin.dy - 24).clamp(margin, math.max(margin, view.height - height)),
+        child: child!,
+      );
+    },
+    child: Composer(model: widget.model, view: widget.view, draft: draft),
+  );
+
+  Widget _viewer(Size size) => InteractiveViewer.builder(
+    transformationController: _transform,
+    boundaryMargin: const EdgeInsets.all(double.infinity),
+    minScale: minScale,
+    maxScale: maxScale,
+    builder: (context, viewport) {
+      final xs = [viewport.point0.x, viewport.point1.x, viewport.point2.x, viewport.point3.x];
+      final ys = [viewport.point0.y, viewport.point1.y, viewport.point2.y, viewport.point3.y];
+      final left = xs.reduce(math.min), right = xs.reduce(math.max);
+      final top = ys.reduce(math.min), bottom = ys.reduce(math.max);
+      final w = right - left, h = bottom - top;
+      final view = LogicalRect(left - w / 2, top - h / 2, w * 2, h * 2);
+      final scale = this.scale;
+      return SizedBox(
+        width: _board.width,
+        height: _board.height,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            for (final row in _board.rows)
+              if (row.rect.overlapWith(view) > 0) ...[
+                _flowLabel(row, scale),
+                for (final column in row.columns)
+                  if (column.rect.overlapWith(view) > 0) ...[
+                    _label(column.rect.left, column.rect.top, column.state, 20, scale),
+                    for (final tile in column.tiles)
+                      if (_outline(tile).overlapWith(view) > 0)
+                        Positioned(
+                          left: tile.screen.left - Board.bezel,
+                          top: tile.screen.top - Board.bezel - Board.tileLabel,
+                          child: FrameTile(
+                            key: ValueKey(tile.frame.record.key),
+                            tile: tile,
+                            model: widget.model,
+                            shown: widget.shown,
+                            view: widget.view,
+                            scale: scale,
+                            thumbnail: scale < thumbnailBelow,
+                            markable: _markable(tile, scale, size),
+                            onOpen: () => showFrame(tile.frame.record.key),
+                          ),
+                        ),
+                  ],
+              ],
+          ],
         ),
       );
     },
@@ -172,7 +245,7 @@ class BoardViewState extends State<BoardView> {
           style: TextStyle(
             fontSize: (14 / scale).clamp(40, room * 0.8),
             fontWeight: FontWeight.w500,
-            color: Colors.white70,
+            color: const Color(0xFF5C5C5C),
           ),
         ),
       ),
@@ -189,7 +262,7 @@ class BoardViewState extends State<BoardView> {
       style: TextStyle(
         fontSize: (12 / scale).clamp(size, size * 2),
         fontWeight: FontWeight.w500,
-        color: Colors.white70,
+        color: const Color(0xFF5C5C5C),
       ),
     ),
   );

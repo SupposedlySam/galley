@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:galley_core/galley_core.dart';
 import 'package:galley_web/src/app.dart';
@@ -5,32 +6,39 @@ import 'package:galley_web/src/board.dart';
 import 'package:galley_web/src/board_view.dart';
 import 'package:galley_web/src/canvas_model.dart';
 import 'package:galley_web/src/compare.dart';
+import 'package:galley_web/src/composer.dart';
 import 'package:galley_web/src/frame_tile.dart';
+import 'package:galley_web/src/marks.dart';
+import 'package:galley_web/src/side_panel.dart';
+import 'package:galley_web/src/toolbar.dart';
 import 'package:galley_web/src/widget_choice.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support.dart';
 
-/// Four flows, one frame each: a board 4,776 pixels tall, which fits the 1,000-pixel window
+/// Four flows, one frame each: a board 4,776 pixels tall, which fits the 1,000-pixel board
 /// at about 20%, well under [BoardViewState.thumbnailBelow].
 final _keys = [
   for (final s in ['home', 'coffees', 'brew', 'me']) keyOf(s, pixel7),
 ];
 final _home = _keys.first;
 
-/// The canvas over [api], as [reviewer], in a [window] of 1600 × 1000 unless said, loaded.
+/// The canvas over [api], as [reviewer], loaded, with a board of [board] (1,600 × 1,000 unless
+/// said) under the toolbar.
 Future<CanvasModel> pumpCanvas(
   WidgetTester tester,
   FakeGalley api, {
   String reviewer = 'Owner',
-  Size window = const Size(1600, 1000),
+  Size board = const Size(1600, 1000),
 }) async {
   tester.view
-    ..physicalSize = window
+    ..physicalSize = Size(board.width, board.height + CanvasToolbar.height)
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final model = CanvasModel(api, reviewer: reviewer, now: () => DateTime.utc(2026, 11, 26));
   await tester.pumpWidget(GalleyCanvasApp(model: model));
+  await tester.pump();
+  // The zoom readout follows a fit made during layout one frame late.
   await tester.pump();
   expect(model.state, isA<Shown>(), reason: 'the canvas loaded');
   return model;
@@ -58,6 +66,38 @@ Future<void> showFrame(WidgetTester tester, FrameKey key) async {
   await tester.pump();
 }
 
+/// Presses [key], with Shift held when [shift].
+Future<void> press(WidgetTester tester, LogicalKeyboardKey key, {bool shift = false}) async {
+  if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.sendKeyEvent(key);
+  if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.pump();
+}
+
+/// Clicks the home frame's button, shown at full size: inside the tile's caption and bezel.
+Future<void> clickButton(WidgetTester tester) async {
+  final tile = tester.getTopLeft(find.byType(FrameTile).first);
+  await tester.tapAt(tile + const Offset(Board.bezel + 205, Board.tileLabel + Board.bezel + 326));
+  await tester.pump();
+}
+
+/// What the composer says the comment is on.
+String composerOn(WidgetTester tester) =>
+    tester.widget<Text>(find.byKey(const ValueKey('composer on'))).textSpan!.toPlainText();
+
+/// Whether the toolbar's tool [name] is the one in hand.
+bool toolOn(WidgetTester tester, String name) => tester
+    .widget<IconButton>(
+      find.descendant(of: find.byKey(ValueKey('tool $name')), matching: find.byType(IconButton)),
+    )
+    .isSelected!;
+
+/// The keys of the comment cards listed, top to bottom.
+List<String> listed(WidgetTester tester) => [
+  for (final c in tester.widgetList<CommentCard>(find.byType(CommentCard)))
+    (c.key! as ValueKey<String>).value,
+];
+
 void main() {
   final t = DateTime.utc(2026, 11, 26, 10);
   final answered = Answered(
@@ -65,6 +105,7 @@ void main() {
     by: 'Claude',
     at: t,
   );
+  final resolved = [answered, Verified(by: 'Tester', at: t)];
 
   group('the board, fitted', () {
     testWidgets('draws every frame as a thumbnail, at the zoom it reports', (tester) async {
@@ -72,12 +113,17 @@ void main() {
 
       final board = boardOf(tester);
       final drawn = tiles(tester);
-      // The fit: 0.95 of the board's height in the window (its width fits with room).
+      // The fit: 0.95 of the board's height in the view (its width fits with room).
       expect(board.scale, closeTo(1000 / 4776 * 0.95, 1e-9));
       expect(drawn.map((t) => t.tile.frame.record.key), _keys, reason: 'every frame is in view');
       expect(drawn.map((t) => (t.scale, t.thumbnail)), [
         for (final _ in _keys) (board.scale, true),
       ]);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('zoom')), matching: find.text('20%')),
+        findsOneWidget,
+        reason: 'the toolbar reads the zoom the fit made',
+      );
     });
 
     testWidgets("names each flow 14 pixels tall on screen, its label's bottom on its line", (
@@ -110,42 +156,71 @@ void main() {
     expect((shown.scale, shown.thumbnail), (1.0, false));
   });
 
+  group('the zoom', () {
+    testWidgets('steps about the middle on + and -, fits on Shift+1, and is 100% on Shift+0', (
+      tester,
+    ) async {
+      await pumpCanvas(tester, apiOf());
+      final board = boardOf(tester);
+      final fitted = board.scale;
+
+      await press(tester, LogicalKeyboardKey.equal);
+      expect(board.scale, closeTo(fitted * 1.25, 1e-9));
+      await press(tester, LogicalKeyboardKey.minus);
+      await press(tester, LogicalKeyboardKey.minus);
+      expect(board.scale, closeTo(fitted / 1.25, 1e-9));
+
+      await press(tester, LogicalKeyboardKey.digit1, shift: true);
+      expect(board.scale, closeTo(fitted, 1e-9));
+
+      await press(tester, LogicalKeyboardKey.digit0, shift: true);
+      await tester.pump();
+      expect(board.scale, closeTo(1, 1e-9));
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('zoom')), matching: find.text('100%')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('is the toolbar\'s too: −, + and Fit', (tester) async {
+      await pumpCanvas(tester, apiOf());
+      final board = boardOf(tester);
+      final fitted = board.scale;
+
+      await tester.tap(find.byTooltip('Zoom in (+)'));
+      await tester.pump();
+      expect(board.scale, closeTo(fitted * 1.25, 1e-9));
+      await tester.tap(find.byTooltip('Zoom to fit (Shift+1)'));
+      await tester.pump();
+      expect(board.scale, closeTo(fitted, 1e-9));
+      await tester.tap(find.byTooltip('Zoom out (−)'));
+      await tester.pump();
+      expect(board.scale, closeTo(fitted / 1.25, 1e-9));
+    });
+  });
+
   group("a frame's caption and badge", () {
-    testWidgets('count the marks still waiting on someone, in red', (tester) async {
+    testWidgets('count the comments still open, in red', (tester) async {
       await pumpCanvas(
         tester,
         apiOf([
           buttonMark('open', _home),
           buttonMark('answered', _home, history: [answered]),
-          buttonMark(
-            'done',
-            _home,
-            history: [
-              answered,
-              Verified(by: 'Owner', at: t),
-            ],
-          ),
+          buttonMark('done', _home, history: resolved),
         ]),
       );
       final caption = find.ancestor(of: find.text('2'), matching: find.byType(Tooltip));
 
-      expect(tester.widget<Tooltip>(caption).message, '2 waiting, 1 closed');
+      expect(tester.widget<Tooltip>(caption).message, '2 open, 1 closed');
       expect(onTiles(find.byIcon(Icons.circle)), findsOneWidget);
-      expect(find.text('2 waiting'), findsOneWidget, reason: 'the thumbnail badge');
+      expect(find.text('2 open'), findsOneWidget, reason: 'the thumbnail badge');
     });
 
-    testWidgets('show closed marks apart, and no badge, when nothing waits', (tester) async {
+    testWidgets('show closed comments apart, and no badge, when nothing is open', (tester) async {
       await pumpCanvas(
         tester,
         apiOf([
-          buttonMark(
-            'done',
-            _home,
-            history: [
-              answered,
-              Verified(by: 'Owner', at: t),
-            ],
-          ),
+          buttonMark('done', _home, history: resolved),
           buttonMark(
             'gone',
             _home,
@@ -155,26 +230,26 @@ void main() {
       );
 
       final caption = find.ancestor(of: find.text('2'), matching: find.byType(Tooltip));
-      expect(tester.widget<Tooltip>(caption).message, '0 waiting, 2 closed');
+      expect(tester.widget<Tooltip>(caption).message, '0 open, 2 closed');
       expect(onTiles(find.byIcon(Icons.check_circle_outline)), findsOneWidget);
       expect(onTiles(find.byIcon(Icons.circle)), findsNothing);
-      expect(find.byIcon(Icons.circle), findsNWidgets(2), reason: 'the list still shows both');
-      expect(find.textContaining('waiting'), findsNothing, reason: 'no badge');
+      expect(onTiles(find.textContaining(' open')), findsNothing, reason: 'no badge');
+      expect(find.text('Resolved 2'), findsOneWidget, reason: 'the list still has both');
     });
 
     // On the badge's size, not where it is drawn: the test font's glyphs are each a full em
     // wide, so its text wraps inside the frame capped or not, and a width check passed both.
     double badgeSize(WidgetTester tester) =>
-        tester.widget<Text>(find.text('1 waiting')).style!.fontSize!;
+        tester.widget<Text>(find.text('1 open')).style!.fontSize!;
 
     testWidgets('draw the badge 14 pixels tall on screen while that fits its frame', (
       tester,
     ) async {
-      // A window that shows a frame at 30%: (48 + 0.3 × 914) pixels tall.
+      // A board that shows a frame at 30%: (48 + 0.3 × 914) pixels tall.
       await pumpCanvas(
         tester,
         apiOf([buttonMark('open', _home)]),
-        window: const Size(1600, 48 + 0.3 * 914),
+        board: const Size(1600, 48 + 0.3 * 914),
       );
       await showFrame(tester, _home);
 
@@ -195,21 +270,24 @@ void main() {
   });
 
   group('zoomed out, a frame', () {
-    testWidgets('opens on a click, and raises nothing', (tester) async {
-      final api = apiOf();
-      await pumpCanvas(tester, api);
-      expect(boardOf(tester).scale, lessThan(BoardViewState.thumbnailBelow));
+    for (final tool in ['move', 'comment']) {
+      testWidgets('opens on a click with the $tool tool, and nothing is commented', (tester) async {
+        final api = apiOf();
+        await pumpCanvas(tester, api);
+        expect(boardOf(tester).scale, lessThan(BoardViewState.thumbnailBelow));
+        await tester.tap(find.byKey(ValueKey('tool $tool')));
+        await tester.pump();
 
-      // Where the composer test's button is, in the fitted home tile.
-      await tester.tap(find.byType(FrameTile).first);
-      await tester.pump();
+        await tester.tap(find.byType(FrameTile).first);
+        await tester.pump();
 
-      expect(find.byType(AlertDialog), findsNothing, reason: 'no composer');
-      expect(api.marksById, isEmpty);
-      expect(boardOf(tester).scale, 1.0, reason: 'shown as "Show on board" shows it');
-      final home = tiles(tester).singleWhere((t) => t.tile.frame.record.key == _home);
-      expect((home.thumbnail, home.markable), (false, true));
-    });
+        expect(find.byType(Composer), findsNothing);
+        expect(api.marksById, isEmpty);
+        expect(boardOf(tester).scale, 1.0, reason: 'shown as "Show on board" shows it');
+        final home = tiles(tester).singleWhere((t) => t.tile.frame.record.key == _home);
+        expect((home.thumbnail, home.markable), (false, true));
+      });
+    }
 
     testWidgets('is named across its top, whole on hover, and not once it is large', (
       tester,
@@ -231,51 +309,330 @@ void main() {
     });
   });
 
-  testWidgets('a click on a frame offers every widget under it, deepest first, and raises', (
-    tester,
-  ) async {
-    final api = apiOf();
-    final model = await pumpCanvas(tester, api);
-    await showFrame(tester, _home);
+  group('commenting', () {
+    final app = WidgetChoice.of([treeWithButton(pixel7).nodes[0]]).single.title;
 
-    // The button's middle: the screen is inside the tile's caption and bezel, at 100%.
-    final tile = tester.getTopLeft(find.byType(FrameTile).first);
-    await tester.tapAt(tile + const Offset(Board.bezel + 205, Board.tileLabel + Board.bezel + 326));
-    await tester.pump();
+    testWidgets('is not what a click does with the Move tool, which is in hand at first', (
+      tester,
+    ) async {
+      final api = apiOf();
+      await pumpCanvas(tester, api);
+      await showFrame(tester, _home);
+      expect((toolOn(tester, 'move'), toolOn(tester, 'comment')), (true, false));
 
-    final radios = tester.widgetList<RadioListTile<WidgetChoice>>(
-      find.byType(RadioListTile<WidgetChoice>),
-    );
-    expect(radios.map((r) => r.value.node.type), ['FilledButton', 'App']);
-    expect(find.text('key add · button'), findsOneWidget, reason: 'led by what tells it apart');
+      await clickButton(tester);
 
-    await tester.enterText(
-      find.widgetWithText(TextField, 'What is wrong, or what should change'),
-      'make it primary',
-    );
-    await tester.tap(find.text('Raise as Owner'));
-    await tester.pump();
-    await tester.pump();
+      expect(find.byType(Composer), findsNothing);
+      expect(find.byKey(const ValueKey('draft pin')), findsNothing);
+      expect(api.marksById, isEmpty);
+    });
 
-    final raised = api.marksById.values.single.$1;
-    expect(
-      (raised.anchor.type, raised.note, raised.by),
-      ('FilledButton', 'make it primary', 'Owner'),
-    );
-    expect(model.selected, raised.id, reason: 'its thread is open');
+    testWidgets('with C, a click opens the composer at the pin, on the deepest widget', (
+      tester,
+    ) async {
+      await pumpCanvas(tester, apiOf());
+      await showFrame(tester, _home);
+
+      await press(tester, LogicalKeyboardKey.keyC);
+      expect(toolOn(tester, 'comment'), isTrue);
+      await clickButton(tester);
+
+      expect(composerOn(tester), 'On add · button', reason: 'led by what tells it apart');
+      expect(onTiles(find.text('add · button')), findsOneWidget, reason: 'outlined on the frame');
+      // Its name above its box, not over what it names.
+      final tag = find.byKey(const ValueKey('tag above'));
+      final box = find.ancestor(of: tag, matching: find.byType(Stack)).first;
+      expect(tester.getRect(box).height, greaterThan(40), reason: 'the control: the button\'s box');
+      expect(tester.getRect(tag).bottom, closeTo(tester.getRect(box).top, 0.5));
+      expect(find.byKey(const ValueKey('tag inside')), findsNothing);
+      final pin = tester.getCenter(find.byKey(const ValueKey('draft pin')));
+      final composer = tester.getTopLeft(find.byType(Composer));
+      expect(composer.dx, greaterThan(pin.dx), reason: 'beside the pin, not over it');
+      expect((composer.dx - pin.dx), lessThan(Pin.size + 24), reason: 'and next to it');
+      expect(find.byType(AlertDialog), findsNothing, reason: 'no dialog over the frame');
+    });
+
+    testWidgets('steps out to what is around the widget, and back in, outlining each', (
+      tester,
+    ) async {
+      await pumpCanvas(tester, apiOf());
+      await showFrame(tester, _home);
+      await press(tester, LogicalKeyboardKey.keyC);
+      await clickButton(tester);
+      final inside = find.byTooltip('Select what is inside it');
+      final around = find.byTooltip('Select what is around it');
+      bool enabled(Finder f) =>
+          tester
+              .widget<IconButton>(find.ancestor(of: f, matching: find.byType(IconButton)).first)
+              .onPressed !=
+          null;
+      expect((enabled(around), enabled(inside)), (true, false));
+
+      await tester.tap(around);
+      await tester.pump();
+      expect(composerOn(tester), 'On $app');
+      expect(onTiles(find.text(app)), findsOneWidget);
+      expect(onTiles(find.text('add · button')), findsNothing);
+      expect((enabled(around), enabled(inside)), (false, true));
+      // The whole frame's widget has no room above it, so its name goes inside.
+      expect(find.byKey(const ValueKey('tag inside')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tag above')), findsNothing);
+
+      await tester.tap(inside);
+      await tester.pump();
+      expect(composerOn(tester), 'On add · button');
+    });
+
+    testWidgets('posts on Enter, on the widget chosen, and opens its thread', (tester) async {
+      final api = apiOf();
+      final model = await pumpCanvas(tester, api);
+      await showFrame(tester, _home);
+      await press(tester, LogicalKeyboardKey.keyC);
+      await clickButton(tester);
+      final note = find.widgetWithText(TextField, 'Add a comment');
+
+      await tester.enterText(note, 'make it primary');
+      await press(tester, LogicalKeyboardKey.enter, shift: true);
+      expect(api.marksById, isEmpty, reason: 'Shift+Enter is a new line, not Post');
+
+      await press(tester, LogicalKeyboardKey.enter);
+      await tester.pump();
+
+      final raised = api.marksById.values.single.$1;
+      expect(
+        (raised.anchor.type, raised.note, raised.by),
+        ('FilledButton', 'make it primary', 'Owner'),
+      );
+      expect(model.selected, raised.id, reason: 'its thread is open');
+      expect(find.byType(Composer), findsNothing);
+      expect(toolOn(tester, 'comment'), isTrue, reason: 'the tool stays in hand for the next');
+    });
+
+    testWidgets('posts nothing empty: Post waits for a note', (tester) async {
+      final api = apiOf();
+      await pumpCanvas(tester, api);
+      await showFrame(tester, _home);
+      await press(tester, LogicalKeyboardKey.keyC);
+      await clickButton(tester);
+      final post = find.widgetWithText(FilledButton, 'Post');
+
+      expect(tester.widget<FilledButton>(post).onPressed, isNull);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(api.marksById, isEmpty);
+      await tester.enterText(find.widgetWithText(TextField, 'Add a comment'), '  ');
+      await tester.pump();
+      expect(tester.widget<FilledButton>(post).onPressed, isNull, reason: 'blank is empty');
+    });
+
+    testWidgets('drops the comment on Esc, then puts the tool down on a second', (tester) async {
+      final api = apiOf();
+      await pumpCanvas(tester, api);
+      await showFrame(tester, _home);
+      await press(tester, LogicalKeyboardKey.keyC);
+      await clickButton(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Add a comment'), 'half a thought');
+
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(find.byType(Composer), findsNothing);
+      expect(find.byKey(const ValueKey('draft pin')), findsNothing);
+      expect(toolOn(tester, 'comment'), isTrue, reason: 'one step back at a time');
+
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(toolOn(tester, 'move'), isTrue);
+      expect(api.marksById, isEmpty);
+    });
+
+    testWidgets('drops the comment when the Move tool is taken, and does not bring it back', (
+      tester,
+    ) async {
+      final api = apiOf();
+      await pumpCanvas(tester, api);
+      await showFrame(tester, _home);
+      await press(tester, LogicalKeyboardKey.keyC);
+      await clickButton(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Add a comment'), 'half a thought');
+      expect(find.byType(Composer), findsOneWidget, reason: 'the control: a comment is open');
+
+      // The toolbar's button, as V is a letter while the field has the focus.
+      await tester.tap(find.byKey(const ValueKey('tool move')));
+      await tester.pump();
+      expect(toolOn(tester, 'move'), isTrue);
+      expect(find.byType(Composer), findsNothing);
+      expect(find.byKey(const ValueKey('draft pin')), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('tool comment')));
+      await tester.pump();
+      expect(find.byType(Composer), findsNothing, reason: 'the comment left was dropped');
+      expect(api.marksById, isEmpty);
+    });
+
+    testWidgets('takes no shortcut while typing: a V or C is a letter', (tester) async {
+      await pumpCanvas(tester, apiOf());
+      await showFrame(tester, _home);
+      await press(tester, LogicalKeyboardKey.keyC);
+      await clickButton(tester);
+      await tester.showKeyboard(find.widgetWithText(TextField, 'Add a comment'));
+
+      await press(tester, LogicalKeyboardKey.keyV);
+      await press(tester, LogicalKeyboardKey.keyC, shift: true);
+
+      expect(toolOn(tester, 'comment'), isTrue, reason: 'V did not take the Move tool');
+      expect(find.byType(Composer), findsOneWidget, reason: 'the comment was not dropped');
+      expect(find.byKey(const ValueKey('draft pin')), findsOneWidget, reason: 'pins not hidden');
+    });
+
+    testWidgets('asks the name in the composer of someone who has not said it, and posts as it', (
+      tester,
+    ) async {
+      final api = apiOf();
+      final model = await pumpCanvas(tester, api, reviewer: '');
+      await showFrame(tester, _home);
+      await press(tester, LogicalKeyboardKey.keyC);
+      await clickButton(tester);
+      Finder inComposer(String text) => find.descendant(
+        of: find.byType(Composer),
+        matching: find.widgetWithText(TextField, text),
+      );
+      final post = find.widgetWithText(FilledButton, 'Post');
+
+      await tester.enterText(inComposer('Add a comment'), 'make it primary');
+      await tester.pump();
+      expect(tester.widget<FilledButton>(post).onPressed, isNull, reason: 'no name yet');
+
+      await tester.enterText(inComposer('Your name'), 'Rae');
+      await tester.pump();
+      await tester.tap(post);
+      await tester.pump();
+      await tester.pump();
+
+      expect(api.marksById.values.single.$1.by, 'Rae');
+      expect(model.reviewer, 'Rae');
+      expect(api.opens, [(1, 'Rae')], reason: 'the name given is a visit, as on the toolbar');
+      expect(find.widgetWithText(TextField, 'Your name'), findsNothing, reason: 'asked once');
+    });
+
+    testWidgets('says why a click on a frame with no widget tree comments on nothing', (
+      tester,
+    ) async {
+      final files = roundFiles(_keys)..remove('trees/0.json');
+      final api = FakeGalley(files: files);
+      await pumpCanvas(tester, api);
+      await showFrame(tester, _home);
+      await press(tester, LogicalKeyboardKey.keyC);
+
+      await clickButton(tester);
+
+      expect(find.byType(Composer), findsNothing);
+      expect(find.textContaining('no widget tree'), findsOneWidget);
+    });
+  });
+
+  group('the pins', () {
+    testWidgets('hide on Shift+C and come back, and the comments stay listed', (tester) async {
+      await pumpCanvas(tester, apiOf([buttonMark('a', _home)]));
+      expect(onTiles(find.byType(Pin)), findsOneWidget);
+
+      await press(tester, LogicalKeyboardKey.keyC, shift: true);
+      expect(onTiles(find.byType(Pin)), findsNothing);
+      expect(listed(tester), ['a']);
+      expect(toolOn(tester, 'move'), isTrue, reason: 'Shift+C is not C');
+
+      await tester.tap(find.byTooltip('Show comments (Shift+C)'));
+      await tester.pump();
+      expect(onTiles(find.byType(Pin)), findsOneWidget);
+    });
+
+    testWidgets('of closed comments are not drawn until asked for, and are listed', (tester) async {
+      await pumpCanvas(
+        tester,
+        apiOf([buttonMark('open', _home), buttonMark('done', _home, history: resolved)]),
+      );
+      List<String> drawn() => [
+        for (final p in tester.widgetList<Pin>(onTiles(find.byType(Pin)))) p.mark.id,
+      ];
+      expect(drawn(), ['open']);
+
+      await tester.tap(find.byKey(const ValueKey('show resolved')));
+      await tester.pump();
+      expect(drawn(), unorderedEquals(['open', 'done']));
+
+      await tester.tap(find.byKey(const ValueKey('filter resolved')));
+      await tester.pump();
+      expect(listed(tester), ['done']);
+    });
+
+    testWidgets('of a closed comment is drawn while its thread is open', (tester) async {
+      final model = await pumpCanvas(tester, apiOf([buttonMark('done', _home, history: resolved)]));
+      expect(onTiles(find.byType(Pin)), findsNothing);
+
+      model.select('done');
+      await tester.pump();
+      expect(onTiles(find.byType(Pin)), findsOneWidget, reason: 'what is open is shown');
+    });
+  });
+
+  group('the list', () {
+    testWidgets('filters For you, Open, Resolved and All, each counted', (tester) async {
+      await pumpCanvas(
+        tester,
+        apiOf([
+          buttonMark('mine', _home, history: [answered]),
+          buttonMark('theirs', _home, by: 'Sam', history: [answered]),
+          buttonMark('open', _home, by: 'Sam'),
+          buttonMark('done', _home, history: resolved),
+        ]),
+        reviewer: 'Tester',
+      );
+      expect([
+        for (final f in ['For you 1', 'Open 3', 'Resolved 1', 'All 4']) find.text(f).evaluate(),
+      ], everyElement(hasLength(1)));
+      expect(listed(tester), ['mine'], reason: 'For you, as something waits there');
+
+      final expected = {
+        'open': ['mine', 'theirs', 'open'],
+        'resolved': ['done'],
+        'all': ['mine', 'theirs', 'open', 'done'],
+      };
+      for (final MapEntry(key: f, value: ids) in expected.entries) {
+        await tester.tap(find.byKey(ValueKey('filter $f')));
+        await tester.pump();
+        expect(listed(tester).toSet(), ids.toSet(), reason: f);
+      }
+    });
+
+    testWidgets('opens on Open when nothing waits on the reviewer', (tester) async {
+      await pumpCanvas(tester, apiOf([buttonMark('a', _home)]), reviewer: 'Tester');
+      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('filter open'))).selected, isTrue);
+      expect(find.text('For you 0'), findsOneWidget);
+      expect(listed(tester), ['a']);
+    });
+
+    testWidgets('names who said it, its status, and what it is on', (tester) async {
+      await pumpCanvas(tester, apiOf([buttonMark('a', _home)]));
+      final card = find.byKey(const ValueKey('a'));
+      Finder inCard(Finder f) => find.descendant(of: card, matching: f);
+
+      expect(inCard(find.textContaining('Tester  2026-11-26', findRichText: true)), findsOneWidget);
+      expect(inCard(find.text('Open')), findsOneWidget, reason: 'its status chip');
+      expect(inCard(find.text('home · base · pixel-7 · add · button')), findsOneWidget);
+      expect(inCard(find.text('make it primary')), findsOneWidget);
+      expect(inCard(find.byType(Avatar)), findsOneWidget);
+    });
   });
 
   group('a thread', () {
     Future<FakeGalley> openThread(WidgetTester tester, Mark mark, {String as = 'Owner'}) async {
       final api = apiOf([mark]);
       await pumpCanvas(tester, api, reviewer: as);
-      await tester.tap(find.text(mark.note));
+      await tester.tap(find.byKey(const ValueKey('filter all')));
+      await tester.pump();
+      await tester.tap(find.byKey(ValueKey(mark.id)));
       await tester.pump();
       return api;
     }
 
     List<String> buttons(WidgetTester tester) => [
-      for (final label in ['Looks right', 'Not yet', 'Withdraw'])
+      for (final label in ['Resolve', 'Reopen', 'Withdraw'])
         // An ancestor of any button type: `find.byType` matches the exact type only.
         if (find
             .ancestor(
@@ -287,43 +644,77 @@ void main() {
           label,
     ];
 
-    testWidgets('of an answer offers its verifying or reopening', (tester) async {
+    testWidgets('of an answer offers its resolving or reopening', (tester) async {
       await openThread(tester, buttonMark('a', _home, history: [answered]));
-      expect(buttons(tester), ['Looks right', 'Not yet']);
+      expect(buttons(tester), ['Resolve', 'Reopen']);
     });
 
-    testWidgets("of one's own open mark offers only its withdrawal", (tester) async {
+    testWidgets("of one's own open comment offers only its withdrawal", (tester) async {
       await openThread(tester, buttonMark('a', _home, by: 'Owner'));
       expect(buttons(tester), ['Withdraw']);
     });
 
-    testWidgets('of a mark waiting on the app offers nothing, and says so', (tester) async {
+    testWidgets("asks why only once one's own comment is being withdrawn, and can keep it", (
+      tester,
+    ) async {
+      final api = await openThread(tester, buttonMark('a', _home, by: 'Owner'));
+      expect(find.byType(TextField), findsNothing, reason: 'no field under a comment just left');
+
+      await tester.tap(find.text('Withdraw'));
+      await tester.pump();
+      expect(find.widgetWithText(TextField, 'Why withdraw it?'), findsOneWidget);
+      expect(api.recorded, isEmpty, reason: 'choosing it records nothing');
+
+      await tester.tap(find.text('Keep it'));
+      await tester.pump();
+      expect(find.byType(TextField), findsNothing);
+      expect(api.recorded, isEmpty);
+
+      await tester.tap(find.text('Withdraw'));
+      await tester.pump();
+      await tester.enterText(find.widgetWithText(TextField, 'Why withdraw it?'), 'a duplicate');
+      await tester.tap(find.text('Withdraw'));
+      await tester.pump();
+      await tester.pump();
+      expect(api.recorded.map((r) => r.$2['note']), ['a duplicate']);
+      expect(api.marksById['a']!.$1.status, MarkStatus.withdrawn);
+      expect(find.text('Keep it'), findsNothing);
+    });
+
+    testWidgets('of a comment waiting on the app offers nothing, and says so', (tester) async {
       await openThread(tester, buttonMark('a', _home));
       expect(buttons(tester), isEmpty);
       expect(find.textContaining('galley answer a'), findsOneWidget);
     });
 
-    testWidgets('refuses a reopen with no note, sending nothing, and records one with', (
+    testWidgets('refuses a reopen with no reply, sending nothing, and records one with', (
       tester,
     ) async {
       final api = await openThread(tester, buttonMark('a', _home, history: [answered]));
 
-      await tester.tap(find.text('Not yet'));
+      await tester.tap(find.text('Reopen'));
       await tester.pump();
       expect(find.text('a reopen must say what is still wrong'), findsOneWidget);
       expect(api.recorded, isEmpty);
 
-      await tester.enterText(
-        find.widgetWithText(TextField, 'What is still wrong (for Not yet), or why you withdraw it'),
-        'still small',
-      );
-      await tester.tap(find.text('Not yet'));
+      await tester.enterText(find.widgetWithText(TextField, 'Reply'), 'still small');
+      await tester.tap(find.text('Reopen'));
       await tester.pump();
       await tester.pump();
 
       expect(api.recorded.map((r) => r.$2['note']), ['still small']);
       expect(api.marksById['a']!.$1.status, MarkStatus.reopened);
-      expect(find.text('reopened'), findsWidgets);
+      expect(find.text('Owner reopened it'), findsOneWidget);
+      expect(find.text('Reopened'), findsWidgets, reason: 'its status chip');
+    });
+
+    testWidgets('closes on Esc, back to the list', (tester) async {
+      await openThread(tester, buttonMark('a', _home));
+      expect(find.byTooltip('All comments'), findsOneWidget);
+
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(find.byTooltip('All comments'), findsNothing);
+      expect(listed(tester), ['a']);
     });
   });
 
@@ -342,13 +733,13 @@ void main() {
     }) async {
       final model = await pumpCanvas(tester, api, reviewer: 'Tester');
       before?.call();
-      await tester.tap(find.byKey(const ValueKey('queue a')));
+      await tester.tap(find.byKey(const ValueKey('a')));
       await tester.pump();
       await tester.pump();
       return model;
     }
 
-    testWidgets('is their answered marks, apart from the rest, each one tap from its thread', (
+    testWidgets('is their answered comments, For you, each one tap from its thread', (
       tester,
     ) async {
       final api = apiOf([
@@ -360,9 +751,8 @@ void main() {
         tester,
         api,
         before: () {
-          expect(find.text('1 answer waits on you'), findsOneWidget);
-          expect(find.byKey(const ValueKey('queue c')), findsNothing, reason: "Sam's");
-          expect(find.text('Every mark'), findsOneWidget);
+          expect(find.text('For you 1'), findsOneWidget);
+          expect(listed(tester), ['a'], reason: "not b, which is open, nor c, which is Sam's");
           expect(find.text('Claude: fixed in abc1234'), findsOneWidget);
         },
       );
@@ -370,17 +760,10 @@ void main() {
       expect(find.byType(Compare), findsOneWidget);
     });
 
-    testWidgets('shows nothing above the list when nothing waits', (tester) async {
-      await pumpCanvas(tester, apiOf([buttonMark('a', _home)]), reviewer: 'Tester');
-      expect(find.textContaining('on you'), findsNothing);
-      expect(find.text('Every mark'), findsNothing);
-      expect(find.text('make it primary'), findsOneWidget, reason: 'the mark is listed');
-    });
-
-    testWidgets('names a commit short in the queue, so the note shows, and whole in the thread', (
+    testWidgets('names a commit short in the list, so the note shows, and whole in the thread', (
       tester,
     ) async {
-      // Seen in a browser: a whole commit took the queue's two lines and cut the note off.
+      // Seen in a browser: a whole commit took the list's two lines and cut the note off.
       const commit = 'e01c053f7fe6896982f6792f6f54f4425fbe77df';
       final api = apiOf([
         buttonMark(
@@ -463,6 +846,9 @@ void main() {
       await pumpCanvas(tester, api, reviewer: 'Tester');
       await tester.pump();
       expect(api.opens, [(2, 'Tester')]);
+      expect(find.text('Changes (3)'), findsOneWidget, reason: 'the tab counts what to look at');
+      await tester.tap(find.byKey(const ValueKey('tab changes')));
+      await tester.pump();
       expect(find.text('Since your last visit, round 1'), findsOneWidget);
       expect(find.text('1 changed · 2 new · 1 gone · 0 not compared · 1 the same'), findsOneWidget);
       final listed = [
@@ -497,9 +883,11 @@ void main() {
     ) async {
       final api = visited()..visits.clear();
       await pumpCanvas(tester, api, reviewer: '');
+      await tester.tap(find.byKey(const ValueKey('tab changes')));
+      await tester.pump();
       expect(find.textContaining('press Enter'), findsOneWidget);
-      await tester.enterText(find.widgetWithText(TextField, 'Reviewing as'), 'Tes');
-      await tester.enterText(find.widgetWithText(TextField, 'Reviewing as'), 'Tester');
+      await tester.enterText(find.widgetWithText(TextField, 'Your name'), 'Tes');
+      await tester.enterText(find.widgetWithText(TextField, 'Your name'), 'Tester');
       await tester.pump();
       expect(api.opens, isEmpty, reason: 'no visit for a name half typed');
 
@@ -507,6 +895,7 @@ void main() {
       await tester.pump();
       expect(api.opens, [(2, 'Tester')]);
       expect(find.text('Your first visit: every frame is new to you.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('reviewer')), findsOneWidget, reason: 'named, not a field');
       expect(
         onTiles(find.text('new')),
         findsNothing,
@@ -520,6 +909,8 @@ void main() {
       final api = visited()..refuseOpened = const Refused.environment('connection refused');
       await pumpCanvas(tester, api, reviewer: 'Tester');
       await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('tab changes')));
+      await tester.pump();
       expect(
         find.text('Not known: connection refused. No frame is shown as changed or the same.'),
         findsOneWidget,
@@ -528,64 +919,49 @@ void main() {
     });
   });
 
-  group('a mark that does not read', () {
+  group('a comment that does not read', () {
     const why = 'u7, who wrote to mark m9, is not a member';
 
-    testWidgets('is listed with why, apart from the marks, and counted', (tester) async {
+    testWidgets('is listed with why, above every filter\'s comments, and counted', (tester) async {
+      double top(Finder f) => tester.getTopLeft(f).dy;
       final api = apiOf([
         buttonMark('a', _home, history: [answered]),
         buttonMark('b', _home),
       ])..damaged.addAll([const DamagedMark('m9', why), const DamagedMark('m10', 'no frame')]);
       await pumpCanvas(tester, api, reviewer: 'Tester');
-      expect(find.text('Round 1 · 4 frames · 2 marks · 2 that do not read'), findsOneWidget);
-      expect(find.text('2 marks do not read'), findsOneWidget);
-      expect(
-        [
-          for (final d in ['m9', 'm10']) tester.getTopLeft(find.byKey(ValueKey('damaged $d'))).dy,
-        ],
-        everyElement(
-          allOf(
-            greaterThan(tester.getTopLeft(find.byKey(const ValueKey('queue a'))).dy),
-            lessThan(tester.getTopLeft(find.text('Every mark')).dy),
-          ),
-        ),
-        reason: 'after what waits on the reviewer, before every mark',
-      );
+      expect(find.text('Round 1 · 4 frames · 2 comments · 2 that do not read'), findsOneWidget);
+      for (final f in ['forYou', 'open', 'resolved', 'all']) {
+        await tester.tap(find.byKey(ValueKey('filter $f')));
+        await tester.pump();
+        expect(find.text('2 comments do not read'), findsOneWidget, reason: f);
+        for (final d in ['m9', 'm10']) {
+          final damaged = find.byKey(ValueKey('damaged $d'));
+          expect(top(damaged), greaterThan(top(find.byKey(const ValueKey('filter all')))));
+          for (final id in listed(tester)) {
+            expect(top(damaged), lessThan(top(find.byKey(ValueKey(id)))), reason: '$f $id');
+          }
+        }
+      }
       expect(find.text(why), findsOneWidget);
       expect(find.text('no frame'), findsOneWidget);
-      expect(find.byKey(const ValueKey('a')), findsOneWidget, reason: 'the marks still listed');
-      expect(find.byKey(const ValueKey('b')), findsOneWidget);
+      expect(listed(tester), unorderedEquals(['a', 'b']), reason: 'the comments still listed');
     });
 
-    testWidgets('alone, is not "no marks yet", and heads the list without a queue', (tester) async {
+    testWidgets('alone, is not "no comments yet"', (tester) async {
       final api = apiOf()..damaged.add(const DamagedMark('m9', why));
       await pumpCanvas(tester, api, reviewer: 'Tester');
-      expect(find.textContaining('No marks yet'), findsNothing);
-      expect(find.text('1 mark does not read'), findsOneWidget);
+      expect(find.textContaining('No comments yet'), findsNothing, reason: 'one is, unread');
+      expect(find.textContaining('do not read: they are listed above'), findsOneWidget);
+      expect(find.text('1 comment does not read'), findsOneWidget);
       expect(find.text(why), findsOneWidget);
-      expect(find.textContaining('on you'), findsNothing);
-      expect(find.text('Round 1 · 4 frames · 0 marks · 1 that does not read'), findsOneWidget);
-    });
-
-    testWidgets('with marks and nothing waiting, still sets the marks apart under a heading', (
-      tester,
-    ) async {
-      final api = apiOf([buttonMark('b', _home)])..damaged.add(const DamagedMark('m9', why));
-      await pumpCanvas(tester, api, reviewer: 'Tester');
-      expect(find.textContaining('on you'), findsNothing, reason: 'no queue');
-      expect(
-        tester.getTopLeft(find.text('Every mark')).dy,
-        greaterThan(tester.getTopLeft(find.byKey(const ValueKey('damaged m9'))).dy),
-      );
-      expect(find.byKey(const ValueKey('b')), findsOneWidget);
+      expect(find.text('Round 1 · 4 frames · 0 comments · 1 that does not read'), findsOneWidget);
     });
 
     testWidgets('none: no heading, and the count says nothing of them', (tester) async {
       await pumpCanvas(tester, apiOf([buttonMark('b', _home)]), reviewer: 'Tester');
       expect(find.textContaining('not read'), findsNothing);
-      expect(find.text('Every mark'), findsNothing, reason: 'nothing above the marks to part');
-      expect(find.byKey(const ValueKey('b')), findsOneWidget);
-      expect(find.text('Round 1 · 4 frames · 1 mark'), findsOneWidget);
+      expect(listed(tester), ['b']);
+      expect(find.text('Round 1 · 4 frames · 1 comment'), findsOneWidget);
     });
   });
 

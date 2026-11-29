@@ -1095,3 +1095,80 @@ keeping every author and time, and this paragraph is corrected.
 - Backups beyond the host's snapshots of the volume.
 - How much slower rules are as IPC workers than linked in-process. The build warns that they
   run as workers. Measured when a real round is pushed.
+
+## D20 · The canvas works the way designers' review tools do (2026-11-29)
+
+The owner tried the canvas as a designer would and found it hard to use. Reviewers come to
+Galley from Figma and Webflow, so the canvas now works the way those tools' comments do. Those
+tools were read first, from their own help pages, because a designer's habits are what the
+canvas meets:
+- Figma, comments: <https://help.figma.com/hc/en-us/articles/360039825314> and
+  <https://help.figma.com/hc/en-us/articles/360041547593>.
+- Figma, its shortcuts: <https://help.figma.com/hc/en-us/articles/360039824594>.
+- Figma, Dev Mode's "changed" status: <https://help.figma.com/hc/en-us/articles/26781702258583>.
+- Webflow, comments: <https://help.webflow.com/lesson/comments>, and
+  <https://webflow.com/updates/guests-can-share-comment-only-links> for comment-only guests.
+
+What both tools do, and what the canvas did before:
+
+| Habit in both tools | The canvas before |
+|---|---|
+| Commenting is a mode: `C` enters it, `Esc` leaves it. A click in any other mode selects or moves. | Every click on a large frame opened a composer, so a reviewer could not click to look. |
+| A click places a pin, and the composer opens beside it, with the cursor in the field. `Enter` posts. | A modal dialog in the middle of the window, over the thing being commented on. |
+| The comment attaches to what was clicked. Webflow names the element. | A list of radio buttons with the app's widget types (`FilledButton · App`). |
+| A sidebar lists the comments, filtered (open, resolved, yours), and a click jumps to one. | One list of every mark, newest first, with no way to narrow it. |
+| Resolving hides a pin; "show resolved" brings it back. `Shift+C` hides every pin. | Every pin was always drawn. |
+| A toolbar holds the tools and the zoom, with the shortcut in each tooltip. | Zoom was the scroll wheel alone, with no shortcut and no "fit". |
+| The words are "comment", "reply" and "resolve". | "Raise a mark", "Looks right" and "Not yet". |
+
+### The choices
+- **Two tools: Move (`V`) and Comment (`C`).** Move is the default, as in Figma. A click opens
+  a frame, and a drag pans. In Comment, a click on a frame large enough to see places a pin
+  there, as before (D16's rule for which frames are markable is kept). A key does nothing
+  while a text field has focus, so `C` and `V` are typed, not taken.
+  - Rejected: Comment as the default. That brings back the problem the owner reported.
+- **The composer opens at the pin, on the board, not in a dialog.** It names what the pin is
+  on in a designer's words: the widget's label, then its key turned into words, then what
+  kind of thing it is, then its size. Two buttons step out to the widget around it and in
+  to the one inside it. The widget it names is outlined on the frame, with its name above the
+  outline, as Figma places it, so the name never covers what it names. It goes inside only for
+  a widget at the frame's top edge.
+  - Rejected: the list of every widget under the click. It showed the app's structure to
+    people who asked about one place on the screen.
+  - The widget types are kept, in the name's tooltip, for the app's developer.
+- **`Enter` posts, `Shift+Enter` starts a new line, and `Esc` cancels.** On a galley on one
+  machine, a reviewer who has not said who they are is asked for a name in the composer.
+  Before, they were sent to a field in the panel.
+- **The panel has two tabs.**
+  - *Comments*, with filters and their counts:
+    - For you: answers to your comments, waiting for you to check;
+    - Open: everything not closed;
+    - Resolved: verified or withdrawn;
+    - All.
+    It opens on For you when something waits there, and on Open otherwise.
+  - *Changes*: what changed since the reviewer's last visit (D17).
+
+  Comments that do not read are shown above every filter. A filter that hid them would make
+  "unknown" look like "nothing" (principle 1).
+- **Withdrawing asks why only once it is chosen.** One's own open comment shows a Withdraw
+  button and no field. Choosing it asks why, and "Keep it" backs out. A field shows at once only
+  under an answer, where a reply that reopens it is the next thing to do.
+  - Rejected: a "Reply" field under every comment just posted. Its only use was the reason
+    for a withdrawal nobody had chosen.
+- **"Show resolved" off hides only a pin.** A closed comment stays in its filter's list. An
+  erased pin is still a record, and nothing is erased.
+- **The words a reviewer sees:**
+  - a mark is a "comment";
+  - the statuses read Open, Answered, Reopened, Resolved and Withdrawn;
+  - the buttons read Resolve, Reopen and Withdraw.
+
+  The events stay as they were (`Verified`, `Reopened`). Only how they read changed. Nothing
+  stored, and no API, changed.
+- **A light theme, like the tools designers use.** The canvas is a neutral grey. The panels
+  are white. One blue marks what is selected and what the reviewer can act on.
+
+### Not built, and open
+- Replies that are not reopens. A thread is still the mark's events (D3).
+- @mentions, unread markers and notifications.
+- Clustering pins at a low zoom. Zoomed out, a frame shows its count instead (as before).
+- Keys to move between comments. Neither tool's help page was found to document them.

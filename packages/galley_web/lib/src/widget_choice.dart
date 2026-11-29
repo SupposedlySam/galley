@@ -31,24 +31,55 @@ final class WidgetChoice {
   /// next round looks for (DESIGN D6).
   WidgetNode get node => nodes.first;
 
-  /// What a designer sees of it: its label, quoted, or else its key, then what kind of thing it
-  /// is, such as `"Search brews" · text field`. Lead with what is on screen; the types are the
-  /// [detail].
-  String get title {
-    final label = nodes.map((n) => n.semanticsLabel).nonNulls.firstOrNull;
-    final key = nodes.map((n) => n.key).nonNulls.firstOrNull;
-    final kind = nodes.map((n) => kindOf(n.type)).nonNulls.firstOrNull;
-    return [
-      if (label != null) '"$label"' else if (key != null) 'key $key',
-      kind ?? (label == null && key == null ? node.type : null),
-    ].nonNulls.join(' · ');
+  /// What a designer sees of it, as [describe] names it from the first label, key and kind of
+  /// thing in the box, such as `"Search brews" · text field`.
+  String get title => describe(
+    label: nodes.map((n) => n.semanticsLabel).nonNulls.firstOrNull,
+    key: nodes.map((n) => humanKey(n.key)).nonNulls.firstOrNull,
+    kind: nodes.map((n) => kindOf(n.type)).nonNulls.firstOrNull,
+    size: node.rect,
+  );
+
+  /// Its widgets' types, then its size: `TextField · Column · Semantics · 320 × 89`. For the
+  /// app's developer, in a tooltip: a designer is shown the [title] (DESIGN D20).
+  String get detail => [...nodes.map((n) => n.type), _size(node.rect)].join(' · ');
+
+  /// What a designer calls a widget: its [label], quoted, or else its [key] in words, then the
+  /// [kind] of thing it is. With none of those, the area it covers, `area 320 × 89`.
+  ///
+  /// Never the widget's type: `Padding` or `_HeroCard` is the app's structure, not what is on
+  /// the screen. Observed: the composer offered `FilledButton · App` to designers, who asked
+  /// what to pick. Rejected: the type as the last resort, which is that.
+  static String describe({String? label, String? key, String? kind, LogicalRect? size}) {
+    final named = label != null ? '"$label"' : key;
+    if (named == null && kind == null) return size == null ? 'an area' : 'area ${_size(size)}';
+    return [?named, ?kind].join(' · ');
   }
 
-  /// Its widgets' types, then its size: `TextField · Column · Semantics · 320 × 89`.
-  String get detail => [
-    ...nodes.map((n) => n.type),
-    '${_px(node.rect.width)} × ${_px(node.rect.height)}',
-  ].join(' · ');
+  /// What [anchor] was pinned to, in [describe]'s words.
+  static String describeAnchor(Anchor anchor) => describe(
+    label: anchor.semanticsLabel,
+    key: humanKey(anchor.key),
+    kind: kindOf(anchor.type),
+    size: anchor.rect,
+  );
+
+  /// A widget's key in words, or null when it says nothing a designer can read.
+  ///
+  /// The capture keeps a `ValueKey`'s `toString()` (`Capture.stableKey`): `[<'add_brew'>]` for a
+  /// string, `[<3>]` for a number. A string is the app's name for the widget, so it is shown as
+  /// words, `add brew`. A number is a position in a list, which names nothing.
+  static String? humanKey(String? key) {
+    if (key == null) return null;
+    final quoted = RegExp(r"^\[<'(.*)'>\]$").firstMatch(key);
+    final inner = quoted?.group(1) ?? (key.startsWith('[<') ? null : key);
+    if (inner == null || inner.trim().isEmpty || num.tryParse(inner) != null) return null;
+    return inner
+        .replaceAllMapped(RegExp('([a-z0-9])([A-Z])'), (m) => '${m[1]} ${m[2]}')
+        .replaceAll(RegExp(r'[_\-.]+'), ' ')
+        .trim()
+        .toLowerCase();
+  }
 
   /// What a designer calls a widget of [type], or null when it is not one of these. Matched on
   /// the type's name, so an app's own `SearchField` or `PrimaryButton` is a field or a button.
@@ -82,6 +113,8 @@ final class WidgetChoice {
     ('richtext', 'text'),
     ('text', 'text'),
   ];
+
+  static String _size(LogicalRect r) => '${_px(r.width)} × ${_px(r.height)}';
 
   static String _px(double v) => v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
 }

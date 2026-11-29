@@ -19,6 +19,22 @@ It ships with the release that moves Galley's server to zonai (DESIGN D19).
 - The canvas signs in to a galley on a server through zonai: the code is asked for by the
   address it was mailed to.
 
+The canvas (galley_web) works the way designers' review tools do (DESIGN D20):
+- A toolbar with a Move tool (V) and a Comment tool (C). With Move, a click looks and leaves
+  nothing; with Comment, the widget under the cursor is outlined, its name above it, and a click
+  opens the composer beside the pin, not a dialog. Enter posts, Shift+Enter starts a line, Esc
+  steps back: the comment, then the thread, then the tool. Every control names its key.
+- The zoom is shown and set from the toolbar: +, −, Shift+1 to fit, Shift+0 for 100%.
+- Pins show their author's initial in their status's colour. Shift+C hides them all, and
+  resolved ones are hidden until asked for. Their comments stay listed either way.
+- The panel has Comments and Changes tabs. Comments are filtered For you, Open, Resolved and
+  All, each counted. Changes counts the frames to look at again. A reviewer is named in the
+  composer, the first time they comment, or in the toolbar.
+- The words are a designer's: "Resolve" for verify, "comment" for mark. The events recorded are
+  the same.
+- Withdrawing one's own comment asks why only once it is chosen, and "Keep it" backs out.
+- The canvas is light, as the tools designers review in are.
+
 
 ## 0.3.12
 

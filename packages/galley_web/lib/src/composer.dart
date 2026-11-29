@@ -1,89 +1,94 @@
-import 'package:galley_core/galley_core.dart';
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'canvas_model.dart';
-import 'widget_choice.dart';
+import 'canvas_view.dart';
+import 'marks.dart';
 
-/// Asks which widget under a click a mark is for, and what the mark says, then raises it.
+/// A comment being written, beside its pin on the board: what it is on, the field, and Post.
 ///
-/// Every widget containing the point is offered, deepest first, with the deepest chosen: a
-/// click usually means the smallest thing under it, but a reviewer commenting on a card's
-/// padding means the card, not the text in it. Widgets that fill the same box are one choice
-/// ([WidgetChoice]), named by what a designer sees. Rejected: pinning the deepest with no choice,
-/// which makes a container unmarkable wherever it has a child; and a hierarchy browser, which
-/// shows a reviewer the app's structure when they asked about one spot on the screen.
-Future<void> showComposer(
-  BuildContext context, {
-  required CanvasModel model,
-  required FrameKey frame,
-  required List<WidgetNode> candidates,
-  required ({double x, double y}) at,
-}) async {
-  if (candidates.isEmpty) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('No widget was captured at that point.')));
-    return;
-  }
-  await showDialog<void>(
-    context: context,
-    builder: (_) => Composer(model: model, frame: frame, candidates: candidates, at: at),
-  );
-}
-
-/// The dialog [showComposer] shows.
+/// Placed by the board at the pin, not in a dialog: a reviewer writing about a widget keeps
+/// the widget in view, as Figma's and Webflow's composers do (DESIGN D20). Rejected: the modal
+/// dialog it replaced, which covered the frame being commented on.
+///
+/// The comment is on the deepest widget at the click, as a click on one widget means the
+/// smallest thing under it; [CanvasView.stepOut] and [CanvasView.stepIn] move it to the widget
+/// around or inside, for a comment on a card's padding rather than the text in it. The board
+/// outlines the widget chosen, so the reviewer sees what they are commenting on.
+///
+/// `Enter` posts, `Shift+Enter` starts a line, and `Esc` drops the comment.
 class Composer extends StatefulWidget {
-  /// A composer for a mark on one of [candidates], deepest first, pinned at [at].
-  const Composer({
-    super.key,
-    required this.model,
-    required this.frame,
-    required this.candidates,
-    required this.at,
-  });
+  /// A composer for [draft].
+  const Composer({super.key, required this.model, required this.view, required this.draft});
 
-  /// Raises the mark.
+  /// Raises the comment.
   final CanvasModel model;
 
-  /// The frame clicked.
-  final FrameKey frame;
+  /// Holds the draft.
+  final CanvasView view;
 
-  /// Every widget at the point, deepest first.
-  final List<WidgetNode> candidates;
+  /// What is being written, and on what.
+  final Draft draft;
 
-  /// The point, in the frame's logical pixels.
-  final ({double x, double y}) at;
+  /// Its width on screen.
+  static const width = 320.0;
 
   @override
   State<Composer> createState() => _ComposerState();
 }
 
 class _ComposerState extends State<Composer> {
-  late final _choices = WidgetChoice.of(widget.candidates);
-  late WidgetChoice _choice = _choices.first;
   final _note = TextEditingController();
+  final _name = TextEditingController();
   String? _error;
   bool _sending = false;
+
+  CanvasModel get _model => widget.model;
+
+  /// Whether the reviewer must say who they are here: on a galley on one machine, before they
+  /// have. A member on a server is who they signed in as.
+  bool get _asksName => _model.signedIn == null && _model.reviewer.isEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    _note.addListener(() => setState(() {}));
+    _name.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
     _note.dispose();
+    _name.dispose();
     super.dispose();
   }
 
-  Future<void> _raise() async {
+  bool get _ready =>
+      !_sending && _note.text.trim().isNotEmpty && (!_asksName || _name.text.trim().isNotEmpty);
+
+  Future<void> _post() async {
+    if (!_ready) return;
     setState(() {
       _sending = true;
       _error = null;
     });
-    final error = await widget.model.raise(
-      frame: widget.frame,
-      node: _choice.node,
-      at: widget.at,
+    if (_asksName) {
+      _model.reviewer = _name.text;
+      // The name is given, so the visit is recorded now, as the toolbar's field does on Enter.
+      unawaited(_model.visit());
+    }
+    final d = widget.draft;
+    final error = await _model.raise(
+      frame: d.frame,
+      node: d.chosen.node,
+      at: d.at,
       note: _note.text,
     );
     if (!mounted) return;
     if (error == null) {
-      Navigator.of(context).pop();
+      widget.view.cancelDraft();
     } else {
       setState(() {
         _sending = false;
@@ -93,64 +98,150 @@ class _ComposerState extends State<Composer> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Raise a mark'),
-    content: SizedBox(
-      width: 460,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('On', style: Theme.of(context).textTheme.labelLarge),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 240),
-            child: RadioGroup<WidgetChoice>(
-              groupValue: _choice,
-              onChanged: (c) => setState(() => _choice = c ?? _choice),
-              child: ListView(
-                shrinkWrap: true,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final d = widget.draft;
+    final keys = <ShortcutActivator, VoidCallback>{
+      const SingleActivator(LogicalKeyboardKey.enter): _post,
+      const SingleActivator(LogicalKeyboardKey.numpadEnter): _post,
+      const SingleActivator(LogicalKeyboardKey.escape): widget.view.cancelDraft,
+    };
+    return Material(
+      elevation: 8,
+      color: theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(10),
+      child: SizedBox(
+        width: Composer.width,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  for (final c in _choices)
-                    RadioListTile<WidgetChoice>(
-                      value: c,
-                      dense: true,
-                      title: Text(c.title),
-                      subtitle: Text(c.detail),
+                  Expanded(
+                    child: Tooltip(
+                      // The types, for the app's developer: the designer reads the title.
+                      message: d.chosen.detail,
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(text: 'On ', style: theme.textTheme.bodySmall),
+                            TextSpan(
+                              text: d.chosen.title,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        key: const ValueKey('composer on'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
+                  ),
+                  _Step(
+                    icon: Icons.unfold_more,
+                    tooltip: 'Select what is around it',
+                    onPressed: d.canStepOut ? widget.view.stepOut : null,
+                  ),
+                  _Step(
+                    icon: Icons.unfold_less,
+                    tooltip: 'Select what is inside it',
+                    onPressed: d.canStepIn ? widget.view.stepIn : null,
+                  ),
                 ],
               ),
-            ),
+              const SizedBox(height: 6),
+              if (_asksName) ...[
+                CallbackShortcuts(
+                  bindings: keys,
+                  child: TextField(
+                    controller: _name,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Your name',
+                      helperText: 'Shown on every comment you leave',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              CallbackShortcuts(
+                bindings: keys,
+                child: TextField(
+                  controller: _note,
+                  autofocus: !_asksName,
+                  minLines: 2,
+                  maxLines: 6,
+                  keyboardType: TextInputType.multiline,
+                  decoration: const InputDecoration(
+                    hintText: 'Add a comment',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              if (_error case final e?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    e,
+                    style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+                  ),
+                ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    // Short, so it stays on one line beside the buttons: the whole sentence
+                    // wrapped to two (observed). Rejected: the keys' signs (⏎ ⇧), which the
+                    // canvas's font does not draw, so they showed as empty boxes (observed).
+                    child: Text(
+                      'Enter to post · Shift+Enter: line',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  TextButton(onPressed: widget.view.cancelDraft, child: const Text('Cancel')),
+                  const SizedBox(width: 4),
+                  FilledButton(onPressed: _ready ? _post : null, child: const Text('Post')),
+                ],
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _note,
-            autofocus: true,
-            minLines: 2,
-            maxLines: 6,
-            decoration: const InputDecoration(
-              labelText: 'What is wrong, or what should change',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          if (widget.model.reviewer.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text('Say who you are in the panel first.'),
-            ),
-          if (_error case final e?)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(e, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            ),
-        ],
+        ),
       ),
-    ),
-    actions: [
-      TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-      FilledButton(
-        onPressed: _sending ? null : _raise,
-        child: Text('Raise as ${widget.model.reviewer.isEmpty ? '…' : widget.model.reviewer}'),
-      ),
-    ],
+    );
+  }
+}
+
+class _Step extends StatelessWidget {
+  const _Step({required this.icon, required this.tooltip, required this.onPressed});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    icon: Icon(icon, size: 18),
+    tooltip: tooltip,
+    visualDensity: VisualDensity.compact,
+    onPressed: onPressed,
   );
 }
+
+/// Tells the reviewer [why] a click placed no comment, so a click that did nothing is never
+/// left to be guessed at.
+void sayNothingThere(BuildContext context, String why) =>
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(why)));
+
+/// A dot standing for the comment being written, where it will be pinned.
+Widget draftPin(String reviewer, double scale) =>
+    PinDot(letter: initialOf(reviewer), color: const Color(0xFF0D99FF), scale: scale);

@@ -46,20 +46,58 @@ void main() {
   group('title', () {
     String titleOf(List<WidgetNode> nodes) => WidgetChoice.of(nodes).single.title;
 
-    test('a key stands in for a missing label', () {
-      expect(titleOf([_n('FilledButton', field, key: 'add')]), 'key add · button');
+    test('a key stands in for a missing label, in words', () {
+      expect(titleOf([_n('FilledButton', field, key: 'add')]), 'add · button');
+      expect(titleOf([_n('FilledButton', field, key: "[<'add_brew'>]")]), 'add brew · button');
     });
 
     test('a label is preferred to a key', () {
       expect(titleOf([_n('FilledButton', field, key: 'add', label: 'Add')]), '"Add" · button');
     });
 
-    test('a widget with neither is named by its type', () {
-      expect(titleOf([_n('Padding', field)]), 'Padding');
+    test('a widget with neither, and no kind, is the area it covers, never its type', () {
+      // A designer does not know what a Padding is; they can see a box 320 by 89.
+      expect(titleOf([_n('Padding', field)]), 'area 320 × 89');
+      expect(titleOf([_n('Padding', field, key: '[<3>]')]), 'area 320 × 89', reason: 'a position');
     });
 
     test('a kind is taken from the first widget in the box that has one', () {
       expect(titleOf([_n('Padding', field, i: 1), _n('MyPrimaryButton', field)]), 'button');
+    });
+  });
+
+  group('humanKey', () {
+    test("reads an app's name for a widget as words", () {
+      expect(
+        [
+          for (final k in ["[<'add_brew'>]", "[<'addBrew'>]", "[<'brew-list.item'>]", 'save'])
+            WidgetChoice.humanKey(k),
+        ],
+        ['add brew', 'add brew', 'brew list item', 'save'],
+      );
+    });
+
+    test('is null for a key that names nothing: a number, an empty one, or none', () {
+      expect([
+        for (final k in ['[<3>]', "[<'12'>]", "[<''>]", '[<Object>]', null])
+          WidgetChoice.humanKey(k),
+      ], everyElement(isNull));
+    });
+  });
+
+  group('describeAnchor', () {
+    Anchor anchor(String type, {String? key, String? label}) =>
+        Anchor(type: type, indexPath: [0], rect: field, key: key, semanticsLabel: label);
+
+    test('says what a comment is on in the composer\'s words', () {
+      expect(
+        [
+          WidgetChoice.describeAnchor(anchor('TextField', label: 'Search brews')),
+          WidgetChoice.describeAnchor(anchor('FilledButton', key: "[<'add_brew'>]")),
+          WidgetChoice.describeAnchor(anchor('Padding')),
+        ],
+        ['"Search brews" · text field', 'add brew · button', 'area 320 × 89'],
+      );
     });
   });
 

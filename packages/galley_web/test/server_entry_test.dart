@@ -232,13 +232,17 @@ void main() {
       await tester.tap(find.text('Sign in'));
       await tester.pump();
       await tester.pump();
-      expect(find.text('Reviewing as Rae (rae@example.com)'), findsOneWidget);
+      expect(find.text('Rae'), findsOneWidget, reason: 'the toolbar names the member');
+      expect(find.byTooltip('Signed in as rae@example.com'), findsOneWidget);
       // No name field: the server signs with the alias.
-      expect(find.widgetWithText(TextField, 'Reviewing as'), findsNothing);
-      expect(find.text('Round 1 · 1 frame · 0 marks'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Your name'), findsNothing);
+      expect(find.text('Round 1 · 1 frame · 0 comments'), findsOneWidget);
 
+      await tester.tap(find.text('Rae'));
+      await tester.pumpAndSettle();
+      expect(find.text('rae@example.com'), findsOneWidget, reason: 'the menu says who');
       await tester.tap(find.text('Sign out'));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(store.read(), isNull);
       expect(find.text('Mail me a code'), findsOneWidget);
     });
