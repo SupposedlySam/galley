@@ -9,6 +9,7 @@ import 'front_door_files.dart';
 import 'retrying_client.dart';
 import 'zonai_auth.dart';
 import 'zonai_store.dart';
+import 'zonai_tables.dart';
 
 /// A connection to a Galley server built on zonai, at [url]: how to sign in to it, and its
 /// rows and bytes as one signed-in user reads and writes them. What the CLI and the canvas
@@ -51,6 +52,11 @@ final class ZonaiConnection {
   /// Its rows and bytes, as [session]'s user.
   GalleyStore as(Session session) =>
       ZonaiStore(_server.db, FrontDoorFiles(_http, server: url, token: session.token), session);
+
+  /// Its tables, as the user whose session [token] is: what the front door reads to ask
+  /// zonai, as the caller, who may reach a file. A [Session] is not needed for that, and the
+  /// front door has only the token the request carried.
+  ZonaiTables tables(String token) => ZonaiTables(_server.db, token: token);
 
   /// Closes the connection; nothing is sent after.
   void close() => _http.close();
