@@ -13,4 +13,5 @@ export 'src/store.dart';
 export 'src/zonai/retrying_client.dart';
 export 'src/zonai/zonai_refusals.dart';
 export 'src/zonai/zonai_connection.dart';
+export 'src/zonai/zonai_tables.dart';
 export 'src/zonai_rows.dart';
