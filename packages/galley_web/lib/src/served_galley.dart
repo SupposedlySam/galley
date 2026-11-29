@@ -24,7 +24,7 @@ final class ServedGalley implements Galley {
   Future<StoredRound> round(int n) => StoredRound.read(_HttpRoundFiles(this, n));
 
   @override
-  Uri file(int n, String path) => _api(['rounds', '$n', ...path.split('/')]);
+  FileAt file(int n, String path) => FileAt(_api(['rounds', '$n', ...path.split('/')]));
 
   @override
   Future<GalleyMarks> marks() async => GalleyMarks.fromJson(await _get(_api(['marks'])), 'marks');
@@ -117,7 +117,7 @@ final class _HttpRoundFiles implements RoundFiles {
   @override
   Future<Object?> json(String path) async {
     try {
-      return await _api._get(_api.file(_round, path));
+      return await _api._get(_api.file(_round, path).url);
     } on Refused catch (e) {
       if (e.kind == RefusalKind.missing) throw RoundFileMissing(path);
       rethrow;

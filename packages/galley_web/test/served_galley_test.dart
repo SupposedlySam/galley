@@ -56,7 +56,7 @@ void main() {
     final url = ServedGalley(
       MockClient((_) async => http.Response('', 200)),
       Uri.parse('http://localhost:7399/?by=Owner'),
-    ).file(3, name);
+    ).file(3, name).url;
 
     expect(url.query, isEmpty);
     expect(url.pathSegments, ['api', 'rounds', '3', ...name.split('/')]);

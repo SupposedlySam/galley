@@ -28,8 +28,8 @@ abstract interface class Galley {
   Future<StoredRound> round(int n);
 
   /// Where the file at [path] of round [n], such as a frame's PNG, is read from: a file on
-  /// this machine, or a URL.
-  Uri file(int n, String path);
+  /// this machine, or a URL and the headers its fetch carries.
+  FileAt file(int n, String path);
 
   /// Every mark, where it was last placed, whatever its status; and every mark that does not
   /// read, with why.
@@ -59,6 +59,24 @@ abstract interface class Galley {
   /// the same changes. On a server, [by] is the member signed in, and the visit is theirs
   /// whatever [by] says: the server keeps it by their account, as it keeps their marks.
   Future<int?> opened(int n, {required String by});
+}
+
+/// Where a file is read from ([url]), and the [headers] a fetch of it carries.
+///
+/// A galley on a server reads the user's token from `Authorization`, so a token is never put
+/// in a URL, where it would be kept in a browser's history and a server's logs (DESIGN D19).
+final class FileAt {
+  /// [url], fetched with [headers].
+  const FileAt(this.url, [this.headers = const {}]);
+
+  /// Where: a `file:` URI on this machine, or an `http(s):` URL.
+  final Uri url;
+
+  /// What a fetch of [url] sends with it.
+  final Map<String, String> headers;
+
+  @override
+  String toString() => '$url';
 }
 
 /// Every mark of a galley as read: those that read, where each was last placed, and those that
@@ -194,8 +212,10 @@ final class WorkItems {
 ///
 /// `image` names the frame's PNG in the round the mark was last placed in, or is null when no
 /// round placed it or the frame has no image. [imageAt] names it from the round and the
-/// image's path in it. By default it is [Galley.file]: a path for a file on this machine, which
-/// an agent can open, and the URL otherwise.
+/// image's path in it. By default it is [Galley.file]'s URL: a path for a file on this
+/// machine, which an agent can open, and the URL otherwise. A server's URL is fetched only
+/// with the headers [FileAt] carries, so a caller reading a server names the image its own
+/// way, as one it can open.
 Future<WorkItems> workItems(
   Galley galley, {
   bool all = false,
@@ -213,7 +233,7 @@ Future<WorkItems> workItems(
   ], marks.damaged);
 }
 
-String _named(Uri file) => file.isScheme('file') ? file.toFilePath() : '$file';
+String _named(FileAt file) => file.url.isScheme('file') ? file.url.toFilePath() : '${file.url}';
 
 Future<JsonMap> _item(
   Galley galley,

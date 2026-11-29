@@ -28,11 +28,11 @@ final class MemoryGalley implements Galley {
       'index.json': RoundManifest(frames: ['records/0.json'], planned: 1).toJson(),
       'records/0.json': n == 2 ? (record.toJson()..['image'] = 'frames/a.png') : record.toJson(),
     };
-    return StoredRound.read(_Files(files));
+    return StoredRound.read(MemoryRoundFiles(files));
   }
 
   @override
-  Uri file(int n, String path) => Uri.parse('$base/$n/$path');
+  FileAt file(int n, String path) => FileAt(Uri.parse('$base/$n/$path'));
 
   @override
   Future<GalleyMarks> marks() async => GalleyMarks(placed, damaged: damaged);
@@ -51,15 +51,6 @@ final class MemoryGalley implements Galley {
 
   @override
   Future<int?> opened(int n, {required String by}) => throw UnimplementedError();
-}
-
-final class _Files implements RoundFiles {
-  _Files(this.files);
-  final Map<String, Object?> files;
-
-  @override
-  Future<Object?> json(String path) async =>
-      files.containsKey(path) ? files[path] : throw RoundFileMissing(path);
 }
 
 void main() {

@@ -62,6 +62,24 @@ class _FrameTileState extends State<FrameTile> {
   RoundFrame get _frame => widget.tile.frame;
   FrameRecord get _record => _frame.record;
 
+  /// The frame's PNG at [path], fetched with the headers the galley gives it: on a server,
+  /// the member's token (DESIGN D19).
+  Widget _image(String path) {
+    final file = widget.model.api.file(widget.shown.n, path);
+    return Image.network(
+      '${file.url}',
+      headers: file.headers,
+      fit: BoxFit.fill,
+      cacheWidth: widget.thumbnail ? 256 : null,
+      filterQuality: FilterQuality.medium,
+      errorBuilder: (context, error, _) => _Card(
+        title: 'The image did not load',
+        lines: [path, '$error'],
+        color: const Color(0xFF5A2A2A),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final screen = widget.tile.screen;
@@ -185,17 +203,7 @@ class _FrameTileState extends State<FrameTile> {
                 color: Color(0xFF2A3A5A),
               )
             else
-              Image.network(
-                '${widget.model.api.file(widget.shown.n, image)}',
-                fit: BoxFit.fill,
-                cacheWidth: widget.thumbnail ? 256 : null,
-                filterQuality: FilterQuality.medium,
-                errorBuilder: (context, error, _) => _Card(
-                  title: 'The image did not load',
-                  lines: [image, '$error'],
-                  color: const Color(0xFF5A2A2A),
-                ),
-              ),
+              _image(image),
             if (_hovered case final node? when markable) _Outline(node, scale: widget.scale),
             if (widget.thumbnail)
               _Name(name, scale: widget.scale, fitting: widget.tile.screen.width),

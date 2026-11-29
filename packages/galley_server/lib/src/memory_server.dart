@@ -1,0 +1,546 @@
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:galley_core/galley_core.dart';
+
+import 'membership.dart';
+import 'sign_in.dart';
+import 'store.dart';
+
+/// A Galley server held in memory, for tests of what is built on [GalleyStore]: what a client
+/// makes of the rows it is answered, and of the refusals.
+///
+/// It keeps the rows in the neutral form [GalleyStore] documents and answers as the server
+/// does in the ways a client can see: what a user is shown depends on their membership, an
+/// event whose `seq` is not next is refused, a stale visit is refused, and a finish that does
+/// not place every earlier mark is refused. It does not judge content (that is the judge's,
+/// tested on its own), and it is not the server's rules: those are tested against a real
+/// server, through galley_cli's.
+///
+/// Rejected: a fake of the server's HTTP. It would test the client's wire form a second time,
+/// which the zonai store's own tests do, and every test above the store would read in routes.
+final class MemoryServer {
+  /// An empty server, whose rows are stamped `created` by [clock].
+  MemoryServer({DateTime Function()? clock})
+    : _clock = clock ?? (() => DateTime.utc(2026, 11, 27, 14, 34, 47, 123));
+
+  final DateTime Function() _clock;
+
+  /// The galleys' names, by id.
+  final galleys = <String, String>{};
+
+  /// Every membership, revoked ones too, in the order they joined.
+  final members = <Member>[];
+
+  /// Every invite: the galley, the email in the form [SignIn.emailOf] makes, and whether it
+  /// was taken.
+  final invites = <({String galley, String email, bool accepted})>[];
+
+  /// Every round, finished or not, in the order they were made.
+  final rounds = <RoundRow>[];
+
+  /// Each round's file rows, by round id.
+  final files = <String, List<RoundFile>>{};
+
+  /// The stored bytes, by SHA-256. A test may replace them, as damage on the server would.
+  final blobs = <String, Uint8List>{};
+
+  /// Every mark's row, in the order they were raised. A test may change one, as damage would.
+  final marks = <JsonMap>[];
+
+  /// Every event's row, in the order they landed.
+  final events = <JsonMap>[];
+
+  /// Each member's visit, by member id.
+  final visits = <String, VisitRow>{};
+
+  /// The codes [auth] mailed, by email.
+  final mailed = <String, String>{};
+
+  /// How many times bytes were read, by SHA-256.
+  final reads = <String, int>{};
+
+  /// How many times bytes were stored, by SHA-256.
+  final writes = <String, int>{};
+
+  /// The store's members that are answered as a server answers a token that ran out, by name
+  /// (`members`, `rounds`, `marks`, `events`, ...).
+  final signedOut = <String>{};
+
+  var _ids = 0;
+  String _id(String prefix) => '$prefix${++_ids}';
+
+  /// The server as [session]'s user.
+  GalleyStore as(Session session) => _MemoryStore(this, session);
+
+  /// Signing in to the server. A code is mailed only to a user the server has: one an invite
+  /// made, or one [user] added.
+  late final GalleyAuth auth = _MemoryAuth(this);
+
+  final _users = <String, String>{};
+
+  /// Adds the user [email] (in the form [SignIn.emailOf] makes), as an invite would, and
+  /// returns their session. A test names the [id] when it reads better than the server's.
+  Session user(String email, {String? id}) {
+    final userId = _users[email] ??= id ?? _id('u');
+    return Session(userId: userId, email: email, token: 'token-$userId');
+  }
+
+  /// Makes galley [name], owned by [owner] signing as [alias], as [GalleyStore.createGalley]
+  /// does, and returns its id.
+  String galley(String name, {required Session owner, required String alias}) {
+    final id = _id('g');
+    galleys[id] = name;
+    members.add(
+      Member(
+        id: _id('m'),
+        galley: id,
+        user: owner.userId,
+        alias: alias,
+        role: MemberRole.owner,
+        revoked: false,
+      ),
+    );
+    return id;
+  }
+
+  /// Adds [email] to [galley] as a reviewer signing as [alias], as an invite taken would, and
+  /// returns their session.
+  Session reviewer(String galley, String email, {required String alias}) {
+    final session = user(email);
+    invites.add((galley: galley, email: email, accepted: true));
+    members.add(
+      Member(
+        id: _id('m'),
+        galley: galley,
+        user: session.userId,
+        alias: alias,
+        role: MemberRole.reviewer,
+        revoked: false,
+      ),
+    );
+    return session;
+  }
+
+  /// Adds round [number] of [galley], holding [content], finished with [placements] unless
+  /// [finished] is false, and returns its id. [tamper] replaces a file's stored bytes after
+  /// the manifest is made from them.
+  String round(
+    String galley,
+    int number,
+    Map<String, List<int>> content, {
+    bool finished = true,
+    Object? placements,
+    Map<String, List<int>> tamper = const {},
+  }) {
+    final id = _id('r');
+    final manifest = [
+      for (final MapEntry(:key, :value) in content.entries)
+        RoundFile(path: key, sha256: '${sha256.convert(value)}', size: value.length),
+    ];
+    rounds.add(
+      RoundRow(
+        id: id,
+        number: number,
+        finished: finished,
+        frames: const [],
+        manifest: manifest,
+        placements: placements,
+        galley: galley,
+      ),
+    );
+    files[id] = [...manifest];
+    for (final f in manifest) {
+      blobs[f.sha256] = Uint8List.fromList(tamper[f.path] ?? content[f.path]!);
+    }
+    return id;
+  }
+
+  Member? _membership(String galley, String user) =>
+      members.where((m) => m.galley == galley && m.user == user).firstOrNull;
+
+  /// Whether [user] is a member of [galley] whose access stands: what every read of the
+  /// galley's rows asks first.
+  bool _reads(String galley, String user) => _membership(galley, user)?.revoked == false;
+
+  String _galleyOf(String round) => rounds.singleWhere((r) => r.id == round).galley;
+
+  String get _created => _clock().toUtc().toIso8601String();
+}
+
+final class _MemoryStore implements GalleyStore {
+  _MemoryStore(this._server, this.session);
+
+  final MemoryServer _server;
+
+  @override
+  final Session session;
+
+  String get _user => session.userId;
+
+  /// Refuses as a server refuses a token that ran out, when the test said [name] is.
+  void _signedIn(String name) {
+    if (_server.signedOut.contains(name)) {
+      throw const Refused.environment('the server no longer takes this session: sign in again');
+    }
+  }
+
+  void _owns(String galley) {
+    final m = _server._membership(galley, _user);
+    if (m == null || m.revoked || m.role != MemberRole.owner) {
+      throw Refused.invalid('${session.email} is not the owner of galley $galley');
+    }
+  }
+
+  void _member(String galley) {
+    if (!_server._reads(galley, _user)) {
+      throw Refused.missing('${session.email} may not write to galley $galley');
+    }
+  }
+
+  @override
+  Future<List<Member>> members(String galley) async {
+    _signedIn('members');
+    final mine = _server._membership(galley, _user);
+    if (mine == null) return const [];
+    // A revoked member is shown only their own membership, so they are told why.
+    if (mine.revoked) return [mine];
+    return [
+      for (final m in _server.members)
+        if (m.galley == galley) m,
+    ];
+  }
+
+  @override
+  Future<List<Member>> memberships() async {
+    _signedIn('memberships');
+    return [
+      for (final m in _server.members)
+        if (m.user == _user) m,
+    ];
+  }
+
+  @override
+  Future<List<String>> invites() async {
+    _signedIn('invites');
+    return [
+      for (final i in _server.invites)
+        if (i.email == session.email && !i.accepted) i.galley,
+    ];
+  }
+
+  @override
+  Future<void> invite(String galley, String email) async {
+    _signedIn('invite');
+    _owns(galley);
+    _server.user(email);
+    _server.invites.add((galley: galley, email: email, accepted: false));
+  }
+
+  @override
+  Future<Member> setRevoked(String member, {required bool revoked}) async {
+    _signedIn('setRevoked');
+    final i = _server.members.indexWhere((m) => m.id == member);
+    if (i < 0) throw Refused.missing('no member $member');
+    final m = _server.members[i];
+    _owns(m.galley);
+    if (m.role == MemberRole.owner) throw const Refused.invalid('the owner is not revoked');
+    return _server.members[i] = Member(
+      id: m.id,
+      galley: m.galley,
+      user: m.user,
+      alias: m.alias,
+      role: m.role,
+      revoked: revoked,
+    );
+  }
+
+  @override
+  Future<String> createGalley(String name, {required String alias}) async {
+    _signedIn('createGalley');
+    return _server.galley(name, owner: session, alias: alias);
+  }
+
+  @override
+  Future<Member> join(String galley, {required String alias}) async {
+    _signedIn('join');
+    final i = _server.invites.indexWhere(
+      (v) => v.galley == galley && v.email == session.email && !v.accepted,
+    );
+    if (i < 0) throw Refused.missing('${session.email} has no open invite to galley $galley');
+    if (_server.members.any((m) => m.galley == galley && m.alias == alias)) {
+      throw Refused.invalid('the galley has a member signing as $alias');
+    }
+    _server.invites[i] = (galley: galley, email: session.email, accepted: true);
+    final m = Member(
+      id: _server._id('m'),
+      galley: galley,
+      user: _user,
+      alias: alias,
+      role: MemberRole.reviewer,
+      revoked: false,
+    );
+    _server.members.add(m);
+    return m;
+  }
+
+  @override
+  Future<List<RoundRow>> rounds(String galley, {bool unfinished = false}) async {
+    _signedIn('rounds');
+    if (!_server._reads(galley, _user)) return const [];
+    final owner = _server._membership(galley, _user)!.role == MemberRole.owner;
+    return [
+      for (final r in _server.rounds)
+        if (r.galley == galley && (r.finished || (unfinished && owner))) r,
+    ]..sort((a, b) => a.number.compareTo(b.number));
+  }
+
+  @override
+  Future<String> createRound(
+    String galley, {
+    required int number,
+    required List<String> frames,
+    required List<RoundFile> manifest,
+  }) async {
+    _signedIn('createRound');
+    _owns(galley);
+    final highest = _server.rounds
+        .where((r) => r.galley == galley)
+        .fold(0, (n, r) => r.number > n ? r.number : n);
+    if (number != highest + 1) {
+      throw Refused.invalid('round $number is not next: round $highest is the highest');
+    }
+    final id = _server._id('r');
+    _server.rounds.add(
+      RoundRow(
+        id: id,
+        number: number,
+        finished: false,
+        frames: frames,
+        manifest: manifest,
+        galley: galley,
+      ),
+    );
+    _server.files[id] = [];
+    return id;
+  }
+
+  RoundRow _roundRow(String round) => switch (_server.rounds.where((r) => r.id == round)) {
+    final found when found.isNotEmpty => found.single,
+    _ => throw Refused.missing('no round $round'),
+  };
+
+  @override
+  Future<List<RoundFile>> files(String round) async {
+    _signedIn('files');
+    _member(_roundRow(round).galley);
+    return [...?_server.files[round]];
+  }
+
+  @override
+  Future<void> addFile(String round, RoundFile file) async {
+    _signedIn('addFile');
+    final r = _roundRow(round);
+    _owns(r.galley);
+    if (r.finished) throw Refused.invalid('round ${r.number} is finished');
+    if (!r.manifest.contains(file)) {
+      throw Refused.invalid('round ${r.number}\'s manifest does not list $file');
+    }
+    if (!_server.blobs.containsKey(file.sha256)) {
+      throw Refused.invalid('${file.path}\'s bytes are not stored');
+    }
+    final listed = _server.files[round]!;
+    if (listed.any((f) => f.path == file.path)) {
+      throw Refused.invalid('round ${r.number} has ${file.path} already');
+    }
+    listed.add(file);
+  }
+
+  @override
+  Future<bool> hasBytes(String sha256) async {
+    _signedIn('hasBytes');
+    return _server.blobs.containsKey(sha256);
+  }
+
+  @override
+  Future<void> putBytes(String sha256Hex, Uint8List bytes) async {
+    _signedIn('putBytes');
+    if ('${sha256.convert(bytes)}' != sha256Hex) {
+      throw Refused.invalid('the bytes sent are not $sha256Hex');
+    }
+    _server.writes.update(sha256Hex, (n) => n + 1, ifAbsent: () => 1);
+    _server.blobs[sha256Hex] = Uint8List.fromList(bytes);
+  }
+
+  @override
+  Future<Uint8List> bytes(String sha256) async {
+    _signedIn('bytes');
+    _server.reads.update(sha256, (n) => n + 1, ifAbsent: () => 1);
+    return switch (_server.blobs[sha256]) {
+      final b? => Uint8List.fromList(b),
+      null => throw Refused.missing('no file $sha256'),
+    };
+  }
+
+  @override
+  FileAt fileAt(String sha256) =>
+      FileAt(Uri.parse('memory:///files/$sha256'), {'Authorization': session.token});
+
+  @override
+  Future<void> finishRound(String round, Placements placements) async {
+    _signedIn('finishRound');
+    final r = _roundRow(round);
+    _owns(r.galley);
+    if (r.finished) throw Refused.invalid('round ${r.number} is finished');
+    final listed = _server.files[round]!.toSet();
+    if (!listed.containsAll(r.manifest)) {
+      throw Refused.invalid('round ${r.number} does not have every file its manifest lists');
+    }
+    final earlier = {
+      for (final e in _server.rounds)
+        if (e.galley == r.galley && e.number < r.number) e.id,
+    };
+    for (final m in _server.marks) {
+      if (earlier.contains(m['round']) && placements.of('${m['id']}') == null) {
+        throw Refused.invalid('round ${r.number} does not place mark ${m['id']}');
+      }
+    }
+    final i = _server.rounds.indexOf(r);
+    _server.rounds[i] = RoundRow(
+      id: r.id,
+      number: r.number,
+      finished: true,
+      frames: r.frames,
+      manifest: r.manifest,
+      placements: placements.toJson(),
+      galley: r.galley,
+    );
+  }
+
+  @override
+  Future<List<JsonMap>> marks(String galley) async {
+    _signedIn('marks');
+    if (!_server._reads(galley, _user)) return const [];
+    final ids = {
+      for (final r in _server.rounds)
+        if (r.galley == galley) r.id,
+    };
+    return [
+      for (final m in _server.marks)
+        if (ids.contains(m['round'])) {...m},
+    ];
+  }
+
+  @override
+  Future<List<JsonMap>> events(String galley) async {
+    _signedIn('events');
+    final marks = {for (final m in await this.marks(galley)) m['id']};
+    return _sorted([
+      for (final e in _server.events)
+        if (marks.contains(e['mark'])) {...e},
+    ]);
+  }
+
+  JsonMap _markRow(String id) => switch (_server.marks.where((m) => m['id'] == id)) {
+    final found when found.isNotEmpty => found.single,
+    _ => throw Refused.missing('no mark $id'),
+  };
+
+  @override
+  Future<JsonMap> mark(String id) async {
+    _signedIn('mark');
+    final row = _markRow(id);
+    _member(_server._galleyOf('${row['round']}'));
+    return {...row};
+  }
+
+  @override
+  Future<List<JsonMap>> eventsOf(String mark) async {
+    _signedIn('eventsOf');
+    _member(_server._galleyOf('${_markRow(mark)['round']}'));
+    return _sorted([
+      for (final e in _server.events)
+        if (e['mark'] == mark) {...e},
+    ]);
+  }
+
+  static List<JsonMap> _sorted(List<JsonMap> events) => events
+    ..sort((a, b) {
+      final byMark = '${a['mark']}'.compareTo('${b['mark']}');
+      return byMark != 0 ? byMark : (a['seq'] as int).compareTo(b['seq'] as int);
+    });
+
+  @override
+  Future<JsonMap> createMark(JsonMap columns) async {
+    _signedIn('createMark');
+    _member(_server._galleyOf('${columns['round']}'));
+    final row = {...columns, 'id': _server._id('k'), 'author': _user, 'created': _server._created};
+    _server.marks.add(row);
+    return {...row};
+  }
+
+  @override
+  Future<void> createEvent(String mark, {required int seq, required JsonMap columns}) async {
+    _signedIn('createEvent');
+    _member(_server._galleyOf('${_markRow(mark)['round']}'));
+    final next = _server.events.where((e) => e['mark'] == mark).length + 1;
+    if (seq != next) {
+      throw Refused.conflict('mark $mark has changed since it was read: its next event is $next');
+    }
+    _server.events.add({
+      ...columns,
+      'id': _server._id('e'),
+      'mark': mark,
+      'seq': seq,
+      'author': _user,
+      'created': _server._created,
+    });
+  }
+
+  @override
+  Future<VisitRow?> visit(String member) async {
+    _signedIn('visit');
+    _ownVisit(member);
+    return _server.visits[member];
+  }
+
+  @override
+  Future<void> saveVisit(String member, Visit next, {VisitRow? over}) async {
+    _signedIn('saveVisit');
+    _ownVisit(member);
+    if (_server.visits[member] != over) {
+      throw const Refused.conflict('the visit changed since it was read');
+    }
+    _server.visits[member] = (id: over?.id ?? _server._id('v'), visit: next);
+  }
+
+  void _ownVisit(String member) {
+    if (!_server.members.any((m) => m.id == member && m.user == _user && !m.revoked)) {
+      throw Refused.missing('${session.email} has no visit as member $member');
+    }
+  }
+}
+
+final class _MemoryAuth implements GalleyAuth {
+  _MemoryAuth(this._server);
+
+  final MemoryServer _server;
+  var _codes = 0;
+
+  @override
+  Future<void> sendCode(String email) async {
+    if (_server._users.containsKey(email)) {
+      _server.mailed[email] = '${100000 + ++_codes}';
+    }
+  }
+
+  @override
+  Future<Session> signIn(String email, String code) async {
+    final mailed = _server.mailed.remove(email);
+    if (mailed == null || mailed != code) throw const Refused.invalid('the code is not right');
+    return _server.user(email);
+  }
+
+  @override
+  Future<Session> refresh(Session session) async => session;
+}

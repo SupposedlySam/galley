@@ -6,35 +6,31 @@ import 'package:crypto/crypto.dart';
 import 'package:galley_core/galley_core.dart';
 
 import 'membership.dart';
-import 'pocketbase.dart';
 import 'rows.dart';
 import 'sign_in.dart';
+import 'store.dart';
 
-/// A [Galley] kept on a Galley server (docs/DESIGN.md D15), read and written as [session]'s
-/// user, who must be one of its members.
+/// A [Galley] kept on a Galley server (docs/DESIGN.md D19), read and written through [store]
+/// as its user, who must be one of the galley's members.
 ///
-/// The server judges every write (the hooks call galley_validate), so this checks only what
-/// gives a better answer before a request is sent: the widget a mark is pinned to, which the
-/// server cannot see without reading the round's trees. Everything else is the server's word,
-/// passed on as a [Refused].
+/// The server judges every write (its hooks call the judge), so this checks only what gives a
+/// better answer before a request is sent: the widget a mark is pinned to, which the server
+/// cannot see without reading the round's trees. Everything else is the server's word, passed
+/// on as a [Refused].
 final class ServerGalley implements Galley {
-  /// The galley [galleyId] on [server], as [session]'s user. [now] is the clock an event is
-  /// built with before it is sent; the server stores its own time instead (D13).
-  ServerGalley(
-    this.server, {
-    required this.galleyId,
-    required this.session,
-    DateTime Function()? now,
-  }) : _now = now ?? DateTime.now;
+  /// The galley [galleyId] in [store]. [now] is the clock an event is built with before it is
+  /// sent; the server stores its own time instead (D13).
+  ServerGalley(this.store, {required this.galleyId, DateTime Function()? now})
+    : _now = now ?? DateTime.now;
 
-  /// The server.
-  final PocketBase server;
+  /// What the server keeps, as the user signed in.
+  final GalleyStore store;
 
   /// The galley's record id.
   final String galleyId;
 
   /// Who is signed in.
-  final Session session;
+  Session get session => store.session;
 
   final DateTime Function() _now;
 
@@ -42,48 +38,30 @@ final class ServerGalley implements Galley {
   /// latency of one request behind the others; few enough not to meet the rate limiter.
   static const fetchesAtOnce = 8;
 
-  /// A file token lasts 180 seconds (PocketBase v0.40.6, `core/settings_model.go`); one is
-  /// fetched again once this much of that has passed, so a URL handed out is good for at least
-  /// the rest.
-  static const fileTokenReuse = Duration(seconds: 120);
-
-  final _rounds = <int, _RoundRecord>{};
-  final _files = <int, Map<String, JsonMap>>{};
-  ({String token, DateTime at})? _fileToken;
-
-  String get _token => session.token;
+  final _rounds = <int, RoundRow>{};
 
   @override
   Future<List<int>> rounds() async => [for (final r in await _finishedRounds()) r.number];
 
   @override
   Future<StoredRound> round(int n) async {
-    final record = await _round(n);
-    final files = await _filesOf(n, record);
-    final reader = _ServerRoundFiles(this, n, record, files);
+    final reader = _ServerRoundFiles(store, await _round(n));
     await reader.prefetch();
     return StoredRound.read(reader);
   }
 
-  /// The URL of the file at [path] in round [n], with a file token that is good for at least
-  /// the next minute. The round must have been read by [round] first: the URL names the file's
-  /// record, which only that reading lists.
-  ///
-  /// Rejected: a URL with no token, which would be a locator nobody can open (the files are
-  /// protected), and a token good for longer, which PocketBase does not issue.
+  /// Where the file at [path] in round [n] is fetched from, by its SHA-256, with the user's
+  /// token in a header (D19). The round must have been read by [round] first: its manifest is
+  /// what names the file's SHA-256.
   @override
-  Uri file(int n, String path) {
-    final record = _files[n]?[path];
-    if (record == null) {
-      throw Refused.conflict(
-        _files.containsKey(n)
-            ? 'round $n has no file $path'
-            : 'round $n has not been read yet: read it before naming its files',
-      );
+  FileAt file(int n, String path) {
+    final round = _rounds[n];
+    if (round == null) {
+      throw Refused.conflict('round $n has not been read yet: read it before naming its files');
     }
-    final token = _fileToken;
-    final url = _fileUrl(record);
-    return token == null ? url : url.replace(queryParameters: {'token': token.token});
+    final listed = round.manifest.where((f) => f.path == path).firstOrNull;
+    if (listed == null) throw Refused.conflict('round $n has no file $path');
+    return store.fileAt(listed.sha256);
   }
 
   @override
@@ -133,57 +111,40 @@ final class ServerGalley implements Galley {
       note: note,
       by: by,
     );
-    final row = await server.send(
-      'POST',
-      server.api(['collections', 'marks', 'records']),
-      token: _token,
-      body: {
-        'round': newest.id,
-        'frame': '$frame',
-        'anchor': Anchor.of(node).toJson(),
-        'pin': pin.toJson(),
-        'note': note,
-        'author': session.userId,
-      },
-    );
-    final mark = _markOf(_object(row, 'the new mark'), const [], aliases);
+    final row = await store.createMark({
+      'round': newest.id,
+      'frame': '$frame',
+      'anchor': Anchor.of(node).toJson(),
+      'pin': pin.toJson(),
+      'note': note,
+    });
+    final mark = _markOf(row, const [], aliases);
     return (mark: mark, node: node, round: newest.number);
   }
 
-  /// The server numbers the event and takes its author and time; [event] is built with this
-  /// machine's clock only to be sent.
+  /// The event is sent as the mark's next, by the `seq` its history was read at, and the server
+  /// takes its author and time; [event] is built with this machine's clock only to be sent.
   ///
-  /// Not retried: of two events sent to one mark at once, the server judges the second against
-  /// a history that holds the first (its writes are one transaction at a time), so a refusal
-  /// is the answer the user should see, and sending it again would only be refused again.
+  /// Not retried: of two events sent to one mark at once, the server takes the first and
+  /// refuses the second, whose `seq` is no longer next (its writes are one at a time, D19). The
+  /// second was meant for a history that has changed, so the refusal is the answer the user
+  /// should see, and they act again on what they now read.
   @override
   Future<Mark> record(String id, MarkEvent Function(DateTime at) event) async {
     final e = event(_now().toUtc());
     if (eventRefusal(e) case final why?) throw Refused.invalid(why);
-    await server.send(
-      'POST',
-      server.api(['collections', 'events', 'records']),
-      token: _token,
-      body: {'mark': id, ...eventRow(e), 'author': session.userId},
-    );
-    final row = _object(
-      await server.send('GET', server.api(['collections', 'marks', 'records', id]), token: _token),
-      'mark $id',
-    );
-    final events = await server.list(
-      'events',
-      filter: 'mark = ${_quoted(id)}',
-      sort: 'seq',
-      token: _token,
-    );
-    return _markOf(row, events, _aliasesOf(await _members()));
+    final before = await store.eventsOf(id);
+    await store.createEvent(id, seq: before.length + 1, columns: eventRow(e));
+    final (row, events, members) = (store.mark(id), store.eventsOf(id), _members());
+    await Future.wait([row, events, members]);
+    return _markOf(await row, await events, _aliasesOf(await members));
   }
 
   /// [by] must be the member's alias, as for [raise]. The visit is kept in the member's own
   /// `visits` row, which only they read, and the server judges it with [visitTo] (D17).
   ///
   /// A write refused because the row changed since it was read (the same member, in another
-  /// tab) is read and sent again, once: the server judged it against the other tab's visit.
+  /// tab) is read and sent again, once.
   @override
   Future<int?> opened(int n, {required String by}) async {
     final mine = _mine(await _members());
@@ -197,48 +158,23 @@ final class ServerGalley implements Galley {
   }
 
   Future<int?> _visit(int n, Member mine, {required bool again}) async {
-    final rows = await server.list('visits', filter: 'member = ${_quoted(mine.id)}', token: _token);
-    final row = rows.firstOrNull;
-    final kept = row == null ? null : _visitOf(row);
-    final next = visitTo(n, kept);
-    if (next == kept) return next.before;
+    final kept = await store.visit(mine.id);
+    final next = visitTo(n, kept?.visit);
+    if (next == kept?.visit) return next.before;
     try {
-      await server.send(
-        row == null ? 'POST' : 'PATCH',
-        server.api(['collections', 'visits', 'records', if (row != null) '${row['id']}']),
-        token: _token,
-        body: {if (row == null) 'member': mine.id, ...next.toJson()},
-      );
+      await store.saveVisit(mine.id, next, over: kept);
     } on Refused catch (e) {
-      if (!again || e.kind != RefusalKind.invalid) rethrow;
+      if (!again || e.kind != RefusalKind.conflict) rethrow;
       return _visit(n, mine, again: false);
     }
     return next.before;
   }
 
-  /// A visits row as the core's [Visit]: PocketBase stores an unset `before` as 0.
-  static Visit _visitOf(JsonMap row) {
-    try {
-      return Visit.fromJson({
-        'latest': row['latest'],
-        if (row['before'] case final before? when before != 0) 'before': before,
-      }, 'visit ${row['id']}');
-    } on FormatException catch (e) {
-      throw Refused.damaged('the server\'s ${e.message}');
-    }
-  }
-
   // --- Reading -------------------------------------------------------------------------------
 
-  Future<List<_RoundRecord>> _finishedRounds() async {
-    final rows = await server.list(
-      'rounds',
-      filter: 'galley = ${_quoted(galleyId)} && finished = true',
-      sort: 'number',
-      token: _token,
-    );
-    final rounds = [for (final r in rows) _RoundRecord.of(r)];
-    // No rounds is also what the server lists for someone who may not read them (a list rule
+  Future<List<RoundRow>> _finishedRounds() async {
+    final rounds = await store.rounds(galleyId);
+    // No rounds is also what the server lists for someone who may not read them (a view
     // filters; it does not refuse). It is said to be nothing only for a member.
     if (rounds.isEmpty) _mine(await _members());
     for (final r in rounds) {
@@ -247,42 +183,21 @@ final class ServerGalley implements Galley {
     return rounds;
   }
 
-  Future<_RoundRecord> _round(int n) async {
+  Future<RoundRow> _round(int n) async {
     if (_rounds[n] case final known?) return known;
-    final rows = await server.list(
-      'rounds',
-      filter: 'galley = ${_quoted(galleyId)} && finished = true && number = $n',
-      token: _token,
-    );
-    if (rows.isEmpty) {
-      _mine(await _members());
-      throw Refused.missing('the galley has no finished round $n');
-    }
-    return _rounds[n] = _RoundRecord.of(rows.single);
-  }
-
-  Future<Map<String, JsonMap>> _filesOf(int n, _RoundRecord round) async {
-    if (_files[n] case final known?) return known;
-    final rows = await server.list('files', filter: 'round = ${_quoted(round.id)}', token: _token);
-    return _files[n] = {
-      for (final f in rows) JsonReader(f, 'a file of round $n').string('path'): f,
-    };
+    await _finishedRounds();
+    if (_rounds[n] case final read?) return read;
+    throw Refused.missing('the galley has no finished round $n');
   }
 
   /// Every mark of the galley with its events, the marks that do not read, and the finished
   /// rounds.
-  Future<({Map<String, _MarkRows> marks, List<DamagedMark> damaged, List<_RoundRecord> rounds})>
+  Future<({Map<String, _MarkRows> marks, List<DamagedMark> damaged, List<RoundRow> rounds})>
   _everything() async {
-    final galley = _quoted(galleyId);
     final membersOf = _members();
     final finishedOf = _finishedRounds();
-    final marksOf = server.list('marks', filter: 'round.galley = $galley', token: _token);
-    final eventsOf = server.list(
-      'events',
-      filter: 'mark.round.galley = $galley',
-      sort: 'mark,seq',
-      token: _token,
-    );
+    final marksOf = store.marks(galleyId);
+    final eventsOf = store.events(galleyId);
     // The four at once, through Future.wait: the record's `.wait` would hand a refusal on as a
     // ParallelWaitError, which nothing upstream reads (measured: a 401 on any one list did).
     // Future.wait throws the first error as it is and handles the rest.
@@ -322,8 +237,7 @@ final class ServerGalley implements Galley {
 
   /// The galley's members, as the signed-in user may list them: every one, revoked ones too,
   /// for a member; only their own membership for one who was revoked.
-  Future<List<Member>> _members() =>
-      GalleyMembers(server, galleyId: galleyId, session: session).members();
+  Future<List<Member>> _members() => store.members(galleyId);
 
   /// Each member's alias by user id: the `by` of everything they wrote. A revoked member is
   /// listed too, so what they wrote still says who wrote it.
@@ -370,7 +284,7 @@ final class ServerGalley implements Galley {
   /// read with its mark, and that mark is listed as damaged already, so its placement would
   /// only refuse every other one of the round. A placement of a mark that is in neither is
   /// still refused: the round names a mark the galley does not have.
-  Placements _placements(_RoundRecord round, Map<String, Mark> marks, Set<String> unread) {
+  Placements _placements(RoundRow round, Map<String, Mark> marks, Set<String> unread) {
     final json = switch (round.placements) {
       final Map<String, Object?> map && {'placements': final List<Object?> all}
           when unread.isNotEmpty =>
@@ -393,11 +307,7 @@ final class ServerGalley implements Galley {
   /// Where [m] was last placed: the newest finished round whose placements carry it, else the
   /// round it was raised on, as Raised. A mark with neither was raised on a round that is not
   /// finished, which the server refuses; it is read as damage, not hidden.
-  PlacedMark _lastPlaced(
-    _MarkRows m,
-    List<_RoundRecord> finished,
-    Map<int, Placements> placements,
-  ) {
+  PlacedMark _lastPlaced(_MarkRows m, List<RoundRow> finished, Map<int, Placements> placements) {
     for (final r in finished.reversed) {
       if (placements[r.number]?.of(m.mark.id) case final carried?) {
         return PlacedMark(r.number, carried, raisedIn: m.round);
@@ -409,57 +319,6 @@ final class ServerGalley implements Galley {
     }
     return PlacedMark(raisedOn, Carried.raised(m.mark), raisedIn: raisedOn);
   }
-
-  Uri _fileUrl(JsonMap record) {
-    final r = JsonReader(record, 'a file');
-    return server.api(['files', r.string('collectionName'), r.string('id'), r.string('file')]);
-  }
-
-  /// A file token, fetched again once [fileTokenReuse] has passed.
-  Future<String> _freshFileToken() async {
-    final held = _fileToken;
-    final now = DateTime.now();
-    if (held != null && now.difference(held.at) < fileTokenReuse) return held.token;
-    final reply = await server.send('POST', server.api(['files', 'token']), token: _token);
-    final token = JsonReader(reply, 'files/token').string('token');
-    _fileToken = (token: token, at: now);
-    return token;
-  }
-
-  /// [value] as a PocketBase filter string. A record id is 15 lower-case letters and digits,
-  /// but the quoting does not rest on that.
-  static String _quoted(String value) => jsonEncode(value);
-
-  static JsonMap _object(Object? json, String context) => switch (json) {
-    final JsonMap m => m,
-    _ => throw Refused.environment('the server answered $context with something not a record'),
-  };
-}
-
-final class _RoundRecord {
-  _RoundRecord(this.id, this.number, this.manifest, this.placements);
-
-  factory _RoundRecord.of(JsonMap row) {
-    final r = JsonReader(row, 'a round');
-    final number = r.integer('number');
-    try {
-      final manifest = <String, ({String sha256, int size})>{
-        for (final (i, e) in r.list('manifest').indexed)
-          JsonReader(e, 'round $number.manifest[$i]').string('path'): (
-            sha256: JsonReader(e, 'round $number.manifest[$i]').string('sha256'),
-            size: JsonReader(e, 'round $number.manifest[$i]').integer('size'),
-          ),
-      };
-      return _RoundRecord(r.string('id'), number, manifest, row['placements']);
-    } on FormatException catch (e) {
-      throw Refused.damaged('round $number does not read: ${e.message}');
-    }
-  }
-
-  final String id;
-  final int number;
-  final Map<String, ({String sha256, int size})> manifest;
-  final Object? placements;
 }
 
 final class _MarkRows {
@@ -470,14 +329,16 @@ final class _MarkRows {
   final int? round;
 }
 
-/// One round's files on the server, each checked against the manifest's SHA-256 as it is read.
+/// One round's files on the server, each fetched by the SHA-256 its manifest lists, and checked
+/// against it as it is read: the server names a file by its hash, and a reader does not take
+/// that on trust.
 final class _ServerRoundFiles implements RoundFiles {
-  _ServerRoundFiles(this._galley, this._n, this._round, this._files);
+  _ServerRoundFiles(this._store, this._round)
+    : _listed = {for (final f in _round.manifest) f.path: f};
 
-  final ServerGalley _galley;
-  final int _n;
-  final _RoundRecord _round;
-  final Map<String, JsonMap> _files;
+  final GalleyStore _store;
+  final RoundRow _round;
+  final Map<String, RoundFile> _listed;
   final _read = <String, Future<Uint8List>>{};
 
   /// Fetches every JSON file of the round, [ServerGalley.fetchesAtOnce] at a time.
@@ -485,7 +346,7 @@ final class _ServerRoundFiles implements RoundFiles {
   /// frame, twice: about 600 for the first adopting app's round.
   Future<void> prefetch() async {
     final paths = [
-      for (final p in _files.keys)
+      for (final p in _listed.keys)
         if (p.endsWith('.json')) p,
     ];
     var next = 0;
@@ -502,21 +363,19 @@ final class _ServerRoundFiles implements RoundFiles {
 
   @override
   Future<Object?> json(String path) async {
-    if (!_files.containsKey(path)) throw RoundFileMissing(path);
+    if (!_listed.containsKey(path)) throw RoundFileMissing(path);
     final bytes = await _bytes(path);
     return jsonDecode(utf8.decode(bytes));
   }
 
   Future<Uint8List> _bytes(String path) => _read[path] ??= () async {
-    final token = await _galley._freshFileToken();
-    final url = _galley._fileUrl(_files[path]!).replace(queryParameters: {'token': token});
-    final bytes = await _galley.server.bytes(url);
-    final listed = _round.manifest[path];
+    final listed = _listed[path]!;
+    final bytes = await _store.bytes(listed.sha256);
     final actual = '${sha256.convert(bytes)}';
-    if (listed == null || listed.sha256 != actual) {
+    if (listed.sha256 != actual) {
       throw Refused.damaged(
-        'round $_n\'s $path is not the file its manifest lists: its SHA-256 is $actual, and the '
-        'manifest says ${listed?.sha256 ?? 'nothing'}',
+        'round ${_round.number}\'s $path is not the file its manifest lists: its SHA-256 is '
+        '$actual, and the manifest says ${listed.sha256}',
       );
     }
     return bytes;

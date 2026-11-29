@@ -84,19 +84,6 @@ FrameTree treeWithButton(DeviceProfile on) => FrameTree(
   ],
 );
 
-/// A round's files held in memory: what [StoredRound.read] reads.
-final class MemoryRoundFiles implements RoundFiles {
-  MemoryRoundFiles(this.files);
-
-  final Map<String, Object?> files;
-
-  @override
-  Future<Object?> json(String path) async {
-    if (!files.containsKey(path)) throw RoundFileMissing(path);
-    return files[path];
-  }
-}
-
 /// The files of a round of [keys], each on [pixel7] with [treeWithButton], and an image
 /// `frames/<i>.png` of each with [images], or of each frame [pixels] gives a digest of.
 Map<String, Object?> roundFiles(
@@ -195,7 +182,7 @@ final class FakeGalley implements Galley {
   }
 
   @override
-  Uri file(int n, String path) => Uri.parse('http://galley.test/api/rounds/$n/$path');
+  FileAt file(int n, String path) => FileAt(Uri.parse('http://galley.test/api/rounds/$n/$path'));
 
   @override
   Future<GalleyMarks> marks() async {

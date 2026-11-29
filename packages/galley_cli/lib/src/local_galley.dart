@@ -31,7 +31,7 @@ final class LocalGalley implements Galley {
   Future<StoredRound> round(int n) => directory.readRound(n);
 
   @override
-  Uri file(int n, String path) => Uri.file(_absolute('${directory.roundPath(n)}/$path'));
+  FileAt file(int n, String path) => FileAt(Uri.file(_absolute('${directory.roundPath(n)}/$path')));
 
   @override
   Future<GalleyMarks> marks() async => GalleyMarks(directory.lastPlaced());

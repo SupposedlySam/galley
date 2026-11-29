@@ -11,6 +11,20 @@ abstract interface class RoundFiles {
   Future<Object?> json(String path);
 }
 
+/// A round's files held in memory, decoded, by path: the round a test reads, without a
+/// directory or a server under it.
+final class MemoryRoundFiles implements RoundFiles {
+  /// The round whose files are [files].
+  MemoryRoundFiles(Map<String, Object?> files) : files = Map.unmodifiable(files);
+
+  /// Each file's decoded JSON, by its path in the round.
+  final Map<String, Object?> files;
+
+  @override
+  Future<Object?> json(String path) async =>
+      files.containsKey(path) ? files[path] : throw RoundFileMissing(path);
+}
+
 /// [RoundFiles.json] found no file at [path].
 ///
 /// An exception rather than a null, because `null` is a JSON value: a reader returning it for

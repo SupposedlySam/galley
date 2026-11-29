@@ -95,7 +95,7 @@ class _CompareState extends State<Compare> {
       switch (record.image) {
         null => const _Missing('no image was captured of this frame'),
         final image => Crop(
-          image: '${widget.model.api.file(n, image)}',
+          image: widget.model.api.file(n, image),
           frame: (width: record.device.logicalWidth, height: record.device.logicalHeight),
           box: box,
           pin: pin,
@@ -137,8 +137,8 @@ class Crop extends StatelessWidget {
     this.maxHeight = 220,
   });
 
-  /// The frame's PNG.
-  final String image;
+  /// Where the frame's PNG is fetched from, and with what.
+  final FileAt image;
 
   /// The frame's logical size: the size its tree's boxes are in.
   final ({double width, double height}) frame;
@@ -179,7 +179,8 @@ class Crop extends StatelessWidget {
                   width: frame.width * scale,
                   height: frame.height * scale,
                   child: Image.network(
-                    image,
+                    '${image.url}',
+                    headers: image.headers,
                     fit: BoxFit.fill,
                     filterQuality: FilterQuality.medium,
                     errorBuilder: (context, error, _) => _Missing('the image did not load: $error'),

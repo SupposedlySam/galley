@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:galley_core/galley_core.dart';
 
 import 'server_galley.dart';
+import 'store.dart';
 
 /// One file of a rendered round, read only when it is uploaded: a round's PNGs are hundreds
 /// of megabytes together, and are never all held at once.
@@ -30,7 +30,8 @@ final class PushFile {
   /// Its bytes.
   final Future<Uint8List> Function() read;
 
-  JsonMap get _entry => {'path': path, 'sha256': sha256, 'size': size};
+  /// Its manifest entry.
+  RoundFile get entry => RoundFile(path: path, sha256: sha256, size: size);
 }
 
 /// What a push did: the round's [number], every mark as [carried] into it, and whether it
@@ -74,7 +75,7 @@ final class RoundPush {
     required Round round,
     void Function(String path)? uploaded,
   }) async {
-    final manifest = [for (final f in files) f._entry];
+    final manifest = [for (final f in files) f.entry];
     final repeated = _repeated(files);
     if (repeated != null) throw Refused.invalid('the round lists $repeated twice');
     // Before the round is made, not only at its finish: a mark that does not read cannot be
@@ -83,38 +84,22 @@ final class RoundPush {
     // The finish reads the marks again; this read only refuses early.
     (await galley.marks()).whole;
     final (:id, :number, :resumed) = await _roundFor(frames, manifest);
-    final server = galley.server, token = galley.session.token;
+    final store = galley.store;
 
-    final existing = {
-      for (final row in await server.list('files', filter: 'round = ${_q(id)}', token: token))
-        JsonReader(row, 'a file').string('path'),
-    };
+    final listed = {for (final f in await store.files(id)) f.path};
     final missing = [
       for (final f in files)
-        if (!existing.contains(f.path)) f,
+        if (!listed.contains(f.path)) f,
     ];
     var next = 0;
     Future<void> worker() async {
       while (next < missing.length) {
         final f = missing[next++];
-        final bytes = await f.read();
-        // Checked here because the server checks only the size: a file changed since the
-        // manifest was made would be read back as damage by every reviewer.
-        final actual = '${sha256.convert(bytes)}';
-        if (bytes.length != f.size || actual != f.sha256) {
-          throw Refused.conflict(
-            '${f.path} changed while the round was pushed: it is ${bytes.length} bytes with '
-            'SHA-256 $actual, and the manifest says ${f.size} bytes with ${f.sha256}',
-          );
-        }
-        await server.upload(
-          'files',
-          fields: {'round': id, 'path': f.path},
-          field: 'file',
-          filename: f.path.split('/').last,
-          bytes: bytes,
-          token: token,
-        );
+        // Bytes are named by their SHA-256, so bytes already stored are these bytes: a frame
+        // that did not change since the last round is not read or sent again.
+        if (!await store.hasBytes(f.sha256)) await store.putBytes(f.sha256, await _read(f));
+        // The row after the bytes, so a round never lists a file that cannot be fetched.
+        await store.addFile(id, f.entry);
         uploaded?.call(f.path);
       }
     }
@@ -127,12 +112,7 @@ final class RoundPush {
       final marks = (await galley.marks()).whole;
       final carried = round.carryAll([for (final m in marks) m.carried]);
       try {
-        await server.send(
-          'PATCH',
-          server.api(['collections', 'rounds', 'records', id]),
-          token: token,
-          body: {'finished': true, 'placements': Placements(carried).toJson()},
-        );
+        await store.finishRound(id, Placements(carried));
         return (number: number, carried: carried, resumed: resumed);
       } on Refused {
         // A mark raised on the previous round after the marks were read: the server refuses a
@@ -147,43 +127,50 @@ final class RoundPush {
     }
   }
 
+  /// [f]'s bytes, checked against its manifest entry. Checked here as well as by the server:
+  /// a file changed since the manifest was made would otherwise be refused with the server's
+  /// words, not ours, which name the file.
+  static Future<Uint8List> _read(PushFile f) async {
+    final bytes = await f.read();
+    final actual = '${sha256.convert(bytes)}';
+    if (bytes.length != f.size || actual != f.sha256) {
+      throw Refused.conflict(
+        '${f.path} changed while the round was pushed: it is ${bytes.length} bytes with '
+        'SHA-256 $actual, and the manifest says ${f.size} bytes with ${f.sha256}',
+      );
+    }
+    return bytes;
+  }
+
   /// The round to push into: a new one, numbered after the highest the galley has, or the
   /// unfinished one an earlier push of these same files left.
   Future<({String id, int number, bool resumed})> _roundFor(
     List<FrameKey> frames,
-    List<JsonMap> manifest,
+    List<RoundFile> manifest,
   ) async {
-    final server = galley.server, token = galley.session.token;
-    // The owner lists unfinished rounds too (the rounds' list rule).
-    final rows = await server.list(
-      'rounds',
-      filter: 'galley = ${_q(galley.galleyId)}',
-      sort: '-number',
-      token: token,
-    );
+    final store = galley.store;
+    // The owner is shown unfinished rounds too.
+    final rounds = await store.rounds(galley.galleyId, unfinished: true);
     final keys = [for (final f in frames) '$f'];
-    if (rows.firstOrNull case final newest?) {
-      final r = JsonReader(newest, 'a round');
-      final n = r.integer('number');
-      if (!r.boolean('finished')) {
-        if (_sameManifest(newest['manifest'], manifest) && _sameFrames(newest['frames'], keys)) {
-          return (id: r.string('id'), number: n, resumed: true);
-        }
-        throw Refused.conflict(
-          'round $n was begun by an earlier push and not finished, and it lists other files '
-          'than these. Push the files it was begun with to finish it; an unfinished round is '
-          'not changed or deleted, except by the server\'s superuser.',
-        );
+    final newest = rounds.lastOrNull;
+    if (newest != null && !newest.finished) {
+      if (_sameManifest(newest.manifest, manifest) && _sameFrames(newest.frames, keys)) {
+        return (id: newest.id, number: newest.number, resumed: true);
       }
+      throw Refused.conflict(
+        'round ${newest.number} was begun by an earlier push and not finished, and it lists '
+        'other files than these. Push the files it was begun with to finish it; an unfinished '
+        'round is not changed or deleted, except by the server\'s superuser.',
+      );
     }
-    final number = rows.isEmpty ? 1 : JsonReader(rows.first, 'a round').integer('number') + 1;
-    final made = await server.send(
-      'POST',
-      server.api(['collections', 'rounds', 'records']),
-      token: token,
-      body: {'galley': galley.galleyId, 'number': number, 'frames': keys, 'manifest': manifest},
+    final number = (newest?.number ?? 0) + 1;
+    final id = await store.createRound(
+      galley.galleyId,
+      number: number,
+      frames: keys,
+      manifest: manifest,
     );
-    return (id: JsonReader(made, 'the new round').string('id'), number: number, resumed: false);
+    return (id: id, number: number, resumed: false);
   }
 
   static String? _repeated(List<PushFile> files) {
@@ -191,25 +178,13 @@ final class RoundPush {
     return files.map((f) => f.path).where((p) => !seen.add(p)).firstOrNull;
   }
 
-  /// Whether the [stored] manifest lists the same files as [ours], each at the same SHA-256
-  /// and size, in any order. Compared as values, not as text: the server's JSON need not keep
-  /// an entry's keys in the order they were sent.
-  static bool _sameManifest(Object? stored, List<JsonMap> ours) {
-    String entry(Object? e) {
-      final r = JsonReader(e, 'a manifest entry');
-      return '${r.string('path')}\u0000${r.string('sha256')}\u0000${r.integer('size')}';
-    }
-
-    if (stored is! List || stored.length != ours.length) return false;
-    final theirs = {for (final e in stored) entry(e)};
-    return theirs.length == ours.length && ours.every((e) => theirs.contains(entry(e)));
-  }
+  /// Whether [stored] lists the same files as [ours], each at the same SHA-256 and size, in
+  /// any order: the server need not keep the manifest's order.
+  static bool _sameManifest(List<RoundFile> stored, List<RoundFile> ours) =>
+      stored.length == ours.length && stored.toSet().containsAll(ours);
 
   /// Whether the [stored] frames are [ours], in the same order.
-  static bool _sameFrames(Object? stored, List<String> ours) =>
-      stored is List &&
+  static bool _sameFrames(List<String> stored, List<String> ours) =>
       stored.length == ours.length &&
       [for (var i = 0; i < ours.length; i++) stored[i] == ours[i]].every((same) => same);
-
-  static String _q(String value) => jsonEncode(value);
 }
