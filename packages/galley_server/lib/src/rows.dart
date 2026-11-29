@@ -5,8 +5,8 @@ import 'package:galley_core/galley_core.dart';
 ///
 /// A row is the mark's columns with `by` already read through the author's membership (their
 /// alias in the galley) and `at` the server's `created` (DESIGN D15). Both readers of the
-/// server's records, the validator and the client, read them here, so the two cannot disagree
-/// on what a stored mark is. Rejected: the mark's JSON stored as written, whose `by` and `at`
+/// server's records, the judge the server's rules call and the client, read them here, so the
+/// two cannot disagree on what a stored mark is. Rejected: the mark's JSON stored as written, whose `by` and `at`
 /// the client chose.
 ///
 /// Throws a [FormatException] naming the field when a row does not read, and when the events
@@ -69,9 +69,11 @@ JsonMap eventRow(MarkEvent event) => switch (event) {
   Withdrawn(:final note) => {'kind': 'withdrawn', 'answer': '', 'commit': '', 'note': note},
 };
 
-/// The core's JSON for an event row. An empty column is an absent one: PocketBase stores an
-/// unset text field as "", and the core reads a note of "" as a note that says nothing, which
-/// it refuses where a note is required.
+/// The core's JSON for an event row. An empty column is an absent one: the `events` table's
+/// text columns are not nullable (galley_zonai's `schemas/events.dart`), so [eventRow] writes
+/// "" for a column the event does not use, and the core reads a note of "" as a note that says
+/// nothing, which it refuses where a note is required. Rejected: nullable columns, which would
+/// give one absence two spellings to read.
 JsonMap _eventJson(Object? row, String context) {
   final r = JsonReader(row, context);
   String? text(String key) => switch (r.optionalString(key)) {

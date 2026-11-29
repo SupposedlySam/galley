@@ -68,8 +68,9 @@ dart run galley_cli:galley unlink
 ```
 
 `host` runs one on this machine, and writes each sign-in code to a file instead of mailing it.
-`bundle` writes the same server to `<dir>` for a host elsewhere: PocketBase, the validator
-compiled for that platform, the schema and hooks, the canvas, and a `run` and `Dockerfile`.
+`bundle` writes the same server to `<dir>` for a host elsewhere: zonai's release build of
+Galley's tables, rules and hooks, the front door, both compiled for that platform, the canvas,
+and a `run` and `Dockerfile`.
 The server's settings are its environment's (`GALLEY_URL`, `GALLEY_SMTP_*`, `GALLEY_MAIL_*`,
 `GALLEY_PROXY_HEADER`, `GALLEY_OWNERS`), applied on every start (DESIGN D18).
 [docs/HOSTING.md](../../docs/HOSTING.md) hosts it on Fly.io.

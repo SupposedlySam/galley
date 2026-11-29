@@ -35,12 +35,12 @@ void main() {
     ];
     final back = [
       for (final e in events)
-        eventOfRow({...eventRow(e), 'by': e.by, 'at': '2026-11-27 10:00:00.000Z'}, 'row'),
+        eventOfRow({...eventRow(e), 'by': e.by, 'at': '2026-11-27T10:00:00.000Z'}, 'row'),
     ];
     expect([for (final e in back) e.toJson()], [for (final e in events) e.toJson()]);
   });
 
-  test('a column the event does not use is written empty, as PocketBase stores it', () {
+  test('a column the event does not use is written empty, as its table stores it', () {
     expect(eventRow(Verified(by: 'Rae', at: at)), {
       'kind': 'verified',
       'answer': '',

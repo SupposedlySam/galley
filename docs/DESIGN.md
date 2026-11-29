@@ -1010,7 +1010,8 @@ limits, a note is a request). What changes is how each is enforced:
   words. Seen: an alias that only differs in case, one with a trailing space, and one with a
   `<` were each refused in the judge's own sentence. A fresh alias passed. Gone with this: the
   validator executable, the temporary file, the exec inside a transaction, and its 365 ms first
-  call.
+  call. All removed in 0.4.0, with PocketBase's schema and hooks: `galley_validate` is no longer
+  an executable of galley_server.
 - **Writes are one at a time, and a hook's check is inside that.** zonai serializes every
   mutation on the host, and `before*` hooks run in that step (docs: core-concepts/request-
   pipeline). So D15's two concurrency claims carry over: two events sent to one mark at once
@@ -1088,6 +1089,12 @@ its owner, 2026-11-27). So the move is a new server, round 1 pushed again, and t
 again. There is no import tool. If a mark lands before the move, an import is built first,
 keeping every author and time, and this paragraph is corrected.
 
+Removed in 0.4.0, a minor release because a host could have run it (D8): PocketBase's schema
+and hooks (`galley_server/lib/pocketbase`), the `galley_validate` executable and its test.
+What both servers shared stays, and is now described as zonai's: the rows (`markOfRow`,
+`signedRows`, `eventRow`) and the judge. An event's unused column is still written `""`,
+because zonai's `events` text columns are not nullable either.
+
 ### Not built, and open
 - Running the Linux bundle on Linux, and on the host.
 - zonai's fixed mail subject.
@@ -1095,6 +1102,8 @@ keeping every author and time, and this paragraph is corrected.
 - Backups beyond the host's snapshots of the volume.
 - How much slower rules are as IPC workers than linked in-process. The build warns that they
   run as workers. Measured when a real round is pushed.
+- The judge still takes a map and answers one, the shape a program's JSON needed under
+  PocketBase. Typed requests fit a Dart-only caller better.
 
 ## D20 · The canvas works the way designers' review tools do (2026-11-29)
 

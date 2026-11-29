@@ -160,7 +160,7 @@ void main() {
 
     test('refuses a symbolic link, or any entry not a file or a directory, naming it', () {
       expect(
-        () => readZip(zipOf([zfile('pocketbase', 'x'), zlink('evil', '/etc')])),
+        () => readZip(zipOf([zfile('zonai', 'x'), zlink('evil', '/etc')])),
         refusedWith('evil is a "0o120000" entry: only files and directories are unpacked'),
       );
       expect(
@@ -233,7 +233,7 @@ void main() {
   });
 
   group('readZip on what zip makes', () {
-    // PocketBase's release zips are made by Go's archive/zip; this machine's `zip` is the
+    // zonai's release zips are made by its own release build; this machine's `zip` is the
     // other writer at hand, and makes the entries that must be refused, a symbolic link above
     // all, which a test writer could get subtly unlike the real thing.
     late Directory tree;
@@ -241,9 +241,9 @@ void main() {
       tree = Directory.systemTemp.createTempSync('galley_zip_');
       addTearDown(() => tree.deleteSync(recursive: true));
       Directory('${tree.path}/in/sub').createSync(recursive: true);
-      File('${tree.path}/in/pocketbase').writeAsStringSync('#!/bin/sh\n');
+      File('${tree.path}/in/zonai').writeAsStringSync('#!/bin/sh\n');
       File('${tree.path}/in/sub/notes.md').writeAsStringSync('notes ' * 100);
-      Process.runSync('chmod', ['755', '${tree.path}/in/pocketbase']);
+      Process.runSync('chmod', ['755', '${tree.path}/in/zonai']);
     });
 
     Future<Uint8List> zipped(List<String> flags) async {
@@ -260,7 +260,7 @@ void main() {
     test('reads its files and directories, and keeps the execute bit', () async {
       final entries = readZip(await zipped(['-r']));
       expect(readable(entries), {
-        'pocketbase': '#!/bin/sh\n',
+        'zonai': '#!/bin/sh\n',
         'sub/': null,
         'sub/notes.md': 'notes ' * 100,
       });
@@ -269,7 +269,7 @@ void main() {
           for (final e in entries)
             if (e.executable) e.path,
         ],
-        ['pocketbase'],
+        ['zonai'],
       );
     });
 

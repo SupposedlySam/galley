@@ -11,7 +11,7 @@ final anchor = Anchor(
 ).toJson();
 
 /// A mark row as a hook passes it: `by` read through the author's membership, `at` the
-/// server's `created`, in PocketBase's own form.
+/// server's `created`, in the neutral form `ZonaiRows` reads it to.
 JsonMap markRow(String id, {String by = 'Rae', String frame = ''}) => {
   'id': id,
   'frame': frame.isEmpty ? '$home' : frame,
@@ -19,10 +19,10 @@ JsonMap markRow(String id, {String by = 'Rae', String frame = ''}) => {
   'pin': {'dx': 0.5, 'dy': 0.25},
   'note': 'make it primary',
   'by': by,
-  'at': '2026-11-27 09:30:00.123Z',
+  'at': '2026-11-27T09:30:00.123Z',
 };
 
-/// An event row, with PocketBase's "" for every column the event does not use.
+/// An event row, with "" for every column the event does not use, as `eventRow` writes it.
 JsonMap eventRow0(
   String kind, {
   String by = 'Owner',
@@ -35,5 +35,5 @@ JsonMap eventRow0(
   'answer': answer,
   'commit': commit,
   'by': by,
-  'at': '2026-11-27 10:00:00.000Z',
+  'at': '2026-11-27T10:00:00.000Z',
 };

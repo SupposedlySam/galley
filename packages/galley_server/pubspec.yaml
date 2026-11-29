@@ -1,5 +1,5 @@
 name: galley_server
-description: "What speaks a Galley server's language: its schema and hooks, the validator they call, and the client the CLI and the canvas share. Pure Dart."
+description: "What speaks a Galley server's language: the judge its rules call, its rows, and the client the CLI and the canvas share. Pure Dart."
 version: 0.3.12
 repository: https://github.com/SupposedlySam/galley/tree/main/packages/galley_server
 issue_tracker: https://github.com/SupposedlySam/galley/issues
@@ -10,9 +10,6 @@ resolution: workspace
 
 environment:
   sdk: ^3.14.0
-
-executables:
-  galley_validate: galley_validate
 
 dependencies:
   # Never Flutter (docs/DESIGN.md D1): the canvas uses this client, and so does the CLI.

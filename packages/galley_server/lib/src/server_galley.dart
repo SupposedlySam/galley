@@ -259,8 +259,8 @@ final class ServerGalley implements Galley {
     return mine;
   }
 
-  /// A mark row and its event rows as the core's [Mark], through the reader the validator
-  /// uses (`markOfRow`), with each author read as their alias and `at` as the server's time.
+  /// A mark row and its event rows as the core's [Mark], through the reader the server's
+  /// judge uses (`markOfRow`), with each author read as their alias and `at` as the server's time.
   Mark _markOf(JsonMap row, List<JsonMap> events, Map<String, String> aliases) {
     final id = '${row['id']}';
     final List<JsonMap> signed;

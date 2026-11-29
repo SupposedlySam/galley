@@ -11,9 +11,9 @@ const maxManifestFiles = 5000;
 /// tablet's pixels is a few megabytes; a file past this is not a frame.
 const maxFileBytes = 20 * 1024 * 1024;
 
-/// What the server's hooks ask before a write lands, and the answer: `{"ok": true}`, or
-/// `{"refused": "<why>"}`, which the hook returns to the writer as a 400, or
-/// `{"refused": "<why>", "stale": true}`, which it returns as a 409.
+/// What the server's `before*` hooks ask before a write lands, and the answer: `{"ok": true}`,
+/// or `{"refused": "<why>"}`, which the hook returns to the writer as a 400, or
+/// `{"refused": "<why>", "stale": true}`, which it returns as a 409 (DESIGN D19).
 ///
 /// A stale write is one judged against what the writer read, when that has since changed: an
 /// event numbered after a history another event has grown, a mark on a round a newer one has
@@ -22,15 +22,20 @@ const maxFileBytes = 20 * 1024 * 1024;
 /// retries on. Rejected: the writer reading the refusal's words to tell the two apart; they
 /// are the judge's to change.
 ///
-/// The hooks gather what PocketBase knows (the row being written, the rows it depends on,
-/// and the writer's role and alias) and pass it here as [request]. Every judgment of what may
-/// be written is made here, over galley_core, inside the write's transaction (DESIGN D15).
-/// Rejected: the same rules written again in the hooks' JavaScript. The copy would be every
-/// rule below, and a test comparing the two could only cover the cases someone listed.
+/// The hooks gather what the server knows (the row being written, the rows it depends on,
+/// and the writer's role and alias) and pass it here as [request], in process. Every judgment
+/// of what may be written is made here, over galley_core, inside the step in which the server
+/// makes the write, one at a time (DESIGN D19). Rejected: the same rules written again in the
+/// hooks. The copy would be every rule below, and a test comparing the two could only cover
+/// the cases someone listed.
 ///
-/// Who may write at all (a member who is not revoked, the owner for a round) is the
-/// collections' API rules, which PocketBase applies before a hook runs. What they may write,
-/// which depends on the content and the mark's history, is decided here.
+/// Who may write at all (a member who is not revoked, the owner for a round) is the tables'
+/// row rules, which the server applies before a hook runs. What they may write, which depends
+/// on the content and the mark's history, is decided here.
+///
+/// A map in and a map out, not typed requests: the judge was a program reading JSON while the
+/// server was PocketBase (D15), and the hooks still build the request from rows. Typed requests
+/// are the better shape now that its only caller is Dart, and are open (DESIGN D19).
 ///
 /// A request this does not read is refused, not passed: the hook sent something it should
 /// not, and a write nobody judged must not land.

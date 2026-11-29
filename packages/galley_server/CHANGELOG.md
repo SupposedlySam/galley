@@ -6,6 +6,13 @@ patch (DESIGN D8).
 
 ## Unreleased
 
+It ships with the release that moves Galley's server to zonai (DESIGN D19), a minor release:
+it removes what a host of the PocketBase server ran.
+
+- Removed: PocketBase's schema and hooks (`lib/pocketbase`) and the `galley_validate`
+  executable. The server's `before*` hooks call `judge` in process instead.
+- The rows and the judge are described as zonai's: the same reading, and an event's unused
+  column still written `""`, as zonai's `events` table keeps it.
 - Fixed: a `ZonaiConnection` to a URL ending in `/` (as `galley login` gives it) asked for
   `//auth`, which the front door does not answer. A server's files are now also found under a
   URL's path, not only at its root.

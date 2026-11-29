@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-// The archives a galley fetches (docs/DESIGN.md D14, D15): the canvas build, a gzipped tar, and
-// PocketBase, a zip. Each reader keeps only what those are made of, regular files and
+// The archives a galley fetches (docs/DESIGN.md D14, D19): the canvas build, a gzipped tar, and
+// zonai and its native libraries, zips. Each reader keeps only what those are made of, regular files and
 // directories, and refuses the rest, so nothing in an archive can write outside the directory
 // it is unpacked into or point out of it.
 //
@@ -135,7 +135,8 @@ String? _paxPath(Uint8List data) {
 ///
 /// Read from the central directory, which is the zip's own index: a local header may defer
 /// its sizes to a data descriptor after the data, and the central entry always has them.
-/// Only what PocketBase's release zips are made of is read: entries stored or deflated,
+/// Only what zonai's release zips are made of is read (zipinfo, 0.16.1: deflated, made on
+/// Unix, no extra fields), and what a zip of the same kind may hold: entries stored or deflated,
 /// unencrypted, without zip64, in one part, whose Unix mode (when the zip was made on Unix)
 /// is a regular file's or a directory's. Anything else is refused, naming the entry.
 ///

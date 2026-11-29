@@ -1,5 +1,5 @@
-/// What speaks a Galley server's language (docs/DESIGN.md D15): how its records read as the
-/// core's marks and events.
+/// What speaks a Galley server's language (docs/DESIGN.md D15, D19): how its records read as
+/// the core's marks and events, and the client that reads and writes them.
 library;
 
 export 'src/canvas_link.dart';
