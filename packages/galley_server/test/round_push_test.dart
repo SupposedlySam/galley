@@ -88,8 +88,8 @@ void main() {
       manifest: manifest,
     );
     final first = manifest.firstWhere((f) => f.path == 'index.json');
-    await store.putBytes(first.sha256, Uint8List.fromList(content['index.json']!));
     await store.addFile(id, first);
+    await store.putBytes(first.sha256, Uint8List.fromList(content['index.json']!));
 
     final (pushed, uploaded) = await push(content);
     expect((pushed.number, pushed.resumed), (1, true));
@@ -139,9 +139,76 @@ void main() {
     final tree = sha(content['trees/0.json']!);
     expect(server.blobs.containsKey(tree), isFalse);
     expect(server.rounds.single.finished, isFalse);
+    // Its row is the manifest's, and stays: the round is unfinished, so nobody but its owner
+    // sees it, and a push of the files as the manifest has them stores the bytes and finishes.
+    expect(server.files[server.rounds.single.id]!.map((f) => f.path), contains('trees/0.json'));
+    final (pushed, _) = await push(content);
+    expect(pushed.resumed, isTrue);
+    expect(server.blobs[tree], content['trees/0.json']);
+    expect(server.rounds.single.finished, isTrue);
+  });
+
+  test('bytes are stored only for an unfinished round of the writer\'s that lists them, and '
+      'read only by who may read such a row', () async {
+    final content = roundFiles();
+    final png = content['frames/0.png']!;
+    final name = sha(png);
+    final store = server.as(owner);
+    final stranger = server.user('cy@x.test');
+    server.galley('Other', owner: stranger, alias: 'Cy');
+    Future<bool?> refused(Future<void> Function() write) async {
+      try {
+        await write();
+        return false;
+      } on Refused catch (e) {
+        return e.kind == RefusalKind.missing ? true : null;
+      }
+    }
+
+    // Before any round lists them, nobody may store them: not the owner, not another owner.
+    expect(await refused(() => store.putBytes(name, Uint8List.fromList(png))), isTrue);
     expect(
-      server.files[server.rounds.single.id]!.map((f) => f.path),
-      isNot(contains('trees/0.json')),
+      await refused(() => server.as(stranger).putBytes(name, Uint8List.fromList(png))),
+      isTrue,
+    );
+    final manifest = [
+      for (final MapEntry(:key, :value) in content.entries)
+        RoundFile(path: key, sha256: sha(value), size: value.length),
+    ];
+    final id = await store.createRound(g, number: 1, frames: ['$home'], manifest: manifest);
+    await store.addFile(id, manifest.firstWhere((f) => f.path == 'frames/0.png'));
+    // Listed by the owner's unfinished round: the owner stores them; another owner still not.
+    expect(
+      await refused(() => server.as(stranger).putBytes(name, Uint8List.fromList(png))),
+      isTrue,
+    );
+    expect(await refused(() => store.putBytes(name, Uint8List.fromList(png))), isFalse);
+    expect(server.writes, {name: 1});
+
+    // While the round is unfinished only its owner reads them, and to anyone else they are
+    // absent, not refused: nobody learns which hashes are stored.
+    Future<(bool, bool)> reach(Session who) async => (
+      await server.as(who).hasBytes(name),
+      await server.as(who).bytes(name).then((_) => true, onError: (_) => false),
+    );
+    expect(
+      [await reach(owner), await reach(rae), await reach(stranger)],
+      [(true, true), (false, false), (false, false)],
+    );
+    for (final f in manifest.where((f) => f.path != 'frames/0.png')) {
+      await store.addFile(id, f);
+      await store.putBytes(f.sha256, Uint8List.fromList(content[f.path]!));
+    }
+    await store.finishRound(id, Placements(const []));
+    expect(
+      [await reach(owner), await reach(rae), await reach(stranger)],
+      [(true, true), (true, true), (false, false)],
+      reason: 'a reviewer reads a finished round',
+    );
+    expect(
+      await refused(() => store.putBytes(name, Uint8List.fromList(png))),
+      isTrue,
+      reason: 'a finished round takes no bytes',
     );
   });
 

@@ -59,7 +59,8 @@ final class RoundPush {
   static const finishTries = 3;
 
   /// Pushes [files], whose frames are [frames], carrying every mark through [round], the
-  /// round as read from those files. [uploaded] is told each path as it lands.
+  /// round as read from those files. [uploaded] is told each path this push sent its row or
+  /// its bytes for.
   ///
   /// When the newest round on the server is one an earlier push created and did not finish,
   /// and it lists exactly these files, this push finishes it, uploading only what is missing.
@@ -87,20 +88,25 @@ final class RoundPush {
     final store = galley.store;
 
     final listed = {for (final f in await store.files(id)) f.path};
-    final missing = [
-      for (final f in files)
-        if (!listed.contains(f.path)) f,
-    ];
     var next = 0;
     Future<void> worker() async {
-      while (next < missing.length) {
-        final f = missing[next++];
+      while (next < files.length) {
+        final f = files[next++];
+        // The row before the bytes: the server stores bytes only for an unfinished round of
+        // its owner's that lists them (docs/DESIGN.md D19), so nobody can store bytes no round
+        // of theirs names. A row whose bytes are not stored yet is seen by its owner alone, and
+        // the round is finished only after every file's bytes are. Rejected: the bytes first,
+        // so that a round never lists bytes that are not stored; the server would then store
+        // bytes for any owner, named by any hash, for any galley or none.
+        final row = !listed.contains(f.path);
+        if (row) await store.addFile(id, f.entry);
         // Bytes are named by their SHA-256, so bytes already stored are these bytes: a frame
-        // that did not change since the last round is not read or sent again.
-        if (!await store.hasBytes(f.sha256)) await store.putBytes(f.sha256, await _read(f));
-        // The row after the bytes, so a round never lists a file that cannot be fetched.
-        await store.addFile(id, f.entry);
-        uploaded?.call(f.path);
+        // that did not change since the last round is not read or sent again. Asked of every
+        // file, listed or not, as an earlier push may have listed one and stopped before its
+        // bytes were sent.
+        final bytes = !await store.hasBytes(f.sha256);
+        if (bytes) await store.putBytes(f.sha256, await _read(f));
+        if (row || bytes) uploaded?.call(f.path);
       }
     }
 

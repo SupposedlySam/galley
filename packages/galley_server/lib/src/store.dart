@@ -74,13 +74,16 @@ abstract interface class GalleyStore {
   Future<void> addFile(String round, RoundFile file);
 
   /// Whether the bytes named [sha256] are stored, so a frame that did not change between
-  /// rounds is uploaded once.
+  /// rounds is uploaded once. False too when no row the user may read names them: to them,
+  /// bytes nobody showed them are not there.
   Future<bool> hasBytes(String sha256);
 
-  /// Stores [bytes], which hash to [sha256]. Sending them again does nothing more.
+  /// Stores [bytes], which hash to [sha256], for an unfinished round of the user's own whose
+  /// row ([addFile]) names them, and refuses them otherwise. Sending them again does nothing
+  /// more.
   Future<void> putBytes(String sha256, Uint8List bytes);
 
-  /// The bytes named [sha256], as the user may read them.
+  /// The bytes named [sha256], to a user who may read a row that names them.
   Future<Uint8List> bytes(String sha256);
 
   /// Where a reader such as the canvas fetches the bytes named [sha256], and with what.

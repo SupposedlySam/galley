@@ -346,9 +346,6 @@ final class _MemoryStore implements GalleyStore {
     if (!r.manifest.contains(file)) {
       throw Refused.invalid('round ${r.number}\'s manifest does not list $file');
     }
-    if (!_server.blobs.containsKey(file.sha256)) {
-      throw Refused.invalid('${file.path}\'s bytes are not stored');
-    }
     final listed = _server.files[round]!;
     if (listed.any((f) => f.path == file.path)) {
       throw Refused.invalid('round ${r.number} has ${file.path} already');
@@ -356,10 +353,20 @@ final class _MemoryStore implements GalleyStore {
     listed.add(file);
   }
 
+  /// The rounds whose rows name the bytes [sha256], of those [user] may read: every round of
+  /// a galley they own, and the finished rounds of one they review. The front door's one test
+  /// of who reaches bytes (docs/DESIGN.md D19), so a hash nobody showed them reads as absent.
+  Iterable<RoundRow> _naming(String sha256) => _server.rounds.where(
+    (r) =>
+        _server.files[r.id]!.any((f) => f.sha256 == sha256) &&
+        _server._reads(r.galley, _user) &&
+        (r.finished || _server._membership(r.galley, _user)!.role == MemberRole.owner),
+  );
+
   @override
   Future<bool> hasBytes(String sha256) async {
     _signedIn('hasBytes');
-    return _server.blobs.containsKey(sha256);
+    return _server.blobs.containsKey(sha256) && _naming(sha256).isNotEmpty;
   }
 
   @override
@@ -367,6 +374,11 @@ final class _MemoryStore implements GalleyStore {
     _signedIn('putBytes');
     if ('${sha256.convert(bytes)}' != sha256Hex) {
       throw Refused.invalid('the bytes sent are not $sha256Hex');
+    }
+    // Only for an unfinished round of the writer's own that lists them. A reviewer reads a
+    // finished round only, so an unfinished one they read is one they own.
+    if (!_naming(sha256Hex).any((r) => !r.finished)) {
+      throw Refused.missing('no unfinished round of ${session.email}\'s lists $sha256Hex');
     }
     _server.writes.update(sha256Hex, (n) => n + 1, ifAbsent: () => 1);
     _server.blobs[sha256Hex] = Uint8List.fromList(bytes);
@@ -377,8 +389,8 @@ final class _MemoryStore implements GalleyStore {
     _signedIn('bytes');
     _server.reads.update(sha256, (n) => n + 1, ifAbsent: () => 1);
     return switch (_server.blobs[sha256]) {
-      final b? => Uint8List.fromList(b),
-      null => throw Refused.missing('no file $sha256'),
+      final b? when _naming(sha256).isNotEmpty => Uint8List.fromList(b),
+      _ => throw Refused.missing('no file $sha256'),
     };
   }
 

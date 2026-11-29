@@ -12,11 +12,14 @@ import 'zonai_refusals.dart';
 /// megabytes. The front door stores them as files, content-addressed, so a frame that did not
 /// change between rounds is stored once (docs/DESIGN.md D19). Its contract:
 /// - Every request carries the session's `Authorization: Bearer <token>`.
-/// - `HEAD` answers 200 when the bytes are stored, 404 when not.
-/// - `PUT` stores the body, refused 422 when it does not hash to the name, 411 without a
-///   length, 413 over 20 MB, and 403 when the writer owns no galley.
-/// - `GET` answers the bytes to a member of a galley whose finished round, or whose owner's
-///   unfinished one, lists them, and 404 to anyone else, so nobody learns which hashes exist.
+/// - Who reaches the bytes is who zonai shows a `files` row naming them: the owner of the
+///   round's galley, and its reviewers once the round is finished. The front door asks zonai
+///   with the caller's own token, and knows no rule of its own.
+/// - `GET` and `HEAD` answer 200 to such a reader when the bytes are stored, and 404 to anyone
+///   else, so nobody learns which hashes exist.
+/// - `PUT` stores the body for the owner of an unfinished round that lists it, so a push adds
+///   a file's row before its bytes (`RoundPush`). It is refused 422 when the body does not hash
+///   to the name, 411 without a length, 413 over 20 MB, and 403 to anyone else.
 ///
 /// Its refusals are read as every other answer of the server is ([ZonaiRefusals]), from the
 /// same envelope, through revali_client's reader of it.
