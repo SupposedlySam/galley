@@ -31,7 +31,10 @@ const maxFileBytes = 20 * 1024 * 1024;
 /// - `mark`: `mark` (frame, anchor, pin, note), `round` (number, finished, frames), and
 ///   `newest`, the newest finished round's number.
 /// - `event`: `mark` and `history` (the rows [markOfRow] reads), `event` (the columns
-///   [eventRow] writes), and the writer's `role` and `by`.
+///   [eventRow] writes) with its `seq`, and the writer's `role` and `by`. The `seq` is the
+///   event's place in the history, the next one: an event written against a history another
+///   event has since grown is refused, not numbered after it, since its writer judged a
+///   history that is no longer the mark's.
 /// - `round`: `round` (number, frames, manifest) and `newest`, the highest number the galley
 ///   has, finished or not, or null.
 /// - `file`: `round` (finished, manifest), the file's `path` and `size`, and `existing`, the
@@ -79,6 +82,11 @@ String? _mark(JsonReader r) {
 String? _event(JsonReader r) {
   final mark = markOfRow(r.read('mark', (j, _) => j), r.list('history'), 'request.mark');
   final by = r.string('by');
+  final columns = r.read('event', JsonReader.new);
+  final history = r.list('history').length;
+  if (columns.integer('seq') != history + 1) {
+    return 'event ${columns.integer('seq')} is not next: the mark has $history; reload';
+  }
   final event = eventOfRow({
     ...r.read('event', _object),
     'by': by,

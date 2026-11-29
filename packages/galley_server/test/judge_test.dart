@@ -93,11 +93,12 @@ void main() {
       String role = 'reviewer',
       String by = 'Rae',
       List<JsonMap> history = const [],
+      int? seq,
     }) => {
       'write': 'event',
       'mark': markRow('m1'),
       'history': history,
-      'event': event,
+      'event': {...event, 'seq': seq ?? history.length + 1},
       'role': role,
       'by': by,
     };
@@ -131,6 +132,24 @@ void main() {
           'mark m1 is answered, and cannot be answered now',
           'mark m1 was raised by Rae, and only they can withdraw it',
           'request.event.note: missing, expected a string',
+        ],
+      );
+    });
+
+    test('is taken only as the next in the history, so one judged on a stale one is not', () {
+      final verify = {'kind': 'verified'};
+      expect(
+        [
+          said(record(verify, history: answered)),
+          said(record(verify, history: answered, seq: 1)),
+          said(record(verify, history: answered, seq: 3)),
+          said(record(wontFix, role: 'owner', by: 'Owner', seq: 0)),
+        ],
+        [
+          null,
+          'event 1 is not next: the mark has 1; reload',
+          'event 3 is not next: the mark has 1; reload',
+          'event 0 is not next: the mark has 0; reload',
         ],
       );
     });

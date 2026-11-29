@@ -57,6 +57,7 @@ onRecordCreateExecute((e) => {
       mark: g.markRow(mark, byUser),
       history,
       event: {
+        seq: history.length + 1,
         kind: e.record.getString("kind"),
         answer: e.record.getString("answer"),
         commit: e.record.getString("commit"),

@@ -4,8 +4,10 @@ library;
 
 export 'src/canvas_link.dart';
 export 'src/membership.dart';
+export 'src/operator.dart';
 export 'src/round_push.dart';
 export 'src/rows.dart';
 export 'src/server_galley.dart';
 export 'src/sign_in.dart';
 export 'src/store.dart';
+export 'src/zonai_rows.dart';

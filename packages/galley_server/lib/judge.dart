@@ -4,3 +4,5 @@ library;
 export 'package:galley_core/galley_core.dart' show JsonMap;
 
 export 'src/judge.dart';
+export 'src/rows.dart';
+export 'src/zonai_rows.dart';
