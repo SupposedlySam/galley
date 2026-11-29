@@ -59,7 +59,13 @@ void main() {
         for (final h in ['localhost', '127.0.0.1', '127.0.0.53', '::1', '[::1]']) local(h),
       ], everyElement(isTrue));
       expect([
-        for (final h in ['smtp.example.com', '10.0.0.1', '128.0.0.1', '1271.example.com', 'localhost.example'])
+        for (final h in [
+          'smtp.example.com',
+          '10.0.0.1',
+          '128.0.0.1',
+          '1271.example.com',
+          'localhost.example',
+        ])
           local(h),
       ], everyElement(isFalse));
     });

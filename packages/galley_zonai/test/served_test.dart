@@ -270,7 +270,8 @@ void main() {
       final pushed = await owner.create('rounds', round(1));
       expect(pushed.status, 200, reason: '$pushed');
       round1 = pushed.row['id']! as String;
-      expect((await owner.create('rounds', round(1))).status, anyOf(400, 409));
+      final again = await owner.create('rounds', round(1));
+      expect((again.status, again.error), (400, 'round 1 is not next: the next round is 2'));
 
       expect((await rae.list('rounds')).items, isEmpty);
       expect([for (final r in (await owner.list('rounds')).items) r['id']], [round1]);
@@ -390,7 +391,7 @@ void main() {
         'events',
         event(owner, 2, 'answered', answer: 'wont_fix', note: 'x'),
       );
-      expect((skipped.status, skipped.error), (400, 'event 2 is not next: the mark has 0; reload'));
+      expect((skipped.status, skipped.error), (409, 'event 2 is not next: the mark has 0; reload'));
       expect((await cy.create('events', event(cy, 1, 'verified'))).status, 403);
       // Signed as the owner by a reviewer: the judge reads the role from the author's seat,
       // so an author that is not the writer would let a reviewer answer.
@@ -409,7 +410,7 @@ void main() {
         'events',
         event(owner, 1, 'answered', answer: 'wont_fix', note: 'again'),
       );
-      expect((stale.status, stale.error), (400, 'event 1 is not next: the mark has 1; reload'));
+      expect((stale.status, stale.error), (409, 'event 1 is not next: the mark has 1; reload'));
       final verified = await rae.create('events', event(rae, 2, 'verified'));
       expect(verified.status, 200, reason: '$verified');
       expect([for (final e in (await rae.list('events')).items) e['seq']], unorderedEquals([1, 2]));
@@ -442,7 +443,9 @@ void main() {
       final first = await rae.create('visits', visit());
       expect(first.status, 200, reason: '$first');
       final again = await rae.create('visits', visit());
-      expect(again.status, anyOf(400, 409), reason: '$again');
+      // Over none again, as a tab that read before the first was written: the chain cannot
+      // fork, and the tab is told to read again.
+      expect(again.status, 409, reason: '$again');
       expect((await rae.list('visits')).items.length, 1);
       expect((await owner.list('visits')).items, isEmpty);
     });

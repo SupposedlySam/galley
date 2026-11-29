@@ -12,7 +12,15 @@ const maxManifestFiles = 5000;
 const maxFileBytes = 20 * 1024 * 1024;
 
 /// What the server's hooks ask before a write lands, and the answer: `{"ok": true}`, or
-/// `{"refused": "<why>"}`, which the hook returns to the writer as a 400.
+/// `{"refused": "<why>"}`, which the hook returns to the writer as a 400, or
+/// `{"refused": "<why>", "stale": true}`, which it returns as a 409.
+///
+/// A stale write is one judged against what the writer read, when that has since changed: an
+/// event numbered after a history another event has grown, a mark on a round a newer one has
+/// replaced. Reading again and writing again may land it, which no other refusal can; so the
+/// writer is told which it is, as a conflict (`RefusalKind.conflict`), the kind a client
+/// retries on. Rejected: the writer reading the refusal's words to tell the two apart; they
+/// are the judge's to change.
 ///
 /// The hooks gather what PocketBase knows (the row being written, the rows it depends on,
 /// and the writer's role and alias) and pass it here as [request]. Every judgment of what may
@@ -59,9 +67,19 @@ JsonMap judge(Object? request) {
       final other => throw FormatException('request.write: no write "$other"'),
     };
     return why == null ? {'ok': true} : {'refused': why};
+  } on _Stale catch (e) {
+    return {'refused': e.why, 'stale': true};
   } on FormatException catch (e) {
     return {'refused': e.message};
   }
+}
+
+/// A refusal of a write judged against what has since changed ([judge]). Thrown, not
+/// returned, so the judgments keep answering with the reason alone, as the others do.
+final class _Stale implements Exception {
+  const _Stale(this.why);
+
+  final String why;
 }
 
 String? _mark(JsonReader r) {
@@ -74,7 +92,7 @@ String? _mark(JsonReader r) {
     ..read('anchor', Anchor.fromJson)
     ..read('pin', PinOffset.fromJson);
   if (!round.boolean('finished')) return 'round $n is still being pushed';
-  if (n != newest) return 'round $n is out: round $newest is the newest; reload';
+  if (n != newest) throw _Stale('round $n is out: round $newest is the newest; reload');
   if (!_frames(round).contains(frame)) return 'round $n has no frame $frame';
   return markNoteRefusal(mark.string('note'));
 }
@@ -85,7 +103,7 @@ String? _event(JsonReader r) {
   final columns = r.read('event', JsonReader.new);
   final history = r.list('history').length;
   if (columns.integer('seq') != history + 1) {
-    return 'event ${columns.integer('seq')} is not next: the mark has $history; reload';
+    throw _Stale('event ${columns.integer('seq')} is not next: the mark has $history; reload');
   }
   final event = eventOfRow({
     ...r.read('event', _object),

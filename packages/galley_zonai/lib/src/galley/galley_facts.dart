@@ -74,13 +74,18 @@ final class GalleyFacts {
       numbers.isEmpty ? null : numbers.reduce((a, b) => a > b ? a : b);
 }
 
-/// Asks galley_server's judge about a write, and refuses it with the judge's reason as a 400.
+/// Asks galley_server's judge about a write, and refuses it with the judge's reason: as a 409
+/// when the write was judged against what has since changed (`stale`), which reading again
+/// and writing again may land, and as a 400 otherwise.
 ///
 /// Every judgment of what may be written is the judge's (DESIGN D15), over galley_core: the
 /// hooks only gather. Rejected: the rules restated here, a second copy of each that no test
 /// could keep equal to the first.
 void judged(JsonMap request) {
-  if (judge(request)['refused'] case final String why) {
-    throw HttpError.badRequest(code: 'refused', message: why);
+  switch (judge(request)) {
+    case {'refused': final String why, 'stale': true}:
+      throw HttpError.conflict(code: 'stale', message: why);
+    case {'refused': final String why}:
+      throw HttpError.badRequest(code: 'refused', message: why);
   }
 }

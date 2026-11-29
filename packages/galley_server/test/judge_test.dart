@@ -4,10 +4,12 @@ import 'package:test/test.dart';
 
 import 'fixtures.dart';
 
-/// What [judge] said: null for ok, else the reason.
+/// What [judge] said: null for ok, else the reason, after "stale: " for a write judged on what
+/// has since changed. So every refusal a test expects is also one that is or is not stale.
 String? said(JsonMap request) => switch (judge(request)) {
   {'ok': true} => null,
-  {'refused': final String why} => why,
+  {'refused': final String why, 'stale': true} => 'stale: $why',
+  {'refused': final String why} when !judge(request).containsKey('stale') => why,
   final other => throw StateError('neither ok nor refused: $other'),
 };
 
@@ -48,7 +50,7 @@ void main() {
           said(raise(mark: {...markRow('m1'), 'note': 'x' * (maxNoteLength + 1)})),
         ],
         [
-          'round 3 is out: round 4 is the newest; reload',
+          'stale: round 3 is out: round 4 is the newest; reload',
           'round 4 is still being pushed',
           'round 4 has no frame $home',
           'a mark says what is wrong',
@@ -147,9 +149,9 @@ void main() {
         ],
         [
           null,
-          'event 1 is not next: the mark has 1; reload',
-          'event 3 is not next: the mark has 1; reload',
-          'event 0 is not next: the mark has 0; reload',
+          'stale: event 1 is not next: the mark has 1; reload',
+          'stale: event 3 is not next: the mark has 1; reload',
+          'stale: event 0 is not next: the mark has 0; reload',
         ],
       );
     });
