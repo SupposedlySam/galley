@@ -329,6 +329,35 @@ void main() {
     });
   });
 
+  group('its URL', () {
+    // The CLI gives every server's URL ending in `/` (galley_cli's `serverUrl`), and
+    // revali_client 3.1.0 joins a base and a path as text (`'$base$path'`): a base kept as
+    // given asked zonai for `//auth`, which the door answered 404, so nobody could sign in.
+    test('ending in a slash or not, or under a path, reaches zonai and the files under it, '
+        'with one slash between', () async {
+      answer = (_) => http.Response(jsonEncode({'data': null}), 200);
+      for (final (given, root) in [
+        ('https://galley.test', 'https://galley.test'),
+        ('https://galley.test/', 'https://galley.test'),
+        ('https://galley.test/review/', 'https://galley.test/review'),
+        ('https://galley.test/review', 'https://galley.test/review'),
+      ]) {
+        sent.clear();
+        final at = ZonaiConnection(
+          Uri.parse(given),
+          client: MockClient((request) async {
+            sent.add(request);
+            return answer(request);
+          }),
+        );
+        addTearDown(at.close);
+        await at.auth.sendCode('rae@x.test');
+        expect('${sent.single.url}', '$root/auth', reason: given);
+        expect('${at.as(_session).fileAt(_sha).url}', '$root/files/$_sha', reason: given);
+      }
+    });
+  });
+
   group('the bytes', () {
     test('are asked of the front door with the session, never in the URL', () async {
       final at = store.fileAt(_sha);

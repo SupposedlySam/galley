@@ -25,23 +25,34 @@ import 'zonai_tables.dart';
 /// which would make every store share one user's session.
 final class ZonaiConnection implements GalleyConnection {
   /// The server at [url], reached through [client] (package:http's default when null).
+  ///
+  /// [url] is the server's root, with a path when it is served under one, ending in `/` or
+  /// not: zonai's API and the files are both under it.
   factory ZonaiConnection(Uri url, {http.Client? client}) {
     final retrying = RetryingClient(client ?? http.Client());
+    final root = url.replace(path: url.path.replaceFirst(RegExp(r'/+$'), ''));
     return ZonaiConnection._(
       url,
+      root,
       retrying,
       Server(
         client: HttpPackageClient(client: retrying),
         storage: ZonaiStorage.memory(),
-        baseUrl: url,
+        // With no `/` at its end: revali_client 3.1.0 joins its base and a path as text
+        // (`'$base$path'`, revali_client.dart), so the root the CLI gives, which ends in one,
+        // asked for `//auth`, and the door answered 404.
+        baseUrl: root,
       ),
     );
   }
 
-  ZonaiConnection._(this.url, this._http, this._server);
+  ZonaiConnection._(this.url, this._root, this._http, this._server);
 
   /// Where the server is.
   final Uri url;
+
+  /// [url] without a `/` at its end, which every path is put under.
+  final Uri _root;
 
   final http.Client _http;
   final Server _server;
@@ -52,7 +63,7 @@ final class ZonaiConnection implements GalleyConnection {
   /// Its rows and bytes, as [session]'s user.
   @override
   GalleyStore as(Session session) =>
-      ZonaiStore(_server.db, FrontDoorFiles(_http, server: url, token: session.token), session);
+      ZonaiStore(_server.db, FrontDoorFiles(_http, server: _root, token: session.token), session);
 
   /// Its tables, as the user whose session [token] is: what the front door reads to ask
   /// zonai, as the caller, who may reach a file. A [Session] is not needed for that, and the

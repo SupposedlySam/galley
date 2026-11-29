@@ -25,8 +25,10 @@ import 'zonai_refusals.dart';
 /// same envelope, through revali_client's reader of it.
 final class FrontDoorFiles {
   /// The files of the server at [server], fetched through [client] with [token]'s session.
+  /// [server] is its root, under which `files/` is: a server served under a path keeps its
+  /// files under it, as it keeps zonai's API ([ZonaiConnection]).
   FrontDoorFiles(this._client, {required Uri server, required this._token})
-    : _files = server.resolve('/files/');
+    : _files = server.replace(path: '${server.path.replaceFirst(RegExp(r'/+$'), '')}/files/');
 
   final http.Client _client;
   final Uri _files;
