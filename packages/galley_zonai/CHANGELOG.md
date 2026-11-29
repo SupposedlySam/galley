@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- The hooks ask the judge with a typed `Write`, and answer its `Verdict`: `Rejected` as a 400,
+  `Stale` as a 409 (DESIGN D19). A refusal names its field from the write (`mark.pin`), not
+  `request.mark.pin`.
+- Fixed: a file row whose SHA-256 is not the one its round's manifest lists is refused.
+
 ## 0.4.0
 
 The first release (DESIGN D19).

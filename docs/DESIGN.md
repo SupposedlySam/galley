@@ -1095,6 +1095,24 @@ What both servers shared stays, and is now described as zonai's: the rows (`mark
 `signedRows`, `eventRow`) and the judge. An event's unused column is still written `""`,
 because zonai's `events` text columns are not nullable either.
 
+### The judge takes typed writes
+The hooks build a `Write`, one class per table a hook judges (`MarkWrite`, `EventWrite`,
+`RoundWrite`, `FileWrite`, `FinishWrite`, `MemberWrite`, `VisitWrite`), and the judge answers
+a `Verdict`: `Allowed`, `Rejected`, which the hook returns as a 400, or `Stale`, returned as a
+409. What the server gathered (a round's number, whether it is finished, the newest round, the
+writer's `Member`, the paths uploaded) is typed. What a client wrote (a frame key, an anchor, a
+pin, a manifest entry, placements, a stored mark) is passed as its column holds it, and the
+judge reads it, so a malformed field is still rejected by name. A refusal now names the field
+from the write (`mark.pin`), no longer from the map (`request.mark.pin`). Rejected:
+- keeping the map, the shape a program's JSON needed under PocketBase. A hook could misspell a
+  field, or leave one out, and learn it only from a refusal at run time;
+- typing what a client wrote too (an `Anchor`, a `Placements`). Its reading would move into the
+  hooks, where a malformed field is a server error, not a refusal that names it.
+
+The judge also checks a file's SHA-256 against its manifest's. Before, a file row could land
+under a hash its manifest did not list, and no reader could ever read it: the bytes are stored
+by the row's hash, and checked against the manifest's.
+
 ### Not built, and open
 - Running the Linux bundle on Linux, and on the host.
 - zonai's fixed mail subject.
@@ -1102,8 +1120,6 @@ because zonai's `events` text columns are not nullable either.
 - Backups beyond the host's snapshots of the volume.
 - How much slower rules are as IPC workers than linked in-process. The build warns that they
   run as workers. Measured when a real round is pushed.
-- The judge still takes a map and answers one, the shape a program's JSON needed under
-  PocketBase. Typed requests fit a Dart-only caller better.
 
 ## D20 · The canvas works the way designers' review tools do (2026-11-29)
 

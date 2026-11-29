@@ -4,37 +4,50 @@ import 'package:test/test.dart';
 
 import 'fixtures.dart';
 
-/// What [judge] said: null for ok, else the reason, after "stale: " for a write judged on what
-/// has since changed. So every refusal a test expects is also one that is or is not stale.
-String? said(JsonMap request) => switch (judge(request)) {
-  {'ok': true} => null,
-  {'refused': final String why, 'stale': true} => 'stale: $why',
-  {'refused': final String why} when !judge(request).containsKey('stale') => why,
-  final other => throw StateError('neither ok nor refused: $other'),
+/// What [judge] said: null for [Allowed], else the reason, after "stale: " for a [Stale] write.
+/// So every refusal a test expects is also one that is or is not stale.
+String? said(Write write) => switch (judge(write)) {
+  Allowed() => null,
+  Stale(:final why) => 'stale: $why',
+  Rejected(:final why) => why,
 };
 
+/// A membership as `Member.fromRow` reads it, for an event's writer.
+Member member(String alias, MemberRole role) => Member(
+  id: 'mb-$alias',
+  galley: 'g1',
+  user: 'u-$alias',
+  alias: alias,
+  role: role,
+  revoked: false,
+);
+
 final sha = 'a' * 64;
+
+/// Round 1 with [frames], as written, and one file.
+RoundWrite push0(List<Object?> frames) =>
+    RoundWrite(number: 1, frames: frames, manifest: [entry('index.json')], newest: null);
 JsonMap entry(String path, [int size = 10]) => {'path': path, 'sha256': sha, 'size': size};
 
 void main() {
   group('a new mark', () {
-    JsonMap raise({
+    MarkWrite raise({
       JsonMap? mark,
       int number = 4,
       bool finished = true,
       int? newest = 4,
       List<String>? frames,
-    }) => {
-      'write': 'mark',
-      'mark': mark ?? {...markRow('m1')}
-        ..remove('id'),
-      'round': {
-        'number': number,
-        'finished': finished,
-        'frames': frames ?? ['$home'],
-      },
-      'newest': newest,
-    };
+    }) {
+      final m = mark ?? markRow('m1');
+      return MarkWrite(
+        frame: m['frame']! as String,
+        anchor: m['anchor'],
+        pin: m['pin'],
+        note: m['note']! as String,
+        round: ServerRound(number: number, finished: finished, frames: frames ?? ['$home']),
+        newestFinished: newest,
+      );
+    }
 
     test('on a frame of the newest finished round is taken', () {
       expect(said(raise()), isNull);
@@ -81,29 +94,31 @@ void main() {
           said(raise(mark: {...markRow('m1'), 'frame': 'nope'})),
         ],
         [
-          startsWith('request.mark.pin: dx and dy are fractions in 0..1'),
-          startsWith('request.mark.anchor.path: missing'),
-          startsWith('request.mark.frame: frame key part "nope"'),
+          startsWith('mark.pin: dx and dy are fractions in 0..1'),
+          startsWith('mark.anchor.path: missing'),
+          startsWith('mark.frame: frame key part "nope"'),
         ],
       );
     });
   });
 
   group('an event', () {
-    JsonMap record(
+    EventWrite record(
       JsonMap event, {
       String role = 'reviewer',
       String by = 'Rae',
       List<JsonMap> history = const [],
       int? seq,
-    }) => {
-      'write': 'event',
-      'mark': markRow('m1'),
-      'history': history,
-      'event': {...event, 'seq': seq ?? history.length + 1},
-      'role': role,
-      'by': by,
-    };
+    }) => EventWrite(
+      mark: markRow('m1'),
+      history: history,
+      seq: seq ?? history.length + 1,
+      kind: event['kind']! as String,
+      answer: event['answer'] as String? ?? '',
+      commit: event['commit'] as String? ?? '',
+      note: event['note'] as String? ?? '',
+      writer: member(by, MemberRole.values.byName(role)),
+    );
     final answered = [eventRow0('answered', answer: 'wont_fix', note: 'by design')];
     final wontFix = {'kind': 'answered', 'answer': 'wont_fix', 'note': 'by design', 'commit': ''};
 
@@ -133,7 +148,7 @@ void main() {
           'mark m1 is open, and cannot be verified now',
           'mark m1 is answered, and cannot be answered now',
           'mark m1 was raised by Rae, and only they can withdraw it',
-          'request.event.note: missing, expected a string',
+          'event.note: missing, expected a string',
         ],
       );
     });
@@ -168,32 +183,41 @@ void main() {
       );
     });
 
-    test("the writer's by is the request's, never the event's own", () {
-      // The columns claim Rae, who raised the mark; the hook says the writer is Owner.
+    test('is signed as its writer, and refused from someone with no membership', () {
+      // Signed as Owner, so Owner may not withdraw what Rae raised.
       expect(
-        said(record({'kind': 'withdrawn', 'note': 'dupe', 'by': 'Rae'}, by: 'Owner')),
+        said(record({'kind': 'withdrawn', 'note': 'dupe'}, by: 'Owner')),
         'mark m1 was raised by Rae, and only they can withdraw it',
       );
+      final stranger = EventWrite(
+        mark: markRow('m1'),
+        history: const [],
+        seq: 1,
+        kind: 'withdrawn',
+        answer: '',
+        commit: '',
+        note: 'dupe',
+        writer: null,
+      );
+      expect(said(stranger), 'only a member of the galley writes to its marks');
     });
 
     test('on a mark whose stored history does not fold is refused, naming it', () {
       expect(
         said(record({'kind': 'withdrawn', 'note': 'x'}, history: [eventRow0('verified')])),
-        'request.mark.history: mark m1, event 0: is open, and cannot be verified now',
+        'event.mark.history: mark m1, event 0: is open, and cannot be verified now',
       );
     });
   });
 
   group('a round', () {
-    JsonMap push(int number, int? newest, [List<JsonMap>? manifest]) => {
-      'write': 'round',
-      'round': {
-        'number': number,
-        'frames': ['$home'],
-        'manifest': manifest ?? [entry('index.json')],
-      },
-      'newest': newest,
-    };
+    RoundWrite push(int number, int? newest, [List<JsonMap>? manifest, List<Object?>? frames]) =>
+        RoundWrite(
+          number: number,
+          frames: frames ?? ['$home'],
+          manifest: manifest ?? [entry('index.json')],
+          newest: newest,
+        );
 
     test('is the next number, from 1', () {
       expect([said(push(1, null)), said(push(5, 4))], [null, null]);
@@ -227,17 +251,17 @@ void main() {
           said(push(1, null, m)),
       ];
       expect(refusals, [
-        'request.round.manifest[0].path: "../escape.png" is not a relative path inside the round',
-        'request.round.manifest[0].path: "/abs.png" is not a relative path inside the round',
-        'request.round.manifest[0].path: "frames//a.png" is not a relative path inside the round',
-        'request.round.manifest[0].path: "frames/./a.png" is not a relative path inside the round',
-        'request.round.manifest[0].path: "frames\\a.png" is not a relative path inside the round',
-        'request.round.manifest[0].path: "" is not a relative path inside the round',
-        'request.round.manifest[1].path: a.png is listed twice',
-        'request.round.manifest[0].sha256: expected 64 lower-case hex digits',
-        'request.round.manifest[0].size: -1 bytes, outside 0 to $maxFileBytes',
-        'request.round.manifest[0].size: ${maxFileBytes + 1} bytes, outside 0 to $maxFileBytes',
-        'request.round.manifest: ${maxManifestFiles + 1} files, more than $maxManifestFiles',
+        'round.manifest[0].path: "../escape.png" is not a relative path inside the round',
+        'round.manifest[0].path: "/abs.png" is not a relative path inside the round',
+        'round.manifest[0].path: "frames//a.png" is not a relative path inside the round',
+        'round.manifest[0].path: "frames/./a.png" is not a relative path inside the round',
+        'round.manifest[0].path: "frames\\a.png" is not a relative path inside the round',
+        'round.manifest[0].path: "" is not a relative path inside the round',
+        'round.manifest[1].path: a.png is listed twice',
+        'round.manifest[0].sha256: expected 64 lower-case hex digits',
+        'round.manifest[0].size: -1 bytes, outside 0 to $maxFileBytes',
+        'round.manifest[0].size: ${maxFileBytes + 1} bytes, outside 0 to $maxFileBytes',
+        'round.manifest: ${maxManifestFiles + 1} files, more than $maxManifestFiles',
       ]);
       // At the limits, taken.
       expect(
@@ -252,22 +276,34 @@ void main() {
     });
   });
 
+  test('a round whose frames do not read is refused, naming the frame', () {
+    expect(
+      [
+        said(push0(['$home', 3])),
+        said(push0(['nope'])),
+      ],
+      ['round.frames[1]: expected a string', startsWith('round.frames[0]: frame key part "nope"')],
+    );
+  });
+
   group('a file', () {
-    JsonMap upload(
+    FileWrite upload(
       String path,
       int size, {
       bool finished = false,
       List<String> existing = const [],
-    }) => {
-      'write': 'file',
-      'round': {
-        'finished': finished,
-        'manifest': [entry('index.json', 10), entry('frames/a.png', 99)],
-      },
-      'path': path,
-      'size': size,
-      'existing': existing,
-    };
+      String? sha256,
+    }) => FileWrite(
+      round: ServerRound(
+        number: 2,
+        finished: finished,
+        manifest: [entry('index.json', 10), entry('frames/a.png', 99)],
+      ),
+      path: path,
+      sha256: sha256 ?? sha,
+      size: size,
+      existing: existing,
+    );
 
     test('is one the manifest lists, at its size, not yet uploaded, before the finish', () {
       expect(said(upload('frames/a.png', 99, existing: ['index.json'])), isNull);
@@ -277,12 +313,14 @@ void main() {
           said(upload('frames/a.png', 98)),
           said(upload('frames/a.png', 99, existing: ['frames/a.png'])),
           said(upload('frames/a.png', 99, finished: true)),
+          said(upload('frames/a.png', 99, sha256: 'b' * 64)),
         ],
         [
           "the round's manifest does not list frames/b.png",
           'frames/a.png is 98 bytes, and the manifest says 99',
           'the round already has frames/a.png',
           'the round is finished, and a finished round is not changed',
+          'frames/a.png hashes to ${'b' * 64}, and the manifest says $sha',
         ],
       );
     });
@@ -291,29 +329,29 @@ void main() {
   group('the finish', () {
     // Any placement but Raised: which one is the carry's business, not the finish's.
     final retired = {'kind': 'retired'};
-    JsonMap finish({
+    FinishWrite finish({
       List<String> files = const ['index.json', 'frames/a.png'],
       List<JsonMap>? placements,
       List<String> marks = const ['m1', 'm2'],
       bool finished = false,
-    }) => {
-      'write': 'finish',
-      'round': {
-        'number': 5,
-        'finished': finished,
-        'manifest': [entry('index.json'), entry('frames/a.png')],
-      },
-      'files': files,
-      'marks': [for (final id in marks) markRow(id)],
+      List<JsonMap>? manifest,
+    }) => FinishWrite(
+      round: ServerRound(
+        number: 5,
+        finished: finished,
+        manifest: manifest ?? [entry('index.json'), entry('frames/a.png')],
+      ),
+      files: files,
+      marks: [for (final id in marks) markRow(id)],
       // In the form the round stores them, Placements.toJson's.
-      'placements': {
+      placements: {
         'placements':
             placements ??
             [
               for (final id in marks) {'mark': id, 'placement': retired, 'anchor': anchor},
             ],
       },
-    };
+    );
 
     test('is taken with every file uploaded and every earlier mark placed', () {
       expect(said(finish()), isNull);
@@ -367,7 +405,7 @@ void main() {
           ),
         ],
         [
-          'request.placements.placements[2].mark: no mark "m9"',
+          'finish.placements.placements[2].mark: no mark "m9"',
           'mark m1 was raised on an earlier round, not 5',
         ],
       );
@@ -384,18 +422,13 @@ void main() {
             ],
           ),
         ),
-        'request.placements.placements: mark "m1" places this mark twice',
+        'finish.placements.placements: mark "m1" places this mark twice',
       );
     });
 
     test('names at most three missing files, and how many there are', () {
       String? missing(int count) => said(
-        finish(files: const [])
-          ..['round'] = {
-            'number': 5,
-            'finished': false,
-            'manifest': [for (var i = 0; i < count; i++) entry('f$i.png')],
-          },
+        finish(files: const [], manifest: [for (var i = 0; i < count; i++) entry('f$i.png')]),
       );
       expect(
         [missing(3), missing(4), missing(5)],
@@ -410,7 +443,7 @@ void main() {
 
   group('an alias', () {
     String? accept(String alias, [List<String> aliases = const ['Owner', 'Sam  Lee']]) =>
-        said({'write': 'member', 'alias': alias, 'aliases': aliases});
+        said(MemberWrite(alias: alias, aliases: aliases));
 
     test("is letters, digits, spaces, '.', '-' or \"'\", 1 to 40 of them", () {
       expect(
@@ -456,8 +489,14 @@ void main() {
   });
 
   group('a visit', () {
-    String? visit(JsonMap visit, {JsonMap? kept, List<int> finished = const [1, 2, 3]}) =>
-        said({'write': 'visit', 'visit': visit, 'kept': kept, 'finished': finished});
+    String? visit(JsonMap visit, {JsonMap? kept, List<int> finished = const [1, 2, 3]}) => said(
+      VisitWrite(
+        latest: visit['latest']! as int,
+        before: visit['before'] as int?,
+        kept: kept == null ? null : Visit.fromJson(kept, 'kept'),
+        finished: finished,
+      ),
+    );
 
     test('is a first visit, or the round opened after the one kept, to a finished round', () {
       expect(
@@ -488,25 +527,9 @@ void main() {
           'a visit to round 3 after round 2 is before 2, not 1',
           'round 2 is no newer than round 2, opened already',
           'round 2 is no newer than round 3, opened already',
-          startsWith('request.visit: '),
+          startsWith('visit: '),
         ],
       );
     });
-  });
-
-  test('a request it does not read is refused, never passed', () {
-    expect(
-      [
-        said({'write': 'delete'}),
-        said({'mark': markRow('m1')}),
-        said({'write': 'event', 'mark': markRow('m1')}),
-      ],
-      [
-        'request.write: no write "delete"',
-        'request.write: missing, expected a string',
-        startsWith('request.history: missing'),
-      ],
-    );
-    expect(judge('not an object'), {'refused': 'request: expected an object, got a string'});
   });
 }

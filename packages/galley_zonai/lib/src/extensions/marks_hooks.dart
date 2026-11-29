@@ -1,3 +1,4 @@
+import 'package:galley_server/judge.dart';
 import 'package:galley_zonai/src/galley/galley_facts.dart';
 import 'package:galley_zonai/src/schemas/marks.dart';
 import 'package:zonai_schema/zonai_schema.dart';
@@ -13,20 +14,15 @@ final class MarksHooks extends Extension<MarkRow> {
   Future<void> beforeCreate(MarkRow object, Jwt? jwt) async {
     final facts = GalleyFacts(object.galley.value);
     final round = await GalleyFacts.row('rounds', object.round.value);
-    judged({
-      'write': 'mark',
-      'mark': {
-        'frame': object.frame,
-        'anchor': object.anchor,
-        'pin': object.pin,
-        'note': object.note,
-      },
-      'round': {
-        'number': round['number'],
-        'finished': (await facts.finished).contains(round['id']),
-        'frames': round['frames'],
-      },
-      'newest': await facts.newestFinished,
-    });
+    judged(
+      MarkWrite(
+        frame: object.frame,
+        anchor: object.anchor,
+        pin: object.pin,
+        note: object.note,
+        round: ServerRound.ofRow(round, finished: (await facts.finished).contains(round['id'])),
+        newestFinished: await facts.newestFinished,
+      ),
+    );
   }
 }

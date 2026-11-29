@@ -1,3 +1,4 @@
+import 'package:galley_server/judge.dart';
 import 'package:galley_zonai/src/galley/galley_facts.dart';
 import 'package:galley_zonai/src/schemas/events.dart';
 import 'package:zonai_schema/zonai_schema.dart';
@@ -20,19 +21,17 @@ final class EventsHooks extends Extension<EventRow> {
     final writer = await facts.memberOf(object.author.value);
     final history = await facts.signed('events', Eq('mark', mark));
     history.sort((a, b) => (a['seq']! as int).compareTo(b['seq']! as int));
-    judged({
-      'write': 'event',
-      'mark': (await facts.signed('marks', Eq('id', mark))).single,
-      'history': history,
-      'event': {
-        'seq': object.seq,
-        'kind': object.kind,
-        'answer': object.answer,
-        'commit': object.commit,
-        'note': object.note,
-      },
-      'role': writer?['role'],
-      'by': writer?['alias'],
-    });
+    judged(
+      EventWrite(
+        mark: (await facts.signed('marks', Eq('id', mark))).single,
+        history: history,
+        seq: object.seq,
+        kind: object.kind,
+        answer: object.answer,
+        commit: object.commit,
+        note: object.note,
+        writer: writer,
+      ),
+    );
   }
 }

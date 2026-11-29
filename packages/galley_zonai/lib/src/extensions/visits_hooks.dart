@@ -1,3 +1,4 @@
+import 'package:galley_server/judge.dart';
 import 'package:galley_zonai/src/galley/galley_facts.dart';
 import 'package:galley_zonai/src/schemas/visits.dart';
 import 'package:zonai_schema/zonai_schema.dart';
@@ -22,11 +23,13 @@ final class VisitsHooks extends Extension<VisitRow> {
         message: 'a visit follows a visit of the same member',
       );
     }
-    judged({
-      'write': 'visit',
-      'visit': {'latest': object.latest, 'before': object.before},
-      'kept': kept == null ? null : {'latest': kept['latest'], 'before': kept['before']},
-      'finished': await GalleyFacts(member['galley']! as String).finishedNumbers,
-    });
+    judged(
+      VisitWrite(
+        latest: object.latest,
+        before: object.before,
+        kept: kept == null ? null : Visit.fromJson(kept, 'visits ${kept['id']}'),
+        finished: await GalleyFacts(member['galley']! as String).finishedNumbers,
+      ),
+    );
   }
 }

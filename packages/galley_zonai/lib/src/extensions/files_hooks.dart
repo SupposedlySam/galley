@@ -1,3 +1,4 @@
+import 'package:galley_server/judge.dart';
 import 'package:galley_zonai/src/galley/galley_facts.dart';
 import 'package:galley_zonai/src/schemas/files.dart';
 import 'package:zonai_schema/zonai_schema.dart';
@@ -14,18 +15,14 @@ final class FilesHooks extends Extension<RoundFileRow> {
   Future<void> beforeCreate(RoundFileRow object, Jwt? jwt) async {
     final facts = GalleyFacts(object.galley.value);
     final round = await GalleyFacts.row('rounds', object.round.value);
-    judged({
-      'write': 'file',
-      'round': {
-        'finished': (await facts.finished).contains(round['id']),
-        'manifest': round['manifest'],
-      },
-      'path': object.path,
-      'sha256': object.sha256,
-      'size': object.size,
-      'existing': [
-        for (final f in await GalleyFacts.rows('files', Eq('round', object.round.value))) f['path'],
-      ],
-    });
+    judged(
+      FileWrite(
+        round: ServerRound.ofRow(round, finished: (await facts.finished).contains(round['id'])),
+        path: object.path,
+        sha256: object.sha256,
+        size: object.size,
+        existing: await facts.paths(object.round.value),
+      ),
+    );
   }
 }

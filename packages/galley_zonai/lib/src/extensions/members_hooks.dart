@@ -1,3 +1,4 @@
+import 'package:galley_server/judge.dart' show MemberWrite;
 import 'package:galley_zonai/src/galley/galley_facts.dart';
 import 'package:galley_zonai/src/schemas/members.dart';
 import 'package:zonai_schema/zonai_schema.dart';
@@ -11,10 +12,11 @@ final class MembersHooks extends Extension<Member> {
 
   @override
   Future<void> beforeCreate(Member object, Jwt? jwt) async {
-    judged({
-      'write': 'member',
-      'alias': object.alias,
-      'aliases': (await GalleyFacts(object.galley.value).aliases).values.toList(),
-    });
+    judged(
+      MemberWrite(
+        alias: object.alias,
+        aliases: (await GalleyFacts(object.galley.value).aliases).values.toList(),
+      ),
+    );
   }
 }

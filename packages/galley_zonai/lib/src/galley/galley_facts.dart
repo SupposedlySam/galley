@@ -36,9 +36,11 @@ final class GalleyFacts {
     (ms) => {for (final m in ms) m['user']! as String: m['alias']! as String},
   );
 
-  /// The membership of user [user].
-  Future<JsonMap?> memberOf(String user) async =>
-      (await members).where((m) => m['user'] == user).singleOrNull;
+  /// The membership of user [user], or null when they have none.
+  Future<Member?> memberOf(String user) async {
+    final row = (await members).where((m) => m['user'] == user).singleOrNull;
+    return row == null ? null : Member.fromRow(row);
+  }
 
   /// Every round of the galley, finished or not.
   late final Future<List<JsonMap>> rounds = rows('rounds', Eq('galley', galley));
@@ -61,6 +63,11 @@ final class GalleyFacts {
   /// The newest finished round's number, or null before the first is finished.
   late final Future<int?> newestFinished = finishedNumbers.then(_max);
 
+  /// The paths round [round] has files for.
+  Future<List<String>> paths(String round) async => [
+    for (final f in await rows('files', Eq('round', round))) f['path']! as String,
+  ];
+
   /// The highest round number, finished or not, or null before the first round.
   late final Future<int?> newest = rounds.then(
     (rs) => _max([for (final r in rs) r['number']! as int]),
@@ -74,18 +81,15 @@ final class GalleyFacts {
       numbers.isEmpty ? null : numbers.reduce((a, b) => a > b ? a : b);
 }
 
-/// Asks galley_server's judge about a write, and refuses it with the judge's reason: as a 409
-/// when the write was judged against what has since changed (`stale`), which reading again
-/// and writing again may land, and as a 400 otherwise.
+/// Asks galley_server's judge about [write], and refuses it with the judge's reason: as a 409
+/// when it is [Stale], judged against what has since changed, which reading again and
+/// writing again may land, and as a 400 when it is [Rejected].
 ///
 /// Every judgment of what may be written is the judge's (DESIGN D15), over galley_core: the
 /// hooks only gather. Rejected: the rules restated here, a second copy of each that no test
 /// could keep equal to the first.
-void judged(JsonMap request) {
-  switch (judge(request)) {
-    case {'refused': final String why, 'stale': true}:
-      throw HttpError.conflict(code: 'stale', message: why);
-    case {'refused': final String why}:
-      throw HttpError.badRequest(code: 'refused', message: why);
-  }
-}
+void judged(Write write) => switch (judge(write)) {
+  Allowed() => null,
+  Stale(:final why) => throw HttpError.conflict(code: 'stale', message: why),
+  Rejected(:final why) => throw HttpError.badRequest(code: 'refused', message: why),
+};

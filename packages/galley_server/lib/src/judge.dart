@@ -1,6 +1,8 @@
 import 'package:galley_core/galley_core.dart';
 
+import 'membership.dart';
 import 'rows.dart';
+import 'writes.dart';
 
 /// The most files one round's manifest may list (DESIGN D15). The first adopting app's round
 /// is about 310; this leaves room for an app many times its size, and stops a manifest that
@@ -11,213 +13,194 @@ const maxManifestFiles = 5000;
 /// tablet's pixels is a few megabytes; a file past this is not a frame.
 const maxFileBytes = 20 * 1024 * 1024;
 
-/// What the server's `before*` hooks ask before a write lands, and the answer: `{"ok": true}`,
-/// or `{"refused": "<why>"}`, which the hook returns to the writer as a 400, or
-/// `{"refused": "<why>", "stale": true}`, which it returns as a 409 (DESIGN D19).
+/// Whether [write] may land: [Allowed], [Rejected], which the server's `before*` hook answers
+/// as a 400, or [Stale], which it answers as a 409 (DESIGN D19).
 ///
-/// A stale write is one judged against what the writer read, when that has since changed: an
-/// event numbered after a history another event has grown, a mark on a round a newer one has
-/// replaced. Reading again and writing again may land it, which no other refusal can; so the
-/// writer is told which it is, as a conflict (`RefusalKind.conflict`), the kind a client
-/// retries on. Rejected: the writer reading the refusal's words to tell the two apart; they
-/// are the judge's to change.
-///
-/// The hooks gather what the server knows (the row being written, the rows it depends on,
-/// and the writer's role and alias) and pass it here as [request], in process. Every judgment
-/// of what may be written is made here, over galley_core, inside the step in which the server
-/// makes the write, one at a time (DESIGN D19). Rejected: the same rules written again in the
-/// hooks. The copy would be every rule below, and a test comparing the two could only cover
-/// the cases someone listed.
+/// The hooks gather what the server knows (the row being written, the rows it depends on, and
+/// the writer's membership) into a [Write], and ask here, in process. Every judgment of what
+/// may be written is made here, over galley_core, inside the step in which the server makes
+/// the write, one at a time. Rejected: the same rules written again in the hooks. The copy
+/// would be every rule below, and a test comparing the two could only cover the cases someone
+/// listed.
 ///
 /// Who may write at all (a member who is not revoked, the owner for a round) is the tables'
 /// row rules, which the server applies before a hook runs. What they may write, which depends
 /// on the content and the mark's history, is decided here.
 ///
-/// A map in and a map out, not typed requests: the judge was a program reading JSON while the
-/// server was PocketBase (D15), and the hooks still build the request from rows. Typed requests
-/// are the better shape now that its only caller is Dart, and are open (DESIGN D19).
-///
-/// A request this does not read is refused, not passed: the hook sent something it should
-/// not, and a write nobody judged must not land.
-///
-/// The writes, by `write`:
-/// - `mark`: `mark` (frame, anchor, pin, note), `round` (number, finished, frames), and
-///   `newest`, the newest finished round's number.
-/// - `event`: `mark` and `history` (the rows [markOfRow] reads), `event` (the columns
-///   [eventRow] writes) with its `seq`, and the writer's `role` and `by`. The `seq` is the
-///   event's place in the history, the next one: an event written against a history another
-///   event has since grown is refused, not numbered after it, since its writer judged a
-///   history that is no longer the mark's.
-/// - `round`: `round` (number, frames, manifest) and `newest`, the highest number the galley
-///   has, finished or not, or null.
-/// - `file`: `round` (finished, manifest), the file's `path` and `size`, and `existing`, the
-///   paths the round has files for.
-/// - `finish`: `round` (number, finished, manifest), `files`, `placements` (the round's, in
-///   the form [Placements.toJson] writes), and `marks`, the rows of every mark raised on an
-///   earlier round.
-/// - `member`: the `alias` an invitee chose, and `aliases`, the galley's others.
-/// - `visit`: `visit`, the member's visit as written ({latest, before}), `kept`, the one stored
-///   before it or null, and `finished`, the numbers of the galley's finished rounds.
-JsonMap judge(Object? request) {
+/// Typed writes in, a typed verdict out. The judge took a map and answered one while it was a
+/// program PocketBase's hooks ran (D15); its callers are now Dart, in the same process, and a
+/// map let a hook send a field misspelled, or none, and learn it only from a refusal at run
+/// time. What a client wrote is still read here, field by field, and a field that does not
+/// read is [Rejected] by name ([Write] says which fields are which).
+Verdict judge(Write write) {
   try {
-    final r = JsonReader(request, 'request');
-    final why = switch (r.string('write')) {
-      'mark' => _mark(r),
-      'event' => _event(r),
-      'round' => _round(r),
-      'file' => _file(r),
-      'finish' => _finish(r),
-      'member' => _member(r),
-      'visit' => _visit(r),
-      final other => throw FormatException('request.write: no write "$other"'),
+    return switch (write) {
+      MarkWrite() => _mark(write),
+      EventWrite() => _event(write),
+      RoundWrite() => _round(write),
+      FileWrite() => _file(write),
+      FinishWrite() => _finish(write),
+      MemberWrite() => _member(write),
+      VisitWrite() => _visit(write),
     };
-    return why == null ? {'ok': true} : {'refused': why};
-  } on _Stale catch (e) {
-    return {'refused': e.why, 'stale': true};
   } on FormatException catch (e) {
-    return {'refused': e.message};
+    return Rejected(e.message);
   }
 }
 
-/// A refusal of a write judged against what has since changed ([judge]). Thrown, not
-/// returned, so the judgments keep answering with the reason alone, as the others do.
-final class _Stale implements Exception {
-  const _Stale(this.why);
+/// [why] the write is rejected, or [Allowed] when there is none.
+Verdict _unless(String? why) => why == null ? const Allowed() : Rejected(why);
 
-  final String why;
+Verdict _mark(MarkWrite w) {
+  final n = w.round.number, newest = w.newestFinished;
+  final frame = _frameKey(w.frame, 'mark.frame');
+  // Read for what they say, so a malformed anchor or pin is rejected with its field named.
+  Anchor.fromJson(w.anchor, 'mark.anchor');
+  PinOffset.fromJson(w.pin, 'mark.pin');
+  if (!w.round.finished) return Rejected('round $n is still being pushed');
+  if (n != newest) return Stale('round $n is out: round $newest is the newest; reload');
+  if (!_frames(w.round.frames, 'round.frames').contains(frame)) {
+    return Rejected('round $n has no frame $frame');
+  }
+  return _unless(markNoteRefusal(w.note));
 }
 
-String? _mark(JsonReader r) {
-  final mark = r.read('mark', JsonReader.new);
-  final round = r.read('round', JsonReader.new);
-  final n = round.integer('number'), newest = r.optionalInteger('newest');
-  final frame = _frameKey(mark.string('frame'), 'request.mark.frame');
-  // Read for what they say, so a malformed anchor or pin is refused with its field named.
-  mark
-    ..read('anchor', Anchor.fromJson)
-    ..read('pin', PinOffset.fromJson);
-  if (!round.boolean('finished')) return 'round $n is still being pushed';
-  if (n != newest) throw _Stale('round $n is out: round $newest is the newest; reload');
-  if (!_frames(round).contains(frame)) return 'round $n has no frame $frame';
-  return markNoteRefusal(mark.string('note'));
-}
-
-String? _event(JsonReader r) {
-  final mark = markOfRow(r.read('mark', (j, _) => j), r.list('history'), 'request.mark');
-  final by = r.string('by');
-  final columns = r.read('event', JsonReader.new);
-  final history = r.list('history').length;
-  if (columns.integer('seq') != history + 1) {
-    throw _Stale('event ${columns.integer('seq')} is not next: the mark has $history; reload');
+Verdict _event(EventWrite w) {
+  final writer = w.writer;
+  if (writer == null) return const Rejected('only a member of the galley writes to its marks');
+  final mark = markOfRow(w.mark, w.history, 'event.mark');
+  final history = w.history.length;
+  if (w.seq != history + 1) {
+    return Stale('event ${w.seq} is not next: the mark has $history; reload');
   }
   final event = eventOfRow({
-    ...r.read('event', _object),
-    'by': by,
+    'kind': w.kind,
+    'answer': w.answer,
+    'commit': w.commit,
+    'note': w.note,
+    // Signed as the writer, whatever the client sent.
+    'by': writer.alias,
     // The server's `created` is the event's time; any time judges the same.
     'at': DateTime.now().toUtc().toIso8601String(),
-  }, 'request.event');
-  if (event is Answered && r.string('role') != 'owner') {
-    return "only the galley's owner answers a mark";
+  }, 'event');
+  if (event is Answered && writer.role != MemberRole.owner) {
+    return const Rejected("only the galley's owner answers a mark");
   }
-  if (eventRefusal(event) case final why?) return why;
+  if (eventRefusal(event) case final why?) return Rejected(why);
   try {
     mark.record(event);
-    return null;
+    return const Allowed();
   } on StateError catch (e) {
-    return e.message;
+    return Rejected(e.message);
   }
 }
 
-String? _round(JsonReader r) {
-  final round = r.read('round', JsonReader.new);
-  final n = round.integer('number'), next = (r.optionalInteger('newest') ?? 0) + 1;
-  _frames(round);
-  _manifest(round);
-  return n == next ? null : 'round $n is not next: the next round is $next';
+Verdict _round(RoundWrite w) {
+  final next = (w.newest ?? 0) + 1;
+  _frames(w.frames, 'round.frames');
+  _manifest(w.manifest);
+  return _unless(
+    w.number == next ? null : 'round ${w.number} is not next: the next round is $next',
+  );
 }
 
-String? _file(JsonReader r) {
-  final round = r.read('round', JsonReader.new);
-  final path = r.string('path'), size = r.integer('size');
-  if (round.boolean('finished')) {
-    return 'the round is finished, and a finished round is not changed';
+Verdict _file(FileWrite w) {
+  final path = w.path;
+  if (w.round.finished) {
+    return const Rejected('the round is finished, and a finished round is not changed');
   }
-  final listed = _manifest(round)[path];
-  if (listed == null) return 'the round\'s manifest does not list $path';
-  if (r.list('existing').contains(path)) return 'the round already has $path';
-  if (size != listed.size) return '$path is $size bytes, and the manifest says ${listed.size}';
-  return null;
+  final listed = _manifest(w.round.manifest)[path];
+  if (listed == null) return Rejected("the round's manifest does not list $path");
+  if (w.existing.contains(path)) return Rejected('the round already has $path');
+  if (w.size != listed.size) {
+    return Rejected('$path is ${w.size} bytes, and the manifest says ${listed.size}');
+  }
+  // The bytes are stored by the row's hash, and a reader checks them against the manifest's:
+  // a file that lands under another hash is one no reader can ever read.
+  if (w.sha256 != listed.sha256) {
+    return Rejected('$path hashes to ${w.sha256}, and the manifest says ${listed.sha256}');
+  }
+  return const Allowed();
 }
 
-String? _finish(JsonReader r) {
-  final round = r.read('round', JsonReader.new);
-  final n = round.integer('number');
-  if (round.boolean('finished')) return 'round $n is already finished';
-  final files = {for (final (i, p) in r.list('files').indexed) _string(p, 'request.files[$i]')};
+Verdict _finish(FinishWrite w) {
+  final n = w.round.number;
+  if (w.round.finished) return Rejected('round $n is already finished');
+  final files = w.files.toSet();
   final missing = [
-    for (final p in _manifest(round).keys)
+    for (final p in _manifest(w.round.manifest).keys)
       if (!files.contains(p)) p,
   ];
   if (missing.isNotEmpty) {
-    return 'round $n is missing ${missing.length} of its files: ${missing.take(3).join(', ')}'
-        '${missing.length > 3 ? ', ...' : ''}';
+    return Rejected(
+      'round $n is missing ${missing.length} of its files: ${missing.take(3).join(', ')}'
+      '${missing.length > 3 ? ', ...' : ''}',
+    );
   }
   final marks = <String, Mark>{};
-  for (final (i, row) in r.list('marks').indexed) {
-    final mark = markOfRow(row, const [], 'request.marks[$i]');
+  for (final (i, row) in w.marks.indexed) {
+    final mark = markOfRow(row, const [], 'finish.marks[$i]');
     marks[mark.id] = mark;
   }
-  final placements = Placements.fromJson(
-    r.read('placements', (j, _) => j),
-    'request.placements',
-    (id) => marks[id],
-  );
+  final placements = Placements.fromJson(w.placements, 'finish.placements', (id) => marks[id]);
   final unplaced = [
     for (final id in marks.keys)
       if (placements.of(id) == null) id,
   ];
   if (unplaced.isNotEmpty) {
     // A mark raised while the push ran: the push carries again and finishes then.
-    return 'round $n does not place ${unplaced.join(', ')}; carry every mark again';
+    return Rejected('round $n does not place ${unplaced.join(', ')}; carry every mark again');
   }
   for (final c in placements.carried) {
-    if (c.placement is Raised) return 'mark ${c.mark.id} was raised on an earlier round, not $n';
+    if (c.placement is Raised) {
+      return Rejected('mark ${c.mark.id} was raised on an earlier round, not $n');
+    }
   }
-  return null;
+  return const Allowed();
 }
 
 /// 1 to 40 letters, digits, spaces, `.`, `-` or `'`: a name a person reads in a thread and
 /// types in `--by`-free commands, with nothing in it a terminal or a page would act on.
 final _alias = RegExp(r"^[\p{L}\p{N} .'\-]{1,40}$", unicode: true);
 
-String? _member(JsonReader r) {
-  final alias = r.string('alias');
+Verdict _member(MemberWrite w) {
+  final alias = w.alias;
   if (!_alias.hasMatch(alias)) {
-    return 'an alias is 1 to 40 letters, digits, spaces, ".", "-" or "\'": "$alias" is not';
+    return Rejected(
+      'an alias is 1 to 40 letters, digits, spaces, ".", "-" or "\'": "$alias" is not',
+    );
   }
-  if (alias.trim() != alias) return 'an alias does not start or end with a space';
-  final same = {
-    for (final (i, a) in r.list('aliases').indexed) _aliasKey(_string(a, 'request.aliases[$i]')),
-  };
-  if (same.contains(_aliasKey(alias))) return 'a member of this galley is already "$alias"';
-  return null;
+  if (alias.trim() != alias) return const Rejected('an alias does not start or end with a space');
+  final same = {for (final a in w.aliases) _aliasKey(a)};
+  if (same.contains(_aliasKey(alias))) {
+    return Rejected('a member of this galley is already "$alias"');
+  }
+  return const Allowed();
 }
 
 /// A visit is what [visitTo] makes of the one kept and the round opened, and that round is a
 /// finished one: so the round a member is shown the changes since is one they opened, and the
 /// two rounds of a visit are never written out of order.
-String? _visit(JsonReader r) {
-  final visit = r.read('visit', Visit.fromJson);
-  final kept = r.readOptional('kept', Visit.fromJson);
-  final n = visit.latest;
-  if (!r.integers('finished').contains(n)) return 'the galley has no finished round $n';
-  final next = visitTo(n, kept);
-  if (next == kept) return 'round $n is no newer than round ${kept!.latest}, opened already';
-  if (next != visit) {
-    return 'a visit to round $n after ${kept == null ? 'none' : 'round ${kept.latest}'} is '
-        'before ${next.before ?? 'none'}, not ${visit.before ?? 'none'}';
+Verdict _visit(VisitWrite w) {
+  final Visit visit;
+  try {
+    visit = Visit(w.latest, before: w.before);
+  } on ArgumentError catch (e) {
+    return Rejected('visit: ${e.message}');
   }
-  return null;
+  final kept = w.kept, n = visit.latest;
+  if (!w.finished.contains(n)) return Rejected('the galley has no finished round $n');
+  final next = visitTo(n, kept);
+  if (next == kept) {
+    return Rejected('round $n is no newer than round ${kept!.latest}, opened already');
+  }
+  if (next != visit) {
+    return Rejected(
+      'a visit to round $n after ${kept == null ? 'none' : 'round ${kept.latest}'} is '
+      'before ${next.before ?? 'none'}, not ${visit.before ?? 'none'}',
+    );
+  }
+  return const Allowed();
 }
 
 /// What two aliases share when a reader would take them for one: case and runs of spaces
@@ -225,23 +208,19 @@ String? _visit(JsonReader r) {
 String _aliasKey(String alias) => alias.toLowerCase().replaceAll(RegExp(' +'), ' ');
 
 /// A round's frame keys, each read as the core reads it.
-Set<FrameKey> _frames(JsonReader round) => {
-  for (final (i, k) in round.list('frames').indexed)
-    _frameKey(_string(k, 'request.round.frames[$i]'), 'request.round.frames[$i]'),
+Set<FrameKey> _frames(List<Object?> frames, String context) => {
+  for (final (i, k) in frames.indexed) _frameKey(_string(k, '$context[$i]'), '$context[$i]'),
 };
 
 /// A round's manifest by path, refused unless every entry is a safe relative path, a SHA-256
 /// and a size within [maxFileBytes], with no path twice and at most [maxManifestFiles].
-Map<String, ({String sha256, int size})> _manifest(JsonReader round) {
-  final entries = round.list('manifest');
+Map<String, ({String sha256, int size})> _manifest(List<Object?> entries) {
   if (entries.length > maxManifestFiles) {
-    throw FormatException(
-      'request.round.manifest: ${entries.length} files, more than $maxManifestFiles',
-    );
+    throw FormatException('round.manifest: ${entries.length} files, more than $maxManifestFiles');
   }
   final byPath = <String, ({String sha256, int size})>{};
   for (final (i, e) in entries.indexed) {
-    final context = 'request.round.manifest[$i]';
+    final context = 'round.manifest[$i]';
     final f = JsonReader(e, context);
     final path = f.string('path'), sha256 = f.string('sha256'), size = f.integer('size');
     if (!_safePath(path)) {
@@ -273,9 +252,6 @@ FrameKey _frameKey(String source, String context) {
     throw FormatException('$context: ${e.message}');
   }
 }
-
-JsonMap _object(Object? value, String context) =>
-    value is JsonMap ? value : throw FormatException('$context: expected an object');
 
 String _string(Object? value, String context) =>
     value is String ? value : throw FormatException('$context: expected a string');

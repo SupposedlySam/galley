@@ -5,13 +5,13 @@ tables, rules and hooks (`galley_zonai`), behind Galley's front door (`galley_fr
 Dart: the CLI and the canvas share it, and it never imports Flutter.
 
 - **The judge**, `package:galley_server/judge.dart`. The server's `before*` hooks call it, in
-  process, before every write lands, and it answers `{"ok": true}` or `{"refused": "<why>"}`
-  (with `"stale": true` when reading again may land it). It judges what may be written: a mark
-  on the newest finished round and on one of its frames; an event the mark's history allows, an
-  answer only from the owner; a round with the next number and a manifest of safe paths within
-  the limits; a file the manifest lists, at its size; a finish with every file uploaded and
-  every earlier mark placed; an alias no other member has. Who may write at all is the tables'
-  row rules.
+  process, before every write lands, with a `Write` (one class per table), and it answers a
+  `Verdict`: `Allowed`, `Rejected`, or `Stale` when reading again may land it. It judges what
+  may be written: a mark on the newest finished round and on one of its frames; an event the
+  mark's history allows, an answer only from the owner; a round with the next number and a
+  manifest of safe paths within the limits; a file the manifest lists, at its size and hash; a
+  finish with every file uploaded and every earlier mark placed; an alias no other member has.
+  Who may write at all is the tables' row rules.
 - **The rows**: a mark and its events as the server stores them (typed columns, `by` read
   through the author's membership, `at` the server's `created`), read as the core's `Mark` and
   `MarkEvent`. `ZonaiRows` reads zonai's columns (0 or 1, milliseconds, JSON text) to the

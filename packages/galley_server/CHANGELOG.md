@@ -4,6 +4,15 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- Breaking: `judge` takes a `Write` (`MarkWrite`, `EventWrite`, `RoundWrite`, `FileWrite`,
+  `FinishWrite`, `MemberWrite`, `VisitWrite`) and answers a `Verdict` (`Allowed`, `Rejected`,
+  `Stale`), not a map (DESIGN D19). A refusal names its field from the write (`mark.pin`), not
+  from the map (`request.mark.pin`).
+- Fixed: a file whose SHA-256 is not its manifest's is refused. It was taken, and stored
+  under a hash no reader of the round could check it against.
+
 ## 0.4.0
 
 The release that moves Galley's server to zonai (DESIGN D19), a minor release:
