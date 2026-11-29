@@ -5,9 +5,11 @@ repository: https://github.com/SupposedlySam/galley/tree/main/packages/galley_zo
 issue_tracker: https://github.com/SupposedlySam/galley/issues
 publish_to: none
 
-# Not a member of the workspace (the root pubspec.yaml): zonai_schema brings native SQLite and
-# zonai's server packages, and resolving them with the Flutter packages would pin the canvas to
-# what the server needs. zonai compiles this directory on its own, as it is.
+# Not a member of the workspace (the root pubspec.yaml): zonai compiles a project against the
+# project's own `.dart_tool/package_config.json` (zonai 0.16.1, `mailman.dart`), and a workspace
+# member has none, its resolution being the root's. Retracted: that zonai_schema brings native
+# SQLite, which it does not (its dependencies are pure Dart), and galley_server, a workspace
+# member, depends on it too.
 
 environment:
   sdk: ^3.14.0

@@ -1,0 +1,8 @@
+# One test file at a time. Every suite here serves Galley's zonai project (test/support), and
+# each compiles it first, into the package's one `.zonai/executables`, which the server it
+# starts then serves from. Two at once failed: the second `zonai compile` re-signed a worker the
+# first was writing ("Failed to replace the dartaotruntime signature"), and had it not, it would
+# have rewritten the binaries under a server already serving them. Rejected: a lock around the
+# compile. `dart test` runs files as isolates of one process, which share an fcntl lock, and the
+# lock would not cover the binaries being served.
+concurrency: 1

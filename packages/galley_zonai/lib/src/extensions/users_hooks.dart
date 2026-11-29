@@ -27,7 +27,7 @@ final class UsersHooks extends Extension<User> with AuthExtension<User> {
     final email = SignIn.emailOf(candidate.email);
     if (OperatorSettings.from(Platform.environment).owners.contains(email)) return;
     if ((await ServerReads.all('invites', Eq('email', email))).isNotEmpty) return;
-    throw const SignUpDeclinedException('this email is not invited to a galley');
+    throw const SignUpDeclinedException(SignIn.declined);
   }
 
   @override

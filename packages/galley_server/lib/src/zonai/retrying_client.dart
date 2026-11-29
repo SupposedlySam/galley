@@ -1,0 +1,93 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+
+/// An HTTP client that sends a request again when it is certain the server did not act on it,
+/// or that acting on it twice is the same as once.
+///
+/// What it sends again:
+/// - A 429 or a 503, whatever the method: both say the server did not process the request
+///   (RFC 9110 15.6.4, RFC 6585 4). zonai's rate limiter answers 429 with `Retry-After`; a
+///   proxy in front of a machine that is starting answers 503.
+/// - A request that failed to connect or was cut off ([http.ClientException]), but only a GET,
+///   HEAD or PUT. Those are idempotent (RFC 9110 9.2.2), and Galley's one PUT stores bytes
+///   under their own hash. A POST or PATCH cut off may have landed, and sending it again could
+///   land it twice; its failure is passed on, and the user acts again on what they read.
+///
+/// A `Retry-After` in seconds is waited for, unless it is longer than [longest], when the
+/// answer is passed on as it is: a wait of minutes is the user's to choose. The HTTP-date form
+/// is not read (no parser in package:http that also runs on the web), and is waited for as if
+/// absent.
+///
+/// Rejected: revali_client's `RetryPolicy`, which zonai_client's `Server` does not let a caller
+/// pass to the client it makes (zonai_client 0.3.8, `Server`), and package:http's
+/// `RetryClient`, whose `whenError` is not told the request, so it cannot spare a POST.
+final class RetryingClient extends http.BaseClient {
+  /// Sends through [inner], [attempts] times at most, waiting [backoff] (by the attempt that
+  /// failed, from 1) between them unless the server says how long. [wait] is how a wait is
+  /// waited, which a test replaces.
+  RetryingClient(
+    this._inner, {
+    this.attempts = 3,
+    this.longest = const Duration(seconds: 30),
+    Duration Function(int attempt)? backoff,
+    Future<void> Function(Duration)? wait,
+  }) : _backoff = backoff ?? ((n) => Duration(milliseconds: 250 * (1 << (n - 1)))),
+       _wait = wait ?? Future<void>.delayed {
+    if (attempts < 1) throw ArgumentError.value(attempts, 'attempts', 'is not at least 1');
+  }
+
+  final http.Client _inner;
+
+  /// How many times a request is sent at most.
+  final int attempts;
+
+  /// The longest `Retry-After` waited for.
+  final Duration longest;
+
+  final Duration Function(int attempt) _backoff;
+  final Future<void> Function(Duration) _wait;
+
+  static const _idempotent = {'GET', 'HEAD', 'PUT'};
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    // Read once, so each attempt can send the same bytes: a request's body is a stream that
+    // is read when it is sent.
+    final body = await request.finalize().toBytes();
+    for (var attempt = 1; ; attempt++) {
+      final last = attempt == attempts;
+      final http.StreamedResponse response;
+      try {
+        response = await _inner.send(_copy(request, body));
+      } on http.ClientException {
+        if (last || !_idempotent.contains(request.method.toUpperCase())) rethrow;
+        await _wait(_backoff(attempt));
+        continue;
+      }
+      if (last || (response.statusCode != 429 && response.statusCode != 503)) return response;
+      final delay = _retryAfter(response) ?? _backoff(attempt);
+      if (delay > longest) return response;
+      await response.stream.drain<void>();
+      await _wait(delay);
+    }
+  }
+
+  static http.Request _copy(http.BaseRequest original, Uint8List body) =>
+      http.Request(original.method, original.url)
+        ..headers.addAll(original.headers)
+        ..followRedirects = original.followRedirects
+        ..maxRedirects = original.maxRedirects
+        ..persistentConnection = original.persistentConnection
+        ..bodyBytes = body;
+
+  static Duration? _retryAfter(http.StreamedResponse response) =>
+      switch (int.tryParse(response.headers['retry-after']?.trim() ?? '')) {
+        final seconds? when seconds >= 0 => Duration(seconds: seconds),
+        _ => null,
+      };
+
+  @override
+  void close() => _inner.close();
+}

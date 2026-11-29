@@ -40,6 +40,10 @@ final class SignIn {
   /// The server's sign-in.
   final GalleyAuth auth;
 
+  /// Why the server declines to sign up an email nobody invited: the reason its hook gives
+  /// zonai, and the one answer to a request for a code that its client reads as sent.
+  static const declined = 'this email is not invited to a galley';
+
   /// [email] as the server keeps it: trimmed and lower-cased.
   static String emailOf(String email) => email.trim().toLowerCase();
 

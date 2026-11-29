@@ -10,4 +10,7 @@ export 'src/rows.dart';
 export 'src/server_galley.dart';
 export 'src/sign_in.dart';
 export 'src/store.dart';
+export 'src/zonai/retrying_client.dart';
+export 'src/zonai/zonai_refusals.dart';
+export 'src/zonai/zonai_connection.dart';
 export 'src/zonai_rows.dart';

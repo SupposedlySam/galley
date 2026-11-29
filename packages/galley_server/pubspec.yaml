@@ -20,6 +20,12 @@ dependencies:
   galley_core:
     path: ../galley_core
   http: ^1.6.0
+  # The server's client (docs/DESIGN.md D19): pure Dart, and compiled to JS for the canvas.
+  # zonai 0.16.1 is built against zonai_schema 0.10.0, which 0.3.8 allows.
+  zonai_client: ^0.3.8
+  # Its HTTP client, which zonai_client's Server takes and does not re-export.
+  revali_client: ^3.1.0
+  zonai_schema: ">=0.10.0 <0.11.0"
 
 dev_dependencies:
   lints: ^6.0.0

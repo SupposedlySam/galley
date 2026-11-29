@@ -1,0 +1,289 @@
+/// galley_server's client of zonai ([ZonaiConnection]: its [GalleyAuth] and [GalleyStore]),
+/// asked of Galley's zonai project served as it ships.
+///
+/// served_test asks the server's rules through raw requests. This asks the client the CLI and
+/// the canvas use: whether what it sends is what the rules ask for (a row's galley and author,
+/// a visit over the one before), and whether what zonai answers reads (a row as SQLite holds
+/// it, `revoked` as 0 or 1 and JSON as text, in a create's answer as well as a list's). Both
+/// can only be learned from the server: a mock answers what its author believed.
+///
+/// The tests run in order and share the server, as served_test's do. Bytes are not asked:
+/// they are the front door's (`/files/`), which zonai does not serve.
+@Timeout(Duration(minutes: 5))
+library;
+
+import 'package:galley_core/galley_core.dart';
+import 'package:galley_server/galley_server.dart';
+import 'package:test/test.dart';
+
+import 'support/zonai_server.dart';
+
+const ownerEmail = 'owner@example.com';
+const raeEmail = 'rae@example.com';
+const strangerEmail = 'stranger@example.com';
+
+final frame = '${FrameKey({'screen': 'home', 'device': 'pixel7'})}';
+final sha = 'b' * 64;
+final manifest = [RoundFile(path: 'index.json', sha256: sha, size: 10)];
+
+/// zonai caches a reader's scope for 5 seconds (served_test's `scopeCacheExpires`).
+Future<void> scopeCacheExpires() => Future<void>.delayed(const Duration(milliseconds: 5500));
+
+Matcher refused(RefusalKind kind, [Object? message = anything]) =>
+    isA<Refused>().having((r) => r.kind, 'kind', kind).having((r) => r.message, 'message', message);
+
+void main() {
+  late ZonaiServer server;
+  late ZonaiConnection zonai;
+  late Session owner, rae;
+  late GalleyStore asOwner, asRae;
+  late String galley, round1, round2, mark;
+  late Member raeSeat;
+
+  /// Signs [email] in as a person does: a code asked for, read from the mail, and given back.
+  Future<Session> signIn(String email) async {
+    final seen = server.sink.messages.length;
+    await zonai.auth.sendCode(email);
+    final mail = await server.sink.next(email, seen: seen);
+    return zonai.auth.signIn(email, mail.code);
+  }
+
+  setUpAll(() async {
+    server = await ZonaiServer.start(owners: [ownerEmail]);
+    zonai = ZonaiConnection(server.url);
+  });
+
+  tearDownAll(() async {
+    zonai.close();
+    await server.stop();
+  });
+
+  tearDown(() => printOnFailure(server.log));
+
+  group('signing in', () {
+    test('an owner is mailed a code, and a wrong one is the code\'s fault', () async {
+      final seen = server.sink.messages.length;
+      await zonai.auth.sendCode(ownerEmail);
+      final mail = await server.sink.next(ownerEmail, seen: seen);
+      final wrong = mail.code == '000000' ? '111111' : '000000';
+      await expectLater(
+        zonai.auth.signIn(ownerEmail, wrong),
+        throwsA(refused(RefusalKind.invalid, contains('ask for another'))),
+      );
+      owner = await zonai.auth.signIn(ownerEmail, mail.code);
+      expect(owner.email, ownerEmail);
+      expect([owner.userId, owner.token], everyElement(isNotEmpty));
+      asOwner = zonai.as(owner);
+    });
+
+    test('a stranger is told a code was sent, as an invited one is, and is mailed none', () async {
+      // Completes, as the owner's did: the decline is Galley's own, and is not passed on.
+      await zonai.auth.sendCode(strangerEmail);
+      await Future<void>.delayed(const Duration(seconds: 1));
+      expect(server.sink.countTo(strangerEmail), 0);
+      // The population the absence is of.
+      expect(server.sink.countTo(ownerEmail), 1);
+    });
+  });
+
+  group('a galley', () {
+    test('is made with its owner\'s seat, which reads back', () async {
+      galley = await asOwner.createGalley('Brew', alias: 'Owner');
+      await scopeCacheExpires();
+      final seats = await asOwner.members(galley);
+      expect(
+        [for (final m in seats) (m.galley, m.user, m.alias, m.role, m.revoked)],
+        [(galley, owner.userId, 'Owner', MemberRole.owner, false)],
+      );
+      expect([for (final m in await asOwner.memberships()) m.galley], [galley]);
+    });
+
+    test('invites by email, once, and the invite is the invited one\'s to see', () async {
+      await asOwner.invite(galley, raeEmail);
+      await expectLater(
+        asOwner.invite(galley, raeEmail),
+        throwsA(refused(RefusalKind.conflict)),
+        reason: 'the unique index on (galley, email): a 409',
+      );
+      await expectLater(
+        asOwner.invite(galley, 'Rae@Example.com'),
+        throwsA(refused(RefusalKind.invalid, contains('lower case'))),
+        reason: 'a hook\'s refusal: a 400',
+      );
+      rae = await signIn(raeEmail);
+      asRae = zonai.as(rae);
+      expect(await asRae.invites(), [galley]);
+      expect(await asRae.memberships(), isEmpty);
+    });
+
+    test('is joined by the invited, whose invite is then taken', () async {
+      raeSeat = await asRae.join(galley, alias: 'Rae');
+      // Read from the create's answer: the row as SQLite holds it, `revoked` a 0.
+      expect(
+        (raeSeat.galley, raeSeat.user, raeSeat.role, raeSeat.revoked),
+        (galley, rae.userId, MemberRole.reviewer, false),
+      );
+      expect(await asRae.invites(), isEmpty);
+      await scopeCacheExpires();
+      expect({for (final m in await asRae.members(galley)) m.alias}, {'Owner', 'Rae'});
+    });
+
+    test('is not shown to one who is not in it', () async {
+      // The control first: rae reads the galley's seats, so the store does ask for them.
+      expect(await asRae.members(galley), hasLength(2));
+      const stranger = Session(userId: 'nobody', email: strangerEmail, token: 'not-a-token');
+      await expectLater(
+        zonai.as(stranger).members(galley),
+        throwsA(refused(RefusalKind.environment, contains(ZonaiRefusals.signInAgain))),
+      );
+    });
+  });
+
+  group('a round', () {
+    test('is pushed, filed and hidden from reviewers until finished', () async {
+      round1 = await asOwner.createRound(galley, number: 1, frames: [frame], manifest: manifest);
+      expect(await asOwner.files(round1), isEmpty);
+      await asOwner.addFile(round1, manifest.single);
+      expect(await asOwner.files(round1), manifest);
+
+      // Records hold lists, which are not equal by value: each field is its own expectation.
+      final pushed = (await asOwner.rounds(galley, unfinished: true)).single;
+      expect(
+        (pushed.id, pushed.galley, pushed.number, pushed.finished),
+        (round1, galley, 1, false),
+      );
+      expect(pushed.frames, [frame]);
+      expect(pushed.manifest, manifest);
+      expect(await asOwner.rounds(galley), isEmpty, reason: 'finished rounds only');
+      expect(await asRae.rounds(galley, unfinished: true), isEmpty);
+    });
+
+    test('is finished with its placements, and then read by every member', () async {
+      await asOwner.finishRound(round1, Placements(const []));
+      await expectLater(
+        asOwner.finishRound(round1, Placements(const [])),
+        throwsA(isA<Refused>()),
+        reason: 'once',
+      );
+      // Rae read the galley's rounds while none was finished, and zonai keeps a reader's scope
+      // for 5 seconds.
+      await scopeCacheExpires();
+      for (final store in [asOwner, asRae]) {
+        final finished = (await store.rounds(galley)).single;
+        expect((finished.id, finished.finished), (round1, true));
+        expect(finished.placements, Placements(const []).toJson());
+        expect(await store.files(round1), manifest);
+      }
+    });
+
+    test('a second is pushed and finished: the one marks are raised on', () async {
+      round2 = await asOwner.createRound(galley, number: 2, frames: [frame], manifest: manifest);
+      await asOwner.addFile(round2, manifest.single);
+      await asOwner.finishRound(round2, Placements(const []));
+      await scopeCacheExpires();
+      expect([for (final r in await asRae.rounds(galley)) r.number], [1, 2]);
+    });
+  });
+
+  group('a mark', () {
+    test('is raised signed by its writer, in its round\'s galley', () async {
+      final row = await asRae.createMark({
+        'round': round2,
+        'frame': frame,
+        'anchor': Anchor(
+          type: 'FilledButton',
+          indexPath: const [0, 1],
+          rect: const LogicalRect(10, 20, 100, 40),
+        ).toJson(),
+        'pin': {'dx': 0.5, 'dy': 0.25},
+        'note': 'make it primary',
+      });
+      mark = row['id']! as String;
+      expect(
+        (row['galley'], row['author'], row['round'], row['note']),
+        (galley, rae.userId, round2, 'make it primary'),
+      );
+      // JSON columns come back as JSON, not as SQLite's text, and the time as ISO-8601.
+      expect(row['pin'], {'dx': 0.5, 'dy': 0.25});
+      expect(DateTime.parse(row['created']! as String).isUtc, isTrue);
+      expect(await asOwner.mark(mark), row);
+      expect([for (final m in await asOwner.marks(galley)) m['id']], [mark]);
+    });
+
+    test('is answered by its owner, each event the next, and a stale one refused', () async {
+      await asOwner.createEvent(mark, seq: 1, columns: eventRow(_wontFix));
+      await expectLater(
+        asOwner.createEvent(mark, seq: 1, columns: eventRow(_wontFix)),
+        throwsA(refused(RefusalKind.conflict)),
+        reason: 'judged against an event since written: a 409',
+      );
+      await asRae.createEvent(
+        mark,
+        seq: 2,
+        columns: eventRow(Verified(by: 'rae', at: DateTime.utc(2026))),
+      );
+      for (final events in [await asRae.eventsOf(mark), await asOwner.events(galley)]) {
+        expect(
+          [for (final e in events) (e['mark'], e['seq'], e['kind'], e['author'])],
+          [(mark, 1, 'answered', owner.userId), (mark, 2, 'verified', rae.userId)],
+        );
+      }
+    });
+  });
+
+  group('a visit', () {
+    test('is none until written, then the newest of a chain', () async {
+      expect(await asRae.visit(raeSeat.id), isNull);
+      await asRae.saveVisit(raeSeat.id, Visit.first(1));
+      final first = (await asRae.visit(raeSeat.id))!;
+      expect((first.visit.latest, first.visit.before), (1, null));
+
+      await asRae.saveVisit(raeSeat.id, first.visit.opened(2), over: first);
+      final second = (await asRae.visit(raeSeat.id))!;
+      expect((second.id == first.id, second.visit.latest, second.visit.before), (false, 2, 1));
+
+      // A second tab that read the first visit writes over it too, and is refused.
+      await expectLater(
+        asRae.saveVisit(raeSeat.id, first.visit.opened(2), over: first),
+        throwsA(refused(RefusalKind.conflict)),
+      );
+      expect((await asRae.visit(raeSeat.id))!.id, second.id);
+    });
+  });
+
+  group('a seat', () {
+    test('is revoked and restored by the owner, read back from the update', () async {
+      final revoked = await asOwner.setRevoked(raeSeat.id, revoked: true);
+      expect((revoked.id, revoked.revoked), (raeSeat.id, true));
+      final restored = await asOwner.setRevoked(raeSeat.id, revoked: false);
+      expect((restored.id, restored.revoked), (raeSeat.id, false));
+      await expectLater(
+        asRae.setRevoked(raeSeat.id, revoked: true),
+        throwsA(isA<Refused>()),
+        reason: 'not by its holder',
+      );
+    });
+  });
+
+  group('a session', () {
+    test('is renewed for a new token, and the old one is no longer taken', () async {
+      final fresh = await zonai.auth.refresh(owner);
+      expect(
+        (fresh.userId, fresh.email, fresh.token == owner.token),
+        (owner.userId, owner.email, false),
+      );
+      expect([for (final m in await zonai.as(fresh).memberships()) m.galley], [galley]);
+      await expectLater(
+        asOwner.memberships(),
+        throwsA(refused(RefusalKind.environment, contains(ZonaiRefusals.signInAgain))),
+      );
+    });
+  });
+}
+
+/// Who wrote an event is the session's (the store signs it), not what the event says.
+final _wontFix = Answered(
+  Answer.wontFix(note: 'by design'),
+  by: 'owner',
+  at: DateTime.utc(2026),
+);
