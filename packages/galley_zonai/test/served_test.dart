@@ -10,6 +10,7 @@ library;
 
 import 'package:galley_core/galley_core.dart';
 import 'package:test/test.dart';
+import 'package:zonai_schema/zonai_schema.dart' as z;
 
 import 'support/galley_api.dart';
 import 'support/zonai_server.dart';
@@ -92,24 +93,33 @@ void main() {
 
   group('a galley', () {
     test('is made with its owner\'s seat in one batch', () async {
+      // The galley's id is the client's, so the seat can name it in the same batch: zonai keeps
+      // an id it is sent. The two land together or not at all, so no galley has no owner.
+      final id = z.Id.generate('ga');
       final made = await owner.batch([
         {
           'op': 'create',
           'table': 'galleys',
-          'object': {'name': 'Brew', 'owner': owner.id},
+          'object': {'id': id, 'name': 'Brew', 'owner': owner.id},
+        },
+        {
+          'op': 'create',
+          'table': 'members',
+          'object': {
+            'galley': id,
+            'user': owner.id,
+            'role': 'owner',
+            'alias': 'Owner',
+            'revoked': false,
+          },
         },
       ]);
       expect(made.status, 200, reason: '$made');
-      if (made.data case [{'rows': [{'id': final String id}]}]) galley = id;
-      final seat = await owner.create('members', {
-        'galley': galley,
-        'user': owner.id,
-        'role': 'owner',
-        'alias': 'Owner',
-        'revoked': false,
-      });
-      expect(seat.status, 200, reason: '$seat');
-      ownerSeat = seat.row['id']! as String;
+      galley = id;
+      ownerSeat = switch (made.data) {
+        [{'rows': [{'id': final String g}]}, {'rows': [{'id': final String m}]}] when g == id => m,
+        final other => fail('a batch of the galley and its seat answered $other'),
+      };
       await scopeCacheExpires();
       expect([for (final g in (await owner.list('galleys')).items) g['id']], [galley]);
     });
