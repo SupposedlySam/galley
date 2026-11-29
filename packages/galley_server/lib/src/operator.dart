@@ -10,6 +10,9 @@ import 'sign_in.dart';
 ///   465; otherwise STARTTLS): the relay the sign-in codes are mailed through.
 ///   `GALLEY_MAIL_FROM` is then required, and `GALLEY_MAIL_NAME` names the sender ("Galley").
 /// - `GALLEY_OWNERS`: emails, comma-separated, who may sign up uninvited and so make a galley.
+/// - `GALLEY_PROXY_HEADER`: the header the proxy in front of the server names the client in,
+///   such as Fly's `Fly-Client-IP`. Set only behind a proxy that sets it, since a client
+///   reached directly would name any address it liked (docs/HOSTING.md).
 ///
 /// A setting that cannot be read is refused, naming it, and the server does not start: a
 /// server that started with its mail half set would refuse every sign-in later, where nobody
@@ -19,7 +22,12 @@ import 'sign_in.dart';
 /// The environment is passed in, not read here: this library is also compiled for the web
 /// (galley_web), where there is no process environment. The server passes its own.
 final class OperatorSettings {
-  const OperatorSettings._({required this.url, required this.relay, required this.owners});
+  const OperatorSettings._({
+    required this.url,
+    required this.relay,
+    required this.owners,
+    required this.proxyHeader,
+  });
 
   /// The settings [environment] states, or a [FormatException] naming the first it cannot
   /// read.
@@ -29,6 +37,7 @@ final class OperatorSettings {
       url: _url(env('GALLEY_URL')),
       relay: Relay._from(env, environment['GALLEY_SMTP_PASSWORD'] ?? ''),
       owners: _owners(env('GALLEY_OWNERS')),
+      proxyHeader: _header(env('GALLEY_PROXY_HEADER')),
     );
   }
 
@@ -41,6 +50,22 @@ final class OperatorSettings {
 
   /// Who may sign up uninvited, in the one form emails are compared in ([SignIn.emailOf]).
   final Set<String> owners;
+
+  /// The header the proxy in front names the client in, or null when there is no proxy to
+  /// trust. Who each request is from is read from it alone, for the sign-in rate limit: with
+  /// no header behind a proxy, every reviewer is the proxy, and one guesser locks them all out.
+  final String? proxyHeader;
+
+  /// A header name is an RFC 9110 token (5.1, 5.6.2). Refused otherwise: a name with a space
+  /// or a colon in it matches no header, and the rate limit would silently fall back to the
+  /// proxy's own address.
+  static String? _header(String name) {
+    if (name.isEmpty) return null;
+    if (!RegExp(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$").hasMatch(name)) {
+      throw FormatException('galley: GALLEY_PROXY_HEADER is not a header name: $name');
+    }
+    return name;
+  }
 
   static String? _url(String url) {
     if (url.isEmpty) return null;

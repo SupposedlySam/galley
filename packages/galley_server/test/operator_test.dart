@@ -25,6 +25,7 @@ void main() {
         'GALLEY_MAIL_FROM': 'galley@example.com',
         'GALLEY_MAIL_NAME': 'Reviews',
         'GALLEY_OWNERS': ' Owner@Example.com , second@example.com',
+        'GALLEY_PROXY_HEADER': ' Fly-Client-IP ',
       });
       final r = settings.relay!;
       expect(
@@ -42,6 +43,7 @@ void main() {
         ),
       );
       expect(settings.owners, {'owner@example.com', 'second@example.com'});
+      expect(settings.proxyHeader, 'Fly-Client-IP');
     });
 
     test('are D18\'s defaults where one is left out, and nothing where all are', () {
@@ -49,7 +51,10 @@ void main() {
       expect((r.port, r.tls, r.username, r.password, r.name), (587, false, '', '', 'Galley'));
 
       final none = OperatorSettings.from({'GALLEY_SMTP_TLS': '', 'UNRELATED': 'x'});
-      expect((none.url, none.relay, none.owners.isEmpty), (null, null, true));
+      expect(
+        (none.url, none.relay, none.owners.isEmpty, none.proxyHeader),
+        (null, null, true, null),
+      );
     });
 
     test('name a relay on this machine as zonai does, and no other', () {
@@ -84,6 +89,8 @@ void main() {
           refusal({...relay, 'GALLEY_SMTP_PASSWORD': 'secret'}),
           refusal({'GALLEY_OWNERS': 'owner@example.com, not an email'}),
           refusal({'GALLEY_OWNERS': 'owner@example.com,,'}),
+          refusal({'GALLEY_PROXY_HEADER': 'Fly Client IP'}),
+          refusal({'GALLEY_PROXY_HEADER': 'Fly-Client-IP:'}),
         ],
         [
           'galley: GALLEY_URL is not an http(s) address: galley.example.com',
@@ -97,6 +104,8 @@ void main() {
           'galley: GALLEY_SMTP_USERNAME and GALLEY_SMTP_PASSWORD are set together',
           'galley: GALLEY_OWNERS has something that is not an email: "not an email"',
           'galley: GALLEY_OWNERS has something that is not an email: ""',
+          'galley: GALLEY_PROXY_HEADER is not a header name: Fly Client IP',
+          'galley: GALLEY_PROXY_HEADER is not a header name: Fly-Client-IP:',
         ],
       );
     });
