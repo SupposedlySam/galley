@@ -114,4 +114,57 @@ void main() {
       ),
     );
   });
+
+  group('marks and events signed', () {
+    test('are by their author\'s alias and at their created', () {
+      final rows = signedRows(
+        [
+          {'id': 'm1', 'author': 'u1', 'created': 'T1'},
+          {'id': 'm2', 'author': 'u2', 'created': 'T2'},
+        ],
+        {'u1': 'Rae', 'u2': 'Owner'},
+      );
+      expect(rows, [
+        {'id': 'm1', 'author': 'u1', 'created': 'T1', 'by': 'Rae', 'at': 'T1'},
+        {'id': 'm2', 'author': 'u2', 'created': 'T2', 'by': 'Owner', 'at': 'T2'},
+      ]);
+    });
+
+    test('are refused when an author has no membership, never signed as nobody', () {
+      expect(
+        () => signedRows(
+          [
+            {'id': 'm1', 'author': 'u1', 'created': 'T1'},
+            {'id': 'm2', 'author': 'u9', 'created': 'T2'},
+          ],
+          {'u1': 'Rae'},
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'u9, who wrote to mark m2, is not a member',
+          ),
+        ),
+      );
+    });
+
+    test('name the mark an event was written to, not the event', () {
+      expect(
+        () => signedRows(
+          [
+            {'id': 'e1', 'mark': 'm1', 'author': 'u9', 'created': 'T1'},
+          ],
+          {'u1': 'Rae'},
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'u9, who wrote to mark m1, is not a member',
+          ),
+        ),
+      );
+    });
+  });
 }

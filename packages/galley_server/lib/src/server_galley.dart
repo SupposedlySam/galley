@@ -263,18 +263,15 @@ final class ServerGalley implements Galley {
   /// uses (`markOfRow`), with each author read as their alias and `at` as the server's time.
   Mark _markOf(JsonMap row, List<JsonMap> events, Map<String, String> aliases) {
     final id = '${row['id']}';
-    String by(JsonMap r) => switch (aliases[r['author']]) {
-      final alias? => alias,
-      null => throw Refused.damaged('${r['author']}, who wrote to mark $id, is not a member'),
-    };
+    final List<JsonMap> signed;
     try {
-      return markOfRow(
-        {...row, 'by': by(row), 'at': row['created']},
-        [
-          for (final e in events) {...e, 'by': by(e), 'at': e['created']},
-        ],
-        'mark $id',
-      );
+      signed = signedRows([row, ...events], aliases);
+    } on FormatException catch (e) {
+      // Its own message, unwrapped: it is what the reviewer is told about the mark.
+      throw Refused.damaged(e.message);
+    }
+    try {
+      return markOfRow(signed.first, signed.sublist(1), 'mark $id');
     } on FormatException catch (e) {
       throw Refused.damaged('the server\'s mark $id does not read: ${e.message}');
     }

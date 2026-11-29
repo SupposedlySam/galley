@@ -97,41 +97,6 @@ void main() {
       expect(() => ZonaiRows.neutral('users', {}), throwsArgumentError);
     });
   });
-
-  group('marks and events signed', () {
-    test('are by their author\'s alias and at their created', () {
-      final rows = ZonaiRows.signed(
-        [
-          {'id': 'm1', 'author': 'u1', 'created': 'T1'},
-          {'id': 'm2', 'author': 'u2', 'created': 'T2'},
-        ],
-        {'u1': 'Rae', 'u2': 'Owner'},
-      );
-      expect(rows, [
-        {'id': 'm1', 'author': 'u1', 'created': 'T1', 'by': 'Rae', 'at': 'T1'},
-        {'id': 'm2', 'author': 'u2', 'created': 'T2', 'by': 'Owner', 'at': 'T2'},
-      ]);
-    });
-
-    test('are refused when an author has no membership, never signed as nobody', () {
-      expect(
-        () => ZonaiRows.signed(
-          [
-            {'id': 'm1', 'author': 'u1', 'created': 'T1'},
-            {'id': 'm2', 'author': 'u9', 'created': 'T2'},
-          ],
-          {'u1': 'Rae'},
-        ),
-        throwsA(
-          isA<FormatException>().having(
-            (e) => e.message,
-            'message',
-            'm2: its author u9 is no member',
-          ),
-        ),
-      );
-    });
-  });
 }
 
 Map<String, Object?> _member({required Object revoked}) => {

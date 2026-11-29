@@ -68,7 +68,7 @@ final class GalleyFacts {
 
   /// [table]'s rows of the galley matching [where], signed as [markOfRow] reads them.
   Future<List<JsonMap>> signed(String table, Where where) async =>
-      ZonaiRows.signed(await rows(table, And([Eq('galley', galley), where])), await aliases);
+      signedRows(await rows(table, And([Eq('galley', galley), where])), await aliases);
 
   static int? _max(List<int> numbers) =>
       numbers.isEmpty ? null : numbers.reduce((a, b) => a > b ? a : b);

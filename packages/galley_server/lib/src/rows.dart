@@ -25,6 +25,31 @@ Mark markOfRow(Object? row, List<Object?> events, String context) {
   }, context);
 }
 
+/// [marksOrEvents], rows of marks or events as a `GalleyStore` answers them, signed as
+/// [markOfRow] reads them: `by` is the author's alias in the galley, from [aliases] (by user
+/// id), and `at` is the row's `created`.
+///
+/// A row whose author has no membership is refused, never signed as nobody: every author was a
+/// member when they wrote (the rules say so), and a membership is revoked, never removed. The
+/// message is the one a reviewer is shown for the damaged mark (galley_core's `DamagedMark`),
+/// naming the mark: an event's `mark`, or a mark's own `id`.
+///
+/// The one place a row is signed. The server's rules sign the marks and events they judge,
+/// and `ServerGalley` signs those it reads; rejected: a signer each, whose wording, and whose
+/// idea of which mark a stranger wrote to, had already drifted apart.
+List<JsonMap> signedRows(List<JsonMap> marksOrEvents, Map<String, String> aliases) => [
+  for (final row in marksOrEvents)
+    {
+      ...row,
+      'by':
+          aliases[row['author']] ??
+          (throw FormatException(
+            '${row['author']}, who wrote to mark ${row['mark'] ?? row['id']}, is not a member',
+          )),
+      'at': row['created'],
+    },
+];
+
 /// An event as the server stores it, read as the core's [MarkEvent]: `kind` is the event's
 /// name, and `note`, `commit` and `answer` (the answer's kind) are columns of their own.
 MarkEvent eventOfRow(Object? row, String context) =>

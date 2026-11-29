@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:galley_core/galley_core.dart';
 
-import 'rows.dart';
 import 'store.dart';
 
 /// zonai's rows read in the neutral form [GalleyStore] documents: booleans as `bool`,
@@ -52,21 +51,6 @@ abstract final class ZonaiRows {
     }
     return read;
   }
-
-  /// [marksOrEvents], neutral rows of marks or events, signed as [markOfRow] reads them: `by`
-  /// is the author's alias in the galley, from [aliases] (by user id), and `at` is the row's
-  /// `created`. A row whose author has no membership is refused: every author was a member
-  /// when they wrote (the rules say so), and a membership is revoked, never removed.
-  static List<JsonMap> signed(List<JsonMap> marksOrEvents, Map<String, String> aliases) => [
-    for (final row in marksOrEvents)
-      {
-        ...row,
-        'by':
-            aliases[row['author']] ??
-            (throw FormatException('${row['id']}: its author ${row['author']} is no member')),
-        'at': row['created'],
-      },
-  ];
 
   static String _time(Object? value, String context) => switch (value) {
     final int ms => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true).toIso8601String(),
