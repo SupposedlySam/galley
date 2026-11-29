@@ -18,6 +18,7 @@ export 'src/provenance.dart';
 export 'src/reanchor.dart';
 export 'src/refused.dart';
 export 'src/round.dart';
+export 'src/sha256.dart';
 export 'src/record.dart';
 export 'src/source_location.dart';
 export 'src/stored_round.dart';

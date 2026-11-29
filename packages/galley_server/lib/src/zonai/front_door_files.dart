@@ -73,7 +73,7 @@ final class FrontDoorFiles {
   });
 
   Uri _url(String sha256) {
-    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(sha256)) {
+    if (!Sha256.isName(sha256)) {
       throw Refused.invalid('$sha256 is not a SHA-256 in lower-case hex');
     }
     return _files.resolve(sha256);

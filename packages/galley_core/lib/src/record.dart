@@ -2,6 +2,7 @@ import 'device.dart';
 import 'frame_key.dart';
 import 'geometry.dart';
 import 'json.dart';
+import 'sha256.dart';
 
 /// How a frame's render ended.
 enum FrameStatus {
@@ -164,7 +165,7 @@ final class FrameRecord {
     if (digest != null && image == null) {
       throw ArgumentError('frame $key: a digest of pixels with no image');
     }
-    if (digest != null && !_sha256.hasMatch(digest)) {
+    if (digest != null && !Sha256.isName(digest)) {
       throw ArgumentError.value(digest, 'pixels', 'is not a SHA-256 in lower-case hex');
     }
     if (screenName case final n? when n.trim().isEmpty) {
@@ -271,6 +272,4 @@ final class FrameRecord {
     if (pixels != null) 'pixels': pixels,
     if (tree != null) 'tree': tree,
   };
-
-  static final _sha256 = RegExp(r'^[0-9a-f]{64}$');
 }

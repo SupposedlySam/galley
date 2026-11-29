@@ -242,7 +242,7 @@ Map<String, ({String sha256, int size})> _manifest(JsonReader round) {
     if (!_safePath(path)) {
       throw FormatException('$context.path: "$path" is not a relative path inside the round');
     }
-    if (!_sha256.hasMatch(sha256)) {
+    if (!Sha256.isName(sha256)) {
       throw FormatException('$context.sha256: expected 64 lower-case hex digits');
     }
     if (size < 0 || size > maxFileBytes) {
@@ -253,8 +253,6 @@ Map<String, ({String sha256, int size})> _manifest(JsonReader round) {
   }
   return byPath;
 }
-
-final _sha256 = RegExp(r'^[0-9a-f]{64}$');
 
 /// Relative, with no empty, `.` or `..` segment and no backslash: a reader joins it to the
 /// round's own location, and must never be led out of it.
