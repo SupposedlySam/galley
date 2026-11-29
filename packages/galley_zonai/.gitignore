@@ -9,3 +9,5 @@ zonai.sqlite*
 .env
 .env.*
 !.env.example
+# The lock its served tests hold while they build (galley_zonai/test/support/build_lock.dart).
+.build.test.lock

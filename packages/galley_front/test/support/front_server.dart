@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 // galley_zonai's, by its path: one way to serve Galley's zonai, not two (its doc says why).
+import '../../../galley_zonai/test/support/build_lock.dart';
 import '../../../galley_zonai/test/support/zonai_server.dart';
 
 /// The front door, built and served as it ships (`revali build`, then the server it
@@ -30,7 +31,10 @@ final class FrontServer {
 
   /// Builds the door and serves it in front of [zonai], with [page] as its canvas's
   /// `index.html`.
-  static Future<FrontServer> start(ZonaiServer zonai, {required String page}) async {
+  static Future<FrontServer> start(ZonaiServer zonai, {required String page}) =>
+      whileBuilding(Directory.current.path, () => _start(zonai, page: page));
+
+  static Future<FrontServer> _start(ZonaiServer zonai, {required String page}) async {
     final built = await Process.run(Platform.resolvedExecutable, ['run', 'revali', 'build']);
     if (built.exitCode != 0) {
       throw StateError('revali build failed:\n${built.stdout}\n${built.stderr}');

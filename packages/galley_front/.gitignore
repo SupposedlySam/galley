@@ -1,2 +1,4 @@
 # revali's generated server, rebuilt by `revali build`.
 .revali/
+# The lock its served tests hold while they build (galley_zonai/test/support/build_lock.dart).
+.build.test.lock

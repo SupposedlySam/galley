@@ -5,6 +5,8 @@ import 'dart:math';
 
 import 'package:galley_server/mail_sink.dart';
 
+import 'build_lock.dart';
+
 /// Galley's zonai project, compiled and served as it ships, on a free port of this machine,
 /// with its data in a directory of its own and its mail sent to a [MailSink].
 ///
@@ -44,8 +46,12 @@ final class ZonaiServer {
   /// package's: galley_front's served test serves this project behind its door, importing
   /// this file by its path. Rejected: a copy of it there, which would drift from this one;
   /// and moving it to `lib/`, which is the zonai project's, compiled into its workers.
-  static Future<ZonaiServer> start({required List<String> owners, String? project}) async {
+  static Future<ZonaiServer> start({required List<String> owners, String? project}) {
     final package = Directory(project ?? Directory.current.path).absolute;
+    return whileBuilding(package.path, () => _start(package, owners));
+  }
+
+  static Future<ZonaiServer> _start(Directory package, List<String> owners) async {
     if (!File('${package.path}/zonai.yaml').existsSync()) {
       throw StateError('${package.path} is not galley_zonai: it has no zonai.yaml');
     }
