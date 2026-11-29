@@ -1,0 +1,31 @@
+name: galley_front
+description: "Galley's front door: the canvas, zonai's routes a client may reach, and a round's bytes by their hash, on one origin. A revali app."
+version: 0.3.12
+repository: https://github.com/SupposedlySam/galley/tree/main/packages/galley_front
+issue_tracker: https://github.com/SupposedlySam/galley/issues
+publish_to: none
+
+# Not a member of the workspace (the root pubspec.yaml), as galley_zonai is not: revali
+# generates and runs its server (`.revali/server/server.dart`) against the package's own
+# `.dart_tool/package_config.json`, which a workspace member has none of.
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  crypto: ^3.0.6
+  galley_core:
+    path: ../galley_core
+  galley_server:
+    path: ../galley_server
+  http: ^1.6.0
+  mime: ^2.0.0
+  path: ^1.9.0
+  revali_router: ^5.3.0
+  # Its `Where`s, as galley_server's ZonaiTables takes them.
+  zonai_client: ^0.3.8
+
+dev_dependencies:
+  lints: ^6.0.0
+  revali: ^3.5.0
+  test: ^1.26.0

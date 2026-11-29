@@ -1,0 +1,6 @@
+include: ../../analysis_options.yaml
+
+analyzer:
+  exclude:
+    # revali's generated server.
+    - .revali/**

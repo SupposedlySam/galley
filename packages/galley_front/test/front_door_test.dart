@@ -1,0 +1,122 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:galley_front/galley_front.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+const _sha = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+
+/// Access that records who asked and denies everyone: enough to see a request reached files.
+final class _Files implements FileAccess {
+  final asked = <String>[];
+
+  @override
+  Future<Access> mayRead(String token, String sha256, {required String client}) async {
+    asked.add(sha256);
+    return Access.denied;
+  }
+
+  @override
+  Future<Access> mayWrite(String token, String sha256, {required String client}) async {
+    asked.add(sha256);
+    return Access.denied;
+  }
+}
+
+void main() {
+  late Directory volume;
+  late List<String> zonai;
+  late _Files access;
+  late FrontDoor door;
+
+  setUp(() async {
+    volume = await Directory.systemTemp.createTemp('galley_door_');
+    File(p.join(volume.path, 'web', 'index.html'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('canvas');
+    zonai = [];
+    access = _Files();
+    door = FrontDoor(
+      zonai: ZonaiDoor(
+        MockClient((r) async {
+          zonai.add('${r.method} ${r.url.path}');
+          return http.Response('{"data":null}', 200, headers: {'content-type': 'application/json'});
+        }),
+        Uri.parse('http://127.0.0.1:8090'),
+      ),
+      files: FrontFiles(BlobStore(p.join(volume.path, 'files')), access),
+      status: FrontStatus({'zonai': () async => null}),
+      canvas: Canvas(p.join(volume.path, 'web')),
+    );
+  });
+  tearDown(() => volume.delete(recursive: true));
+
+  /// Which part answered [method] [path]: zonai, files, status, canvas, or 404 from nobody.
+  Future<String> reached(String method, String path) async {
+    final (z, f) = (zonai.length, access.asked.length);
+    final answer = await door.answer(
+      FrontRequest(
+        method: method,
+        path: path,
+        headers: {'authorization': 'Bearer t1', 'content-length': '0'},
+        client: '203.0.113.7',
+      ),
+    );
+    final body = await utf8.decodeStream(answer.body ?? const Stream.empty());
+    if (zonai.length > z) return 'zonai';
+    if (access.asked.length > f) return 'files';
+    if (body.contains('"zonai":null')) return 'status';
+    if (body == 'canvas') return 'canvas';
+    return '${answer.status}';
+  }
+
+  test('every request reaches the one part it is for, and nothing else answers', () async {
+    final routes = {
+      ('GET', '/db/list'): 'zonai',
+      ('PATCH', '/db'): 'zonai',
+      ('POST', '/auth/refresh'): 'zonai',
+      ('GET', '/files/$_sha'): 'files',
+      ('HEAD', '/files/$_sha'): 'files',
+      ('PUT', '/files/$_sha'): 'files',
+      ('GET', '/status'): 'status',
+      ('GET', '/'): 'canvas',
+      ('HEAD', '/'): '200',
+      ('GET', '/galleys/ga1'): 'canvas',
+      ('GET', '/dbx'): 'canvas',
+      ('GET', '/statuses'): 'canvas',
+      // zonai's dashboard is not zonai's to answer here: it is a route of the canvas.
+      ('GET', '/_'): 'canvas',
+      // Under a part's prefix but not one of its paths: 404, never the canvas's page.
+      ('GET', '/db/stream'): '404',
+      ('GET', '/files'): '404',
+      ('GET', '/files/'): '404',
+      ('GET', '/files/$_sha/x'): '404',
+      ('POST', '/status'): '404',
+      ('HEAD', '/status'): '404',
+      ('POST', '/'): '404',
+      ('PUT', '/galleys/ga1'): '404',
+      ('DELETE', '/'): '404',
+    };
+    final seen = {for (final (m, path) in routes.keys) (m, path): await reached(m, path)};
+    expect(seen, routes);
+  });
+
+  test('a status with a part wrong is 503, each part named with what is wrong', () async {
+    final status = FrontStatus({
+      'zonai': () async => null,
+      'mail': () async => 'no mail relay is set',
+    });
+    final answer = await status.answer();
+    expect(answer.status, 503);
+    expect(answer.headers['cache-control'], 'no-store');
+    expect(jsonDecode(await utf8.decodeStream(answer.body!)), {
+      'zonai': null,
+      'mail': 'no mail relay is set',
+    });
+    final well = await FrontStatus({'zonai': () async => null}).answer();
+    expect(well.status, 200);
+  });
+}

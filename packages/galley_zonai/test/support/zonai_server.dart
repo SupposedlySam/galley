@@ -39,10 +39,15 @@ final class ZonaiServer {
   String get log => _log.toString();
 
   /// Compiles the package and serves it, with [owners] as `GALLEY_OWNERS`.
-  static Future<ZonaiServer> start({required List<String> owners}) async {
-    final package = Directory.current.absolute;
+  ///
+  /// The package is the directory the tests run in, or [project] when they are another
+  /// package's: galley_front's served test serves this project behind its door, importing
+  /// this file by its path. Rejected: a copy of it there, which would drift from this one;
+  /// and moving it to `lib/`, which is the zonai project's, compiled into its workers.
+  static Future<ZonaiServer> start({required List<String> owners, String? project}) async {
+    final package = Directory(project ?? Directory.current.path).absolute;
     if (!File('${package.path}/zonai.yaml').existsSync()) {
-      throw StateError('run the tests from packages/galley_zonai, not ${package.path}');
+      throw StateError('${package.path} is not galley_zonai: it has no zonai.yaml');
     }
     final zonai = _zonai();
     final sdk = _dartSdk();
