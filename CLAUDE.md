@@ -35,5 +35,7 @@ dart format -l 100 packages
 (cd packages/galley && flutter analyze && flutter test)
 (cd packages/galley_cli && dart analyze && dart test)
 (cd packages/galley_server && dart analyze && dart test)
+# Serves the zonai project for real: needs zonai on the PATH, or ZONAI naming it.
+(cd packages/galley_zonai && dart analyze && dart test)
 (cd packages/galley_web && flutter analyze && flutter test)
 ```

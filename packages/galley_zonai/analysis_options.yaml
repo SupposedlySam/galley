@@ -1,0 +1,8 @@
+include: ../../analysis_options.yaml
+
+analyzer:
+  errors:
+    # zonai loads every file under lib/src/ by its public `main()`, and a table's columns are
+    # public fields it reads: documenting each of them would say again what its name says.
+    # Each table, rule and hook class is documented for what it decides.
+    public_member_api_docs: ignore

@@ -1,0 +1,11 @@
+# zonai's own (docs: getting-started/project-structure). The migrations it generates are the
+# schema's history and are committed.
+.zonai/executables/
+.zonai/data/
+.zonai/zonai
+*.stop
+zonai.sqlite*
+.serve.lock
+.env
+.env.*
+!.env.example

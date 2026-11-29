@@ -1,0 +1,26 @@
+name: galley_zonai
+description: "Galley's server: its tables, who may read and write each, and the hooks that judge every write through galley_server. A zonai project."
+version: 0.3.12
+repository: https://github.com/SupposedlySam/galley/tree/main/packages/galley_zonai
+issue_tracker: https://github.com/SupposedlySam/galley/issues
+publish_to: none
+
+# Not a member of the workspace (the root pubspec.yaml): zonai_schema brings native SQLite and
+# zonai's server packages, and resolving them with the Flutter packages would pin the canvas to
+# what the server needs. zonai compiles this directory on its own, as it is.
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  # The release zonai.yaml's `version` pins (zonai 0.16.1 is built against 0.10.0).
+  zonai_schema: ^0.10.0
+  galley_core:
+    path: ../galley_core
+  galley_server:
+    path: ../galley_server
+
+dev_dependencies:
+  http: ^1.6.0
+  lints: ^6.0.0
+  test: ^1.26.0

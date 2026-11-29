@@ -1,0 +1,3 @@
+# The zonai release this project is built and served with (docs/DESIGN.md D19). Every path is
+# zonai's default; see lib/src/ for what each directory holds.
+version: 0.16.1

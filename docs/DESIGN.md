@@ -1036,6 +1036,14 @@ limits, a note is a request). What changes is how each is enforced:
 - **Sign-in is zonai's OTP.** No passwords, and no sign-up on an uninvited address: a
   `beforeSignUp` hook allows an invited email or an owner from `GALLEY_OWNERS`. The code's mail
   is Galley's template. Open: zonai fixes the subject line ("Your confirmation code").
+  - **A declined sign-up answers 403 with its reason** (seen, zonai 0.16.1:
+    `this email is not invited to a galley`). Anyone could ask which addresses are invited,
+    so the front door answers a send the same way whether or not it was declined. The decline
+    still counts against the sender's rate limit (seen). Open: asking zonai for a silent decline.
+  - **A refresh revokes the token it replaces** (seen: the old token then answers 401).
+  - **Scopes are cached 5 s** per table, operation and token (zonai 0.16.1). So a revoked
+    reviewer's writes are refused at once, by the row rules, but their reads can go on
+    showing the galley for up to 5 s (seen, in `galley_zonai/test/served_test.dart`).
 
 ### The operator's settings, and the bundle
 - **D18's variables keep their names and meanings.** `AppConfig` reads `Platform.environment` on

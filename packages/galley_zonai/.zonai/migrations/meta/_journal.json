@@ -1,0 +1,13 @@
+{
+  "version": "1",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "1",
+      "when": 1795975548345,
+      "tag": "0000_init",
+      "snapshotId": "2039f5e8-030f-4cc7-81f5-92ac9bbfee25"
+    }
+  ]
+}
