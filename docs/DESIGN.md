@@ -1123,7 +1123,9 @@ by the row's hash, and checked against the manifest's.
 - Running the `linux-arm64` bundle, and a sign-in, push and review on a hosted server. The
   `linux-x64` bundle of 0.4.0 runs on Fly (2026-11-29, docs/HOSTING.md): it starts, answers
   ready, serves the canvas, and limits sign-ins per client behind Fly's proxy.
-- zonai's fixed mail subject.
+- zonai's fixed mail subject. zonai builds the code's mail with no subject of the project's
+  (`parts/auth/otp.dart`, `SendOtpEmail`'s default, "Your confirmation code"), and no hook or
+  setting changes it. Asked of zonai on 2026-11-29: a subject set in its config.
 - A quota on rounds (as in D15).
 - Backups beyond the host's snapshots of the volume.
 - How much slower rules are as IPC workers than linked in-process. The build warns that they
