@@ -249,7 +249,9 @@ Reviewers are outside the app's team, so the server needs:
 Each candidate backend is measured against this list with a spike before the server is
 written, and the gaps it leaves get a decision here.
 
-### Decided: PocketBase (2026-11-26)
+### Decided: PocketBase (2026-11-26) — *Replaced by D19*
+
+Kept as measured. D19 reopened it on the condition the last paragraph of this decision names.
 
 Two candidates were run on loopback against the list, with a real round (155 frames: 27.5 MB of
 PNGs, 16 MB of trees): PocketBase v0.40.6, and a Dart backend-as-a-service. No email reached a
@@ -566,7 +568,9 @@ archive is 14,373,021 bytes in 54 entries. How a release builds and pins it is
 - What it costs: a release that changes the canvas has one more step, building and attaching
   the archive, and `galley_cli` gains the dependencies to check and unpack it.
 
-## D15 · The server is PocketBase with Galley's schema, and the core judges every write (2026-11-27)
+## D15 · The server is PocketBase with Galley's schema, and the core judges every write (2026-11-27) — *PocketBase parts replaced by D19*
+
+What is stored, who writes it, and what never happens still stand. How PocketBase enforced them (API rules, JS hooks, `galley_validate` by exec, file tokens) is replaced by D19.
 
 ROADMAP step 6 puts a galley on the server D7 chose, for reviewers who are not on the owner's
 machine. The local galley (D12) is unchanged; a galley is local or on a server, never both.
@@ -887,7 +891,9 @@ ones that are the same (`changesSince`, `CanvasModel.since`).
   Scaffold): their records carry the `unpainted` and `network-image` findings, so the board
   shows through, as it should.
 
-## D18 · A hosted server is a bundle, set by its environment (2026-11-27)
+## D18 · A hosted server is a bundle, set by its environment (2026-11-27) — *PocketBase parts replaced by D19*
+
+The bundle and the operator's variables stand. What the bundle holds and how the variables reach the server are D19's.
 
 Outside reviewers need a Galley server they can reach (ROADMAP step 8). It is the server
 `galley host` runs, with nothing else added: the same pinned PocketBase, schema, hooks and
@@ -946,3 +952,138 @@ validator. Only where it runs, and who it mails, change.
   system. Added 2026-11-27, after 0.3.11 shipped the tag alone.
 - **Not built:** a bundle for arm64 checked by running it; a backup beyond the host's snapshots of the volume; and turning off the
   dashboard at `/_/`, which a superuser's password guards.
+
+## D19 · The server is zonai, behind a Dart front door (2026-11-27, replaces D7's decision and the PocketBase parts of D15 and D18)
+
+The owner asked for the server to move to zonai, the Dart backend D7 measured as "the Dart
+candidate", and for a front door built on revali. D7 had set its own condition for reopening:
+"a release whose read rules can check a membership row". zonai 0.16.1 meets it. Every claim
+below was run on loopback against `zonai serve --release`. The spikes are kept in
+`.game_loop/spike/` (untracked), with their notes.
+
+### Why D7's two reasons no longer hold
+- **Revocation waited for a token refresh.** It no longer does. A *view* joins `members` to
+  `galleys` where `revoked` is false, and its row rules scope it to `user_id = jwt.userId`.
+  Seen: the owner revokes a reviewer, and the reviewer's next list of the view gives 0 rows,
+  with the same token. Membership is read from a row on every request, not from claims.
+- **An image could not be scoped to a galley.** It no longer needs zonai to do this. Files are
+  not zonai photos. The front door stores and serves them, and before it does, it asks zonai,
+  *with the caller's own token*, whether a member-scoped view lists that file. zonai's rules
+  decide, and the front door only asks. The claims list that grew with every round is gone.
+
+Weighed on top: the owner runs other services on zonai, and PocketBase was one more stack to
+know. galley_core can now run inside the server (below), which D7 counted as a cost of
+PocketBase ("carry-forward runs in `galley push`, not on the server").
+
+### The shape
+```
+client ── HTTPS ──▶ front door (revali, Dart)      ── loopback ──▶ zonai serve --release
+                    /             the canvas                       tables, views, rules, hooks
+                    /db*, /auth*  passed through as they are       SQLite on the volume
+                    /files/<sha>  bytes by SHA-256, on the volume
+                    /healthz      zonai's /health, and the relay
+```
+One origin, as D15 required: the canvas, the API and the files share a host, so the canvas
+needs no CORS and no second address.
+
+- **The front door is a revali app compiled to one executable** (`dart compile exe`, cross-
+  compiled to Linux like the rest). It holds no state but the files, and knows no rules. Seen:
+  for 3 users, every answer through it equals zonai's direct answer (24, 2 and 0 rows). zonai's
+  403 and 429 pass through unchanged. 43 MB resident after a 20 MB upload.
+- **Rejected: a reverse proxy (Caddy, nginx) plus zonai photos.** Photos have no galley to
+  scope by, which is D7's gap again. Rejected too: the files in zonai as base64 rows, which
+  would push a round's 27.5 MB through JSON and the write queue.
+
+### What is stored
+D15's table stands: the same tables, what each holds, who writes it, and what never happens. So
+does every rule under it (nothing is erased, revoked not removed, `by` is the alias, events are
+typed columns, the round is finished last and whole, a mark is raised on the newest round, set
+limits, a note is a request). What changes is how each is enforced:
+
+- **Rules are Dart** (`TableRules`, `RowRules`), one file per table. No table has a delete
+  rule. A base table is not listable by a user (seen: 403). A user reads through member-scoped
+  views (`galley_rounds`, `galley_marks`, `galley_events`, `galley_files`, `galley_members`),
+  each joined to the reader's unrevoked membership. A view refuses writes (seen: 403, even for
+  the owner).
+- **The core judges every write, in process.** A `before*` hook calls galley_server's `judge`,
+  the same function `galley_validate` ran, and throws `HttpError.badRequest` with the judge's
+  words. Seen: an alias that only differs in case, one with a trailing space, and one with a
+  `<` were each refused in the judge's own sentence. A fresh alias passed. Gone with this: the
+  validator executable, the temporary file, the exec inside a transaction, and its 365 ms first
+  call.
+- **Writes are one at a time, and a hook's check is inside that.** zonai serializes every
+  mutation on the host, and `before*` hooks run in that step (docs: core-concepts/request-
+  pipeline). So D15's two concurrency claims carry over: two events sent to one mark at once
+  cannot both land, and a mark raised during a push makes the finish refused. Both are tested
+  again here, through the same tests (five verifies at once).
+- **`seq` is the client's, checked.** A `before*` hook gets a copy of the row, so it cannot
+  fill a column in (docs: extensions/create-hooks). The client sends the `seq` it read as next.
+  The judge refuses any other, and a unique (mark, seq) index backs it. A refusal is still the
+  answer. The client does not retry it.
+- **Files are addressed by their SHA-256.** `files` rows hold round, path, sha256 and size. The
+  bytes live at `<volume>/files/<sha[0:2]>/<sha>`, written to a temporary file and renamed.
+  - `PUT /files/<sha>` is refused unless:
+    - the body hashes to the name;
+    - `Content-Length` is given (411) and at most 20 MB (413, before a byte is read: without
+      that check, the server closed the connection without answering);
+    - the caller may read a `galley_files` row with that sha in an unfinished round they own.
+  - `GET /files/<sha>` is served to anyone who may read such a row. It is served
+    `Cache-Control: private, max-age=31536000, immutable`: a name that is a hash never changes.
+  - A frame that did not change between rounds is stored once.
+  - The canvas fetches a frame with its `Authorization` header. Flutter's web `NetworkImage`
+    sends headers through `XMLHttpRequest` (painting/_network_image_web.dart, Flutter 3.50).
+    So there is no file token, and no token in a URL.
+- **Sign-in is zonai's OTP.** No passwords, and no sign-up on an uninvited address: a
+  `beforeSignUp` hook allows an invited email or an owner from `GALLEY_OWNERS`. The code's mail
+  is Galley's template. Open: zonai fixes the subject line ("Your confirmation code").
+
+### The operator's settings, and the bundle
+- **D18's variables keep their names and meanings.** `AppConfig` reads `Platform.environment` on
+  each start. Seen: in a release build, `GALLEY_SMTP_PORT` and `GALLEY_MAIL_FROM` took effect.
+  The control, without them, mailed nothing and logged the refused connection. zonai reads its
+  own secrets (`JWT_SECRET`, `PASSWORD_SECRET`, `SMTP_USERNAME`, `SMTP_PASSWORD`) from the
+  environment. Nothing secret is baked into a binary.
+- **The client's address.** The front door sets `X-Forwarded-For` to the address it trusts: the
+  `GALLEY_PROXY_HEADER` value behind a proxy, or the connection's address otherwise. It drops
+  whatever the client sent. zonai reads the rightmost entry (`TrustedProxyConfig`). This is D18's
+  rule: one guesser must not exhaust every reviewer's limit.
+- **A sent code is not a delivered one.** zonai answers an OTP request 200 even when the relay
+  refused it (seen). That is an unknown dressed as success, so `/healthz` and the first start
+  check the relay themselves, and a start whose relay cannot be reached says so.
+- **`galley bundle` writes zonai's own release build** (`zonai build --release`, pinned version,
+  checked), the front door's executable, the canvas, a `run` script and a digest-pinned
+  Dockerfile. `run` applies migrations, starts zonai on loopback and the front door on the
+  public port, and stops when either one stops. Seen: the build for linux arm64 produces aarch64
+  ELF files throughout, zonai's bundled SQLite included. Not yet run on Linux.
+- **Rate limits are set, not defaulted.** Per table and operation (`TableRateLimits`), and OTP
+  sends through `authenticatePolicy`. A push sends many rows per request (`POST /db/many` counts
+  once), so the default 100 a minute is not what limits it. Seen: about six quick single writes
+  from one user before a 429 under the defaults.
+
+### The client
+- **One REST client for zonai, behind the ports the commands already use** (`Galley`,
+  `ServerAccount`, the push). `ServerGalley` keeps the reading (placements, the damaged marks,
+  the manifest's hashes) and gets its rows through a small interface. A test fake and the zonai
+  client implement that interface. Rejected: PocketBase and zonai side by side behind it. There
+  is nothing left on PocketBase to keep reading, so a second implementation would only be
+  maintained.
+- **A request is sent again only when sending it twice cannot do harm.** That means a read, a
+  `PUT` of a file (named by its hash), a 429 or 503 (zonai's `Retry-After`), or a connection
+  that failed before an answer came back, for a read or a file. A create is never sent again on
+  a lost answer: it could land twice. A push that dies is resumed (`galley push --resume`), as
+  in D15. This answers the first adopter's upload of 467 files, cut off by a connection reset
+  with nothing in the server's log.
+
+### Moving off PocketBase
+The first hosted server holds one round and no marks, and no reviewer has joined yet (asked of
+its owner, 2026-11-27). So the move is a new server, round 1 pushed again, and the invites sent
+again. There is no import tool. If a mark lands before the move, an import is built first,
+keeping every author and time, and this paragraph is corrected.
+
+### Not built, and open
+- Running the Linux bundle on Linux, and on the host.
+- zonai's fixed mail subject.
+- A quota on rounds (as in D15).
+- Backups beyond the host's snapshots of the volume.
+- How much slower rules are as IPC workers than linked in-process. The build warns that they
+  run as workers. Measured when a real round is pushed.
