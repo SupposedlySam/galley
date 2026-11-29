@@ -46,6 +46,23 @@ void main() {
       expect(settings.proxyHeader, 'Fly-Client-IP');
     });
 
+    test('know an owner however their email is typed, and nobody else', () {
+      final settings = OperatorSettings.from({'GALLEY_OWNERS': 'Owner@Example.com'});
+      expect(
+        [
+          for (final e in ['owner@example.com', ' OWNER@example.COM ']) settings.isOwner(e),
+        ],
+        [true, true],
+      );
+      expect(
+        [
+          for (final e in ['rae@example.com', 'owner@example.co', '']) settings.isOwner(e),
+        ],
+        [false, false, false],
+      );
+      expect(OperatorSettings.from(const {}).isOwner('owner@example.com'), isFalse);
+    });
+
     test('are D18\'s defaults where one is left out, and nothing where all are', () {
       final r = OperatorSettings.from(relay).relay!;
       expect((r.port, r.tls, r.username, r.password, r.name), (587, false, '', '', 'Galley'));

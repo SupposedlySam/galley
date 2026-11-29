@@ -10,6 +10,8 @@ patch (DESIGN D8).
   `Stale` as a 409 (DESIGN D19). A refusal names its field from the write (`mark.pin`), not
   `request.mark.pin`.
 - Fixed: a file row whose SHA-256 is not the one its round's manifest lists is refused.
+- Fixed: only an owner named in `GALLEY_OWNERS` makes a galley. Any invited reviewer could
+  make one of their own, and push rounds to the operator's disk.
 
 ## 0.4.0
 

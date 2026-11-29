@@ -25,7 +25,7 @@ final class UsersHooks extends Extension<User> with AuthExtension<User> {
   @override
   Future<void> beforeSignUp(SignUpCandidate candidate, Jwt? jwt) async {
     final email = SignIn.emailOf(candidate.email);
-    if (OperatorSettings.from(Platform.environment).owners.contains(email)) return;
+    if (OperatorSettings.from(Platform.environment).isOwner(email)) return;
     if ((await ServerReads.all('invites', Eq('email', email))).isNotEmpty) return;
     throw const SignUpDeclinedException(SignIn.declined);
   }

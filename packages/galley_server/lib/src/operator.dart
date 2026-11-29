@@ -48,8 +48,15 @@ final class OperatorSettings {
   /// nobody can sign in: the front door's health says so (D19), never a silent success.
   final Relay? relay;
 
-  /// Who may sign up uninvited, in the one form emails are compared in ([SignIn.emailOf]).
+  /// Who may sign up uninvited and make a galley, in the one form emails are compared in
+  /// ([SignIn.emailOf]).
   final Set<String> owners;
+
+  /// Whether [email], in whatever case or spacing it was typed, is one of [owners]. The one
+  /// comparison both checks make: the sign-up an invite is not needed for, and the making of
+  /// a galley, which only an owner does (DESIGN D19). Compared here rather than against
+  /// [owners] by each caller, so that neither can forget the form [owners] is kept in.
+  bool isOwner(String email) => owners.contains(SignIn.emailOf(email));
 
   /// The header the proxy in front names the client in, or null when there is no proxy to
   /// trust. Who each request is from is read from it alone, for the sign-in rate limit: with

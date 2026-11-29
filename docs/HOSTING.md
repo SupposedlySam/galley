@@ -77,7 +77,7 @@ What each setting does:
 | Variable | What it is |
 |---|---|
 | `GALLEY_URL` | The address reviewers open. It is in every mail and link. |
-| `GALLEY_OWNERS` | Emails, comma-separated, that may sign in without an invite. |
+| `GALLEY_OWNERS` | Emails, comma-separated, that may sign in without an invite. Only they make galleys. |
 | `GALLEY_SMTP_HOST`, `_PORT` | The relay. The port is 587 by default. |
 | `GALLEY_SMTP_TLS` | `true` for TLS from the first byte (port 465). Otherwise the relay must offer STARTTLS, or the password is not sent. |
 | `GALLEY_SMTP_USERNAME`, `_PASSWORD` | Set together, or neither. |
@@ -172,4 +172,5 @@ Galley's clients make, and never a superuser's sign-in, whose token would pass e
   header. A sign-in, a push and a review on it have not been tried, since it has no relay
   yet. The `linux-arm64` bundle holds arm64 executables, and has not been run (DESIGN D19).
 - Backups are Fly's daily snapshots of the volume, and nothing else.
-- Any invited user can create a galley of their own on the server.
+- Only an owner in `GALLEY_OWNERS` makes a galley. An owner can still fill the disk: there
+  is no quota on rounds (DESIGN D15).

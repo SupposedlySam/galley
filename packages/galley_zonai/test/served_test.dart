@@ -201,6 +201,15 @@ void main() {
       expect((await cy.create('members', seat(cy, 'reviewer', galleyId: otherGalley))).status, 200);
     });
 
+    test('lets its email review, and never make a galley of its own', () async {
+      // An invite signs its email up as a user, and a user who made a galley could push
+      // rounds to the operator's disk (`GalleysRowRules`). The owner's make is the control.
+      Future<int> make(Session who) async =>
+          (await who.create('galleys', {'name': 'Mine', 'owner': who.id})).status;
+      expect([await make(rae), await make(cy)], [403, 403]);
+      expect(await make(owner), 200);
+    });
+
     test('is read by its galley\'s owner and by the one invited, and nobody else', () async {
       final ownerSees = [for (final i in (await owner.list('invites')).items) i['email']];
       final raeSees = [for (final i in (await rae.list('invites')).items) i['email']];

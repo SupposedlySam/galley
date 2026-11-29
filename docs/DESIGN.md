@@ -1037,6 +1037,12 @@ limits, a note is a request). What changes is how each is enforced:
 - **Sign-in is zonai's OTP.** No passwords, and no sign-up on an uninvited address: a
   `beforeSignUp` hook allows an invited email or an owner from `GALLEY_OWNERS`. The code's mail
   is Galley's template. Open: zonai fixes the subject line ("Your confirmation code").
+  - **Only an owner makes a galley.** An invite signs its email up as a user, so the galleys
+    row rule also asks that the writer's email is in `GALLEY_OWNERS`. Before this
+    (2026-11-29), any invited reviewer could make a galley of their own and push rounds to
+    it, on a disk with no quota on rounds (D15). Rejected: a quota per user, which would
+    still let every reviewer fill a share of the disk, when reviewing never needs a galley
+    of one's own.
   - **A declined sign-up answers 403 with its reason** (seen, zonai 0.16.1:
     `this email is not invited to a galley`). Anyone could ask which addresses are invited,
     so the front door answers a send the same way whether or not it was declined. The decline

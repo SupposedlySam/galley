@@ -12,6 +12,7 @@ patch (DESIGN D8).
   from the map (`request.mark.pin`).
 - Fixed: a file whose SHA-256 is not its manifest's is refused. It was taken, and stored
   under a hash no reader of the round could check it against.
+- `OperatorSettings.isOwner`: whether an email, however typed, is one of `GALLEY_OWNERS`.
 
 ## 0.4.0
 
