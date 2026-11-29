@@ -23,8 +23,8 @@ String? galleyOf(Uri page) => switch (page.queryParameters[galleyParameter]?.tri
 };
 
 /// The server's root, for the canvas at [page]: the directory the page is in, with no query
-/// or fragment. PocketBase.api keeps its base's query on every request it builds, and the
-/// galley named in the page's is not the API's.
+/// or fragment: the galley named in the page's query is not the API's, and a client that
+/// kept its base's query would send it on every request.
 Uri serverOf(Uri page) {
   final path = page.path;
   return Uri(

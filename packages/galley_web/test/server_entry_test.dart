@@ -30,14 +30,13 @@ final class _FakeDoor implements Door {
   final galleys = <Session>[];
 
   @override
-  Future<String> requestCode(String email) async {
-    requested.add(email);
-    return 'otp-1';
-  }
+  Future<void> requestCode(String email) async => requested.add(email);
 
+  // The code is the one mailed to the address asked last: the entry signs in as that address,
+  // not as whatever the email field says now.
   @override
-  Future<Session> withCode(String otpId, String code) async {
-    expect(otpId, 'otp-1');
+  Future<Session> withCode(String email, String code) async {
+    expect(email, requested.last);
     if (code.trim() != '246810') throw const Refused.invalid('Invalid or expired OTP.');
     return _rae;
   }

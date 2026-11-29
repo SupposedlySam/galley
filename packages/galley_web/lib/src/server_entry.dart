@@ -1,6 +1,5 @@
 import 'package:galley_core/galley_core.dart';
 import 'package:galley_server/galley_server.dart';
-import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import 'canvas_model.dart';
@@ -12,13 +11,13 @@ import 'session_store.dart';
 
 /// What the entry asks the server, through galley_server. An interface so the entry's steps
 /// are tested without one; [ServerDoor] is the real one, and galley_server's parts of it are
-/// tested against a real server (galley_cli test/linked_test.dart).
+/// tested against a real server (galley_zonai's served tests).
 abstract interface class Door {
   /// See [SignIn.requestCode].
-  Future<String> requestCode(String email);
+  Future<void> requestCode(String email);
 
   /// See [SignIn.withCode].
-  Future<Session> withCode(String otpId, String code);
+  Future<Session> withCode(String email, String code);
 
   /// See [SignIn.refresh].
   Future<Session> refresh(Session session);
@@ -33,39 +32,38 @@ abstract interface class Door {
   Galley galley(Session session);
 }
 
-/// The [Door] of galley [galleyId] on [server].
+/// The [Door] of galley [galleyId] on the server [connection] reaches.
 final class ServerDoor implements Door {
-  /// [galleyId] on [server].
-  ServerDoor(this.server, this.galleyId);
-
-  /// The server at [base], through [client].
-  ServerDoor.at(http.Client client, Uri base, String galleyId)
-    : this(PocketBase(client, base), galleyId);
+  /// [galleyId] through [connection].
+  ServerDoor(this.connection, this.galleyId);
 
   /// The server.
-  final PocketBase server;
+  final GalleyConnection connection;
 
   /// The galley's record id.
   final String galleyId;
 
-  @override
-  Future<String> requestCode(String email) => SignIn(server).requestCode(email);
+  SignIn get _signIn => SignIn(connection.auth);
 
   @override
-  Future<Session> withCode(String otpId, String code) => SignIn(server).withCode(otpId, code);
+  Future<void> requestCode(String email) => _signIn.requestCode(email);
 
   @override
-  Future<Session> refresh(Session session) => SignIn(server).refresh(session);
+  Future<Session> withCode(String email, String code) => _signIn.withCode(email, code);
 
   @override
-  Future<Standing> standing(Session session) => ServerAccount(server, session).standingIn(galleyId);
+  Future<Session> refresh(Session session) => _signIn.refresh(session);
+
+  @override
+  Future<Standing> standing(Session session) =>
+      ServerAccount(connection.as(session)).standingIn(galleyId);
 
   @override
   Future<Member> join(Session session, {required String alias}) =>
-      ServerAccount(server, session).join(galleyId, alias: alias);
+      ServerAccount(connection.as(session)).join(galleyId, alias: alias);
 
   @override
-  Galley galley(Session session) => ServerGalley(server, galleyId: galleyId, session: session);
+  Galley galley(Session session) => ServerGalley(connection.as(session), galleyId: galleyId);
 }
 
 /// Where the entry is.
@@ -91,12 +89,10 @@ final class AskingEmail extends EntryStep {
 /// Asking for the code mailed to [email].
 final class AskingCode extends EntryStep {
   /// Asking for [email]'s code, after [why].
-  const AskingCode(this.email, this._otpId, [this.why]);
+  const AskingCode(this.email, [this.why]);
 
   /// Where the code went.
   final String email;
-
-  final String _otpId;
 
   /// Why the last code was not taken, or null.
   final String? why;
@@ -184,7 +180,8 @@ final class ServerEntry extends ChangeNotifier {
     final address = email.trim();
     if (!address.contains('@')) return _go(const AskingEmail('That is not an email address.'));
     try {
-      _go(AskingCode(address, await door.requestCode(address)));
+      await door.requestCode(address);
+      _go(AskingCode(address));
     } on Refused catch (e) {
       _go(AskingEmail(e.message));
     }
@@ -196,9 +193,9 @@ final class ServerEntry extends ChangeNotifier {
     if (asking is! AskingCode) throw StateError('no code was asked for');
     final Session session;
     try {
-      session = await door.withCode(asking._otpId, code);
+      session = await door.withCode(asking.email, code);
     } on Refused catch (e) {
-      return _go(AskingCode(asking.email, asking._otpId, e.message));
+      return _go(AskingCode(asking.email, e.message));
     }
     store.write(session);
     await _open(session);

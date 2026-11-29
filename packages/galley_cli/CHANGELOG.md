@@ -16,6 +16,8 @@ It ships with the release that moves Galley's server to zonai (DESIGN D19).
   `linux-arm64`) or for this machine: zonai's build with its pinned native libraries, the front
   door, the canvas, a `run` script that keeps the two running together, and a Dockerfile.
 - PocketBase, its validator and their pins are gone from the CLI.
+- The canvas signs in to a galley on a server through zonai: the code is asked for by the
+  address it was mailed to.
 
 
 ## 0.3.12

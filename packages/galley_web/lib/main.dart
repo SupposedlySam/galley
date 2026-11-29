@@ -31,7 +31,7 @@ void main() {
           )
         : ServerCanvasApp(
             entry: ServerEntry(
-              ServerDoor.at(client, serverOf(Uri.base), galley),
+              ServerDoor(ZonaiConnection(serverOf(Uri.base), client: client), galley),
               const BrowserSessionStore(),
             ),
           ),

@@ -11,7 +11,7 @@ import 'session_store.dart';
 /// `localStorage`, so a reviewer who comes back tomorrow is still signed in. Rejected:
 /// `sessionStorage`, which forgets the sign-in with the tab, so every visit would mail another
 /// code. Rejected too: an HTTP-only cookie, which no script could read. The canvas sends the
-/// token as `Authorization` (PocketBase.send), so a script holds it whichever way it is kept.
+/// token as `Authorization` (galley_server's ZonaiConnection), so a script holds it whichever way it is kept.
 /// The page runs no script but its own: the canvas loads nothing from outside the server it is
 /// served from (DESIGN D14).
 ///
