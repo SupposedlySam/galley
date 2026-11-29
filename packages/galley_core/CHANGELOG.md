@@ -4,6 +4,15 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.4.0
+
+- Breaking: `Galley.file` answers a `FileAt`, the URL and the headers its fetch carries, not a
+  bare `Uri`. A galley on a server sends the user's token in `Authorization`, never in a URL
+  (DESIGN D19).
+- `Sha256.isName`: the one form a SHA-256 names bytes in, 64 lower-case hex digits, shared by
+  frame records, the server's judge and the client of its files.
+- `MemoryRoundFiles`: a round's files held in memory, for tests.
+
 ## 0.3.12
 
 - `FrameRecord.screenName`: what the app calls the frame's screen, for reviewers. Shown, never

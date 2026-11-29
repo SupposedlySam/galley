@@ -4,9 +4,9 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
-## Unreleased
+## 0.4.0
 
-It ships with the release that moves Galley's server to zonai (DESIGN D19).
+The release that moves Galley's server to zonai (DESIGN D19).
 
 - `galley host` runs Galley's zonai project, built from the source this CLI was resolved with
   and served by the pinned zonai, behind the front door. Its secrets are made on the first start

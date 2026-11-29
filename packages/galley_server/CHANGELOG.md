@@ -4,9 +4,9 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
-## Unreleased
+## 0.4.0
 
-It ships with the release that moves Galley's server to zonai (DESIGN D19), a minor release:
+The release that moves Galley's server to zonai (DESIGN D19), a minor release:
 it removes what a host of the PocketBase server ran.
 
 - Removed: PocketBase's schema and hooks (`lib/pocketbase`) and the `galley_validate`
@@ -18,7 +18,6 @@ it removes what a host of the PocketBase server ran.
   URL's path, not only at its root.
 - `MailSink` (`package:galley_server/mail_sink.dart`): an SMTP relay on loopback that keeps what
   it is sent, for `galley host` and for tests.
-
 
 ## 0.3.12
 

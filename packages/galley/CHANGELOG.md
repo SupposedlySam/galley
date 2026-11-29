@@ -4,6 +4,10 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.4.0
+
+- No changes. Released with `galley_cli` 0.4.0, which moves Galley's server to zonai (DESIGN D8).
+
 ## 0.3.12
 
 - `GalleyHost.screenNames`: what reviewers call the app's screens, by the uri a scenario lists,

@@ -4,9 +4,9 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
-## Unreleased
+## 0.4.0
 
-It ships with the release that moves Galley's server to zonai (DESIGN D19).
+The release that moves Galley's server to zonai (DESIGN D19).
 
 - The front door, a revali app: the canvas, the zonai requests Galley's clients make, and a
   round's bytes by their SHA-256, on one origin. A stranger's code request is answered as a

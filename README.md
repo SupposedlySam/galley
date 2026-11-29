@@ -4,7 +4,7 @@ A design-review canvas for Flutter apps. Every screen × state × device of an a
 a **frame**. Reviewers pin marks to widgets, the marks are answered, and the reviewers verify
 the answers. Rounds stack, and nothing is erased.
 
-**Status: 0.3.12, the local loop, its canvas, and a server.** Galley renders and records a round of
+**Status: 0.4.0, the local loop, its canvas, and a server on zonai.** Galley renders and records a round of
 frames from inside an app's own `flutter test`, and `galley_cli` keeps rounds and marks in a local
 galley: pack, mark, pull, answer, verify, with every mark carried into the next round. `galley
 serve` serves that galley on this machine, with the canvas, where its owner marks the round in a
@@ -18,6 +18,9 @@ out for a host ([docs/HOSTING.md](docs/HOSTING.md)). What is left: [the plan](do
 | [`galley_core`](packages/galley_core) | Pure Dart. Frame keys, frame trees, anchors and re-anchoring, marks, the round planner, frame records and the stored round. |
 | [`galley_cli`](packages/galley_cli) | Dart. The `galley` command: a local galley of rounds and marks. |
 | [`galley_web`](packages/galley_web) | Flutter web. The canvas `galley serve` serves. Not a dependency: it ships built, with each release that changes it. |
+| [`galley_server`](packages/galley_server) | Pure Dart. The judge a server's hooks call before every write, its rows, and the client the CLI and the canvas share. |
+| [`galley_zonai`](packages/galley_zonai) | Galley's server as a zonai project: its tables, member-scoped views, rules and hooks. Run by `galley host`, written out by `galley bundle`. |
+| [`galley_front`](packages/galley_front) | Dart. The server's front door: the canvas, the zonai requests Galley makes, and the frames' files, on one origin. |
 
 ## Adopting it
 
@@ -29,7 +32,7 @@ dev_dependencies:
     git:
       url: https://github.com/SupposedlySam/galley
       path: packages/galley
-      ref: v0.3.12
+      ref: v0.4.0
 ```
 
 Write one host in `test/`. It is the app's only Galley code:
@@ -107,7 +110,7 @@ dev_dependencies:
     git:
       url: https://github.com/SupposedlySam/galley
       path: packages/galley_cli
-      ref: v0.3.12
+      ref: v0.4.0
 ```
 
 Add `.galley/` to `.gitignore`. Otherwise the earlier rounds make every later round look as if
@@ -156,8 +159,8 @@ blank.
 
 ### A galley on a server
 
-For reviewers who are not at the owner's machine, a galley lives on a Galley server (DESIGN
-D15). `galley host` runs one on this machine, writing sign-in codes to a directory rather than
+For reviewers who are not at the owner's machine, a galley lives on a Galley server: zonai,
+behind Galley's front door (DESIGN D15, D19). `galley host` runs one on this machine, writing sign-in codes to a directory rather than
 mailing them, and serves the canvas at its root (the pinned release's, or `--web <dir>`).
 `galley bundle <dir>` writes the same server out for a Linux host, set by its environment, with
 its codes mailed through your relay: [docs/HOSTING.md](docs/HOSTING.md) hosts it on Fly.io.
@@ -218,6 +221,10 @@ dart format -l 100 packages
 (cd packages/galley_core && dart analyze && dart test)
 (cd packages/galley && flutter analyze && flutter test)
 (cd packages/galley_cli && dart analyze && dart test)
+(cd packages/galley_server && dart analyze && dart test)
+# These serve the zonai project for real: zonai on the PATH, or ZONAI naming it.
+(cd packages/galley_zonai && dart analyze && dart test)
+(cd packages/galley_front && dart analyze && dart test)
 (cd packages/galley_web && flutter analyze && flutter test)
 ```
 

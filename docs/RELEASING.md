@@ -7,7 +7,12 @@ patch. A released tag is never moved: a fix is the next patch.
 ## Every release
 
 1. Set `version:` in each package's `pubspec.yaml`, and the tag in the README's and the
-   adopting snippets' `ref:`.
+   adopting snippets' `ref:`. Set the same version on the path packages in the committed
+   lockfiles (`packages/galley_zonai/pubspec.lock`, `packages/galley_front/pubspec.lock`):
+   `galley bundle` and `galley host` build the server with `dart pub get --enforce-lockfile`,
+   which refuses a lock naming the old version (observed in 0.4.0, where the bundle's tests
+   caught it and the packages' own tests, which resolve without enforcing, did not). Check
+   with `dart pub get --enforce-lockfile --offline` in each.
 2. Add each package's `CHANGELOG.md` entry. A package with no change says so, and names the
    release it came with.
 3. Run the checks in `CLAUDE.md`, and `flutter test` in `packages/galley_web`.
