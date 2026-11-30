@@ -198,6 +198,10 @@ class _Stage extends StatelessWidget {
     final frame = session.current;
     final record = frame.record;
     final notes = [
+      if (record.after case final tap?)
+        // Said: a screen a tap changed must not pass for the screen as the app opens it.
+        'This is the screen after tapping ${_named(tap)}, as Galley captured it once it '
+            'settled.',
       for (final MapEntry(key: axis, value: asked) in session.differs.entries)
         // Said, not left to be noticed: the reviewer asked for this everywhere, and a
         // screen seen otherwise must not pass for one seen as asked.
@@ -315,12 +319,19 @@ class _Stage extends StatelessWidget {
     final said = switch (result) {
       Moved() => null,
       NotRendered(:final uri) => 'This goes to $uri, which this round did not render.',
+      // A tap a frame of this round shows the screen after moved there ([PreviewSession]).
+      // One that stayed was captured for another frame of the screen and not this one, or
+      // not captured at all, and the two are said apart.
+      StayedPut(lead: ChangesHere(after: _?)) =>
+        'Tapping ${_named(hotspot)} changes the screen in place. Galley captured what it '
+            'shows, but this round has no frame of it here.',
       StayedPut(lead: ChangesHere()) =>
-        'This changes the screen in place (a dialog, a sheet, a menu or its own state). Galley '
-            'did not capture what it shows.',
-      StayedPut(lead: StaysHere()) => 'Tapping this changed nothing Galley could see.',
+        'Tapping ${_named(hotspot)} changes the screen in place (a dialog, a sheet, a menu or '
+            'its own state). Galley did not capture what it shows.',
+      StayedPut(lead: StaysHere()) =>
+        'Tapping ${_named(hotspot)} changed nothing Galley could see.',
       StayedPut(lead: LeadUnknown(:final reason)) =>
-        'Galley does not know what this does: $reason.',
+        'Galley does not know what ${_named(hotspot)} does: $reason.',
       StayedPut(lead: LeadsTo()) => null,
     };
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
@@ -329,6 +340,11 @@ class _Stage extends StatelessWidget {
     }
   }
 }
+
+/// [hotspot] by its name ([tapName]), or "this", the one under the reviewer's cursor, when it
+/// has none. Named so a message read after the tap still says which tap it was about (asked
+/// for by the first adopting app).
+String _named(Hotspot hotspot) => tapName(hotspot, unnamed: 'this');
 
 class _Note extends StatelessWidget {
   const _Note(this.text, {super.key});

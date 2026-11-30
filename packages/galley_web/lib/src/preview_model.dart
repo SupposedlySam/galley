@@ -18,6 +18,14 @@ import 'package:material_ui/material_ui.dart';
 ///   names each axis that is not as chosen. Rejected: quietly showing the nearest, which would
 ///   let a reviewer believe they checked 2.0× text on a screen they saw at 1.0×.
 ///
+/// A third kind is not a variation at all: the screen after a tap that changed it in place
+/// ([FrameKey.afterAxis], DESIGN D23). A reviewer reaches it by tapping, as on the device, and
+/// leaves it by [back] or by moving on; it is never offered in [axes]. While it is shown, a
+/// variation chosen keeps it where the round has it: it outranks every axis but the screen's
+/// own state and variant, so a reviewer looking at an open menu who picks another device sees
+/// the menu open there, or on the nearest device that has it, said in [differs]. The screen's
+/// own state outranks it: a state the tap was never captured in shows as itself.
+///
 /// Pure, with no widgets: the page draws it and a test drives it.
 final class PreviewSession extends ChangeNotifier {
   /// A preview of [frames], round [n], opened on [start].
@@ -58,6 +66,9 @@ final class PreviewSession extends ChangeNotifier {
 
   /// The axes whose value in [current] is not the one asked for, each with the value asked
   /// for: empty when the frame is exactly what was asked.
+  ///
+  /// Never the tap a frame was captured after ([FrameKey.afterAxis]): the one asked for is
+  /// always the one shown ([_show]).
   Map<String, String> get differs => {
     for (final MapEntry(:key, :value) in _wanted.entries)
       if (_current.record.key.values[key] != value) key: value,
@@ -79,12 +90,15 @@ final class PreviewSession extends ChangeNotifier {
   List<RoundFrame> get screenFrames => _onScreen(_screenOf(_current));
 
   /// The axes other than the screen that the round's frames take more than one value on, in
-  /// the order [local] then the nearest-frame order: what a reviewer can change.
+  /// the order [local] then the nearest-frame order: what a reviewer can change. Not the tap
+  /// a frame was captured after, which is reached by tapping ([follow]).
   List<String> get axes {
     final values = <String, Set<String>>{};
     for (final f in frames) {
       for (final MapEntry(:key, :value) in f.record.key.values.entries) {
-        if (key != FrameKey.screenAxis) (values[key] ??= {}).add(value);
+        if (key != FrameKey.screenAxis && key != FrameKey.afterAxis) {
+          (values[key] ??= {}).add(value);
+        }
       }
     }
     return _ordered([
@@ -120,15 +134,25 @@ final class PreviewSession extends ChangeNotifier {
   }
 
   /// What a tap on [hotspot] does to the preview. A [LeadsTo] a screen the round rendered moves
-  /// there, and is remembered for [back]; anything else leaves the preview where it is and
-  /// says why ([Moved], [NotRendered], [StayedPut]).
+  /// there, and a [ChangesHere] the round captured moves to the frame of this one after it
+  /// (DESIGN D23); each is remembered for [back]. Anything else leaves the preview where it is
+  /// and says why ([Moved], [NotRendered], [StayedPut]).
   TapResult follow(Hotspot hotspot) => switch (hotspot.leads) {
     LeadsTo(:final uri) => switch (_screenAt(uri)) {
       final screen? => _moveTo(screen),
       null => NotRendered(uri),
     },
+    ChangesHere(:final after?) when _afterOf(after) != null => _changeTo(_afterOf(after)!),
     final lead => StayedPut(lead),
   };
+
+  RoundFrame? _afterOf(String after) =>
+      _byKey[_current.record.key.withValue(FrameKey.afterAxis, after)];
+
+  Moved _changeTo(RoundFrame after) {
+    _show(after, remember: true);
+    return Moved(_current);
+  }
 
   /// Whether there is a step to go [back] to.
   bool get canGoBack => _history.isNotEmpty;
@@ -141,6 +165,8 @@ final class PreviewSession extends ChangeNotifier {
     for (final axis in local) {
       if (previous.record.key.values[axis] case final v?) _wanted[axis] = v;
     }
+    // The tap it showed, or none: the screen as the app opened it is not the screen after a tap.
+    _askTapOf(previous);
     _notKept = const {};
     _show(_nearest(_screenOf(previous))!, remember: false);
   }
@@ -188,13 +214,28 @@ final class PreviewSession extends ChangeNotifier {
   void _show(RoundFrame f, {required bool remember}) {
     if (remember && f != _current) _history.add(_current);
     _current = f;
+    // The tap shown is the one asked for from here on, and none when none is shown: it is
+    // never asked for where it is not ([differs]).
+    _askTapOf(f);
     notifyListeners();
   }
 
+  /// Asks for the tap [f] was captured after, or for none when it was not.
+  void _askTapOf(RoundFrame f) {
+    if (f.record.key.values[FrameKey.afterAxis] case final after?) {
+      _wanted[FrameKey.afterAxis] = after;
+    } else {
+      _wanted.remove(FrameKey.afterAxis);
+    }
+  }
+
   /// The frame of [screen] nearest to [_wanted]: the one matching the most important axes, in
-  /// [local] then nearest-frame order, and among equals the first in the round.
+  /// [local], then the tap, then nearest-frame order, and among equals the first in the round.
+  ///
+  /// The tap is scored when none is asked for too, so the screen as the app opens it is
+  /// nearer than one a tap changed, whatever the round's order.
   RoundFrame? _nearest(String screen) {
-    final order = _ordered(_wanted.keys.toList());
+    final order = _ordered({..._wanted.keys, FrameKey.afterAxis}.toList());
     RoundFrame? best;
     List<bool>? bestScore;
     for (final f in _onScreen(screen)) {
@@ -219,7 +260,8 @@ final class PreviewSession extends ChangeNotifier {
   String? _screenAt(Uri uri) {
     String? found;
     for (final f in frames) {
-      if (!LandedAt(f.record.uri).isAt(uri)) continue;
+      // A frame captured after a tap is not where a tap to its screen lands (DESIGN D23).
+      if (f.record.after != null || !LandedAt(f.record.uri).isAt(uri)) continue;
       final screen = _screenOf(f);
       if (f.record.key.values['scenario'] == _wanted['scenario']) return screen;
       found ??= screen;
@@ -236,10 +278,10 @@ final class PreviewSession extends ChangeNotifier {
 
   static List<String> _ordered(List<String> axes) {
     int rank(String a) {
-      final l = local.indexOf(a);
+      final l = [...local, FrameKey.afterAxis].indexOf(a);
       if (l >= 0) return l;
       final g = _globalOrder.indexOf(a);
-      return g >= 0 ? local.length + g : local.length + _globalOrder.length;
+      return g >= 0 ? local.length + 1 + g : local.length + 1 + _globalOrder.length;
     }
 
     return axes..sort((a, b) {

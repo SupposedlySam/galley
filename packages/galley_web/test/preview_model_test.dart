@@ -274,4 +274,149 @@ void main() {
     p.back();
     expect(p.current.record.key.values['screen'], 'home');
   });
+
+  group('the screen after a tap that changes it in place (DESIGN D23)', () {
+    // Menu was captured after its tap on home's base state on both devices; Sheet on the
+    // Pixel 7 only. home's empty state has neither. Every after-frame is listed before the
+    // frame it was captured from, so no test passes by the round's order alone.
+    final menu = Hotspot(
+      id: 'lib/x.dart:2:2#0',
+      rect: const LogicalRect(0, 0, 10, 10),
+      label: 'Menu',
+      leads: ChangesHere.captured('aaaa000011112222'),
+    );
+    final sheet = Hotspot(
+      id: 'lib/x.dart:3:3#0',
+      rect: const LogicalRect(0, 0, 10, 10),
+      leads: ChangesHere.captured('bbbb000011112222'),
+    );
+    RoundFrame after(Hotspot tap, DeviceProfile on) => frameOf(
+      'home',
+      on,
+      more: {FrameKey.afterAxis: (tap.leads as ChangesHere).after!},
+      after: tap,
+    );
+    List<RoundFrame> round() => [
+      after(menu, pixel7),
+      after(menu, small),
+      after(sheet, pixel7),
+      for (final on in [pixel7, small])
+        for (final scenario in ['base', 'empty']) frameOf('home', on, scenario: scenario),
+      frameOf('settings', pixel7),
+      frameOf('settings', small),
+    ];
+    FrameKey home({DeviceProfile? on, String scenario = 'base', Hotspot? tapped}) => keyOf(
+      'home',
+      on ?? pixel7,
+      scenario: scenario,
+      more: {if (tapped != null) FrameKey.afterAxis: (tapped.leads as ChangesHere).after!},
+    );
+
+    test('a tap moves to the frame captured after it, and back returns from it', () {
+      final p = PreviewSession(1, round(), home());
+
+      expect(p.follow(menu), isA<Moved>());
+      expect(p.current.record.key, home(tapped: menu));
+      expect(p.current.record.after, menu);
+      expect(p.differs, isEmpty);
+      expect(p.notKept, isEmpty);
+      expect(p.canGoBack, isTrue);
+
+      p.back();
+      expect(p.current.record.key, home());
+      expect(p.current.record.after, isNull);
+      expect(p.canGoBack, isFalse);
+    });
+
+    test('the same tap on another device shows that device\'s capture of it', () {
+      final p = PreviewSession(1, round(), home(on: small));
+      p.follow(menu);
+      expect(p.current.record.key, home(on: small, tapped: menu));
+    });
+
+    test('a variation chosen on it keeps the tap where the round has it, and says where not', () {
+      final p = PreviewSession(1, round(), home());
+      p.follow(menu);
+      p.choose('device', small.id);
+      expect(p.current.record.key, home(on: small, tapped: menu));
+      expect(p.differs, isEmpty);
+
+      // Sheet was captured on the Pixel 7 only: what was tapped outranks the device, and the
+      // device not as asked is said.
+      p.back();
+      p.back();
+      expect(p.current.record.key, home(on: small));
+      p.choose('device', pixel7.id);
+      p.follow(sheet);
+      p.choose('device', small.id);
+      expect(p.current.record.key, home(tapped: sheet));
+      expect(p.differs, {'device': small.id});
+
+      // The screen's own state outranks the tap: the empty state was never tapped, and shows
+      // as itself, with nothing said to differ.
+      p.choose('scenario', 'empty');
+      expect(p.current.record.key, home(on: small, scenario: 'empty'));
+      expect(p.differs, isEmpty);
+    });
+
+    test('moving to another screen leaves the tap behind, and back brings it again', () {
+      final p = PreviewSession(1, round(), home());
+      p.follow(menu);
+      expect(p.follow(to('/settings')), isA<Moved>());
+      expect(p.current.record.key, keyOf('settings', pixel7));
+      expect(p.differs, isEmpty);
+
+      p.back();
+      expect(p.current.record.key, home(tapped: menu));
+      // And a tap back to home lands on home as the app opens it, not on a capture after a
+      // tap on it, though those come first in the round.
+      p.follow(to('/settings'));
+      expect(p.follow(to('/home')), isA<Moved>());
+      expect(p.current.record.key, home());
+    });
+
+    test('a tap whose capture the round lacks, or that was not captured, stays put', () {
+      final p = PreviewSession(1, round(), home(scenario: 'empty'));
+      // Captured, but not from this state.
+      expect(p.follow(menu), isA<StayedPut>());
+      expect(p.follow(doing(const ChangesHere())), isA<StayedPut>());
+      expect(p.current.record.key, home(scenario: 'empty'));
+      expect(p.canGoBack, isFalse);
+    });
+
+    test('is never where a tap to a uri lands, though it shows that uri alone', () {
+      // A capture after a tap that put a query on the uri: no frame of the screen as the app
+      // opens it shows that uri, and a tap to it is not taken there.
+      final frames = [
+        frameOf(
+          'home',
+          pixel7,
+          uri: Uri.parse('/home?menu=open'),
+          more: {FrameKey.afterAxis: 'aaaa000011112222'},
+          after: menu,
+        ),
+        frameOf('home', pixel7),
+        frameOf('settings', pixel7),
+      ];
+      final p = PreviewSession(1, frames, keyOf('settings', pixel7));
+      expect(p.follow(to('/home?menu=open')), isA<NotRendered>());
+      expect(p.current.record.key, keyOf('settings', pixel7));
+      // Positive control: the uri of the screen as the app opens it is followed.
+      expect(p.follow(to('/home')), isA<Moved>());
+    });
+
+    test('is not a variation to choose', () {
+      final p = PreviewSession(1, round(), home());
+      expect(p.axes, ['scenario', 'device']);
+      expect(p.axes, isNot(contains(FrameKey.afterAxis)));
+    });
+
+    test('a link from elsewhere opens on it, and a step back leaves it', () {
+      final p = PreviewSession(1, round(), keyOf('settings', pixel7));
+      expect(p.show(home(tapped: menu)), isTrue);
+      expect(p.current.record.key, home(tapped: menu));
+      p.choose('device', small.id);
+      expect(p.current.record.key, home(on: small, tapped: menu));
+    });
+  });
 }

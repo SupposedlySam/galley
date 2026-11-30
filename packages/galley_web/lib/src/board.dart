@@ -7,7 +7,10 @@ import 'package:galley_core/galley_core.dart';
 ///   A screen's id is its path in the app, so that segment is the part of the app it is in.
 /// - A **state** is a column: one screen in one scenario. Its frames are the same state on each
 ///   device, text scale or theme, side by side, so the variants of one state are compared
-///   without looking across the board.
+///   without looking across the board. The screen after a tap that changed it in place is a
+///   state too (DESIGN D23): its own column, beside the screen's, headed with what was tapped.
+///   Rejected: a caption on the tile, which would put a menu open beside the screen with it
+///   shut in one column, where they read as one state on two devices.
 /// - Rows and columns are in the order the round lists its frames: the app's plan, which put
 ///   them in an order a person chose. Rejected: sorting by name, which puts `bloom.tins` before
 ///   `bloom` and spreads one flow's states in the alphabet's order instead of the app's.
@@ -156,12 +159,19 @@ final class Board {
 
   /// The column [key]'s frame is in, by id: what groups it.
   static String _stateOf(FrameKey key) =>
-      [?key.values['screen'], ?key.values['scenario']].join(' · ');
+      [?key.values['screen'], ?key.values['scenario'], ?key.values[FrameKey.afterAxis]].join(' · ');
 
-  /// The column's heading: the screen as the reviewer knows it, then the scenario.
+  /// The column's heading: the screen as the reviewer knows it, then the scenario, then the
+  /// tap it was captured after. The tap by its label, or its id when the app gave it none, so
+  /// two such columns are told apart; by the key's value when the board lacks the frame.
   static String _stateName(FrameKey key, FrameRecord? record) => [
     if (key.values['screen'] case final id?) record == null ? id : screenName(record),
     ?key.values['scenario'],
+    if (key.values[FrameKey.afterAxis] case final after?)
+      'after tapping ${switch (record?.after) {
+        final tap? => tapName(tap, unnamed: tap.id),
+        null => after,
+      }}',
   ].join(' · ');
 
   /// What a reviewer calls [record]'s screen: the name the app gave it, or `home` for the app's
@@ -206,8 +216,15 @@ final class Board {
 
   static const _deviceAxis = 'device';
 
-  static const _stateAxes = {'screen', 'scenario'};
+  static const _stateAxes = {'screen', 'scenario', FrameKey.afterAxis};
 }
+
+/// [tap] as a reviewer knows it: what a screen reader says for it, quoted, or [unnamed] when
+/// it says nothing.
+String tapName(Hotspot tap, {required String unnamed}) => switch (tap.label) {
+  final label? => '\u201c$label\u201d',
+  null => unnamed,
+};
 
 /// One flow: its states left to right.
 final class BoardRow {

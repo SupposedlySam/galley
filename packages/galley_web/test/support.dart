@@ -38,6 +38,7 @@ FrameRecord recordOf(
   String? screenName,
   Uri? uri,
   List<Hotspot>? hotspots,
+  Hotspot? after,
 }) => FrameRecord(
   key: key,
   scenario: key.values['scenario']!,
@@ -51,6 +52,7 @@ FrameRecord recordOf(
   image: image,
   pixels: pixels,
   hotspots: hotspots,
+  after: after,
 );
 
 /// A frame of [screen] on [on], with no tree, named [screenName] by the host when given.
@@ -61,12 +63,16 @@ RoundFrame frameOf(
   Map<String, String> more = const {},
   String? screenName,
   Uri? uri,
+  Hotspot? after,
+  List<Hotspot>? hotspots,
 }) => RoundFrame(
   recordOf(
     keyOf(screen, on, scenario: scenario, more: more),
     on,
     screenName: screenName,
     uri: uri,
+    after: after,
+    hotspots: hotspots,
   ),
   null,
 );
@@ -93,6 +99,7 @@ Map<String, Object?> roundFiles(
   bool images = false,
   Map<FrameKey, String> pixels = const {},
   Map<FrameKey, List<Hotspot>> hotspots = const {},
+  Map<FrameKey, Hotspot> after = const {},
 }) {
   final records = [for (final (i, _) in keys.indexed) 'records/$i.json'];
   return {
@@ -107,6 +114,7 @@ Map<String, Object?> roundFiles(
         image: images || pixels.containsKey(k) ? 'frames/$i.png' : null,
         pixels: pixels[k],
         hotspots: hotspots[k],
+        after: after[k],
       ).toJson(),
       'trees/$i.json': treeWithButton(pixel7).toJson(),
     },

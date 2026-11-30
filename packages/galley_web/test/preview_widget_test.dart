@@ -281,10 +281,97 @@ void main() {
       expect(shownKey(tester), home(), reason: id);
     }
     expect(said, [
-      startsWith('This changes the screen in place'),
+      'Tapping this changes the screen in place (a dialog, a sheet, a menu or its own state). '
+          'Galley did not capture what it shows.',
       'This goes to /checkout, which this round did not render.',
       'Tapping this changed nothing Galley could see.',
     ]);
+  });
+
+  group('the screen after a tap that changes it in place (DESIGN D23)', () {
+    final menu = spot(
+      'menu#0',
+      const LogicalRect(20, 400, 200, 40),
+      ChangesHere.captured('cccc000011112222'),
+      label: 'Menu',
+    );
+    final guide = spot(
+      'guide#0',
+      const LogicalRect(20, 520, 200, 40),
+      const StaysHere(),
+      label: 'Brew guide',
+    );
+    final opened = home().withValue(FrameKey.afterAxis, 'cccc000011112222');
+    final notFollowed = spot(
+      'inside#0',
+      const LogicalRect(20, 460, 200, 40),
+      const LeadUnknown('not followed: Galley follows the taps of a screen as the app opens it'),
+      label: 'Espresso',
+    );
+    FakeGalley api({bool captured = true}) => FakeGalley(
+      files: roundFiles(
+        [home(), if (captured) opened],
+        hotspots: {
+          home(): [menu, guide],
+          opened: [notFollowed],
+        },
+        after: {opened: menu},
+      ),
+    );
+    String? note(WidgetTester tester) => switch (find
+        .descendant(of: find.byKey(const ValueKey('preview note 0')), matching: find.byType(Text))
+        .evaluate()
+        .toList()) {
+      [final e] => (e.widget as Text).data,
+      _ => null,
+    };
+
+    testWidgets('a tap shows it, says what was tapped, and back returns', (tester) async {
+      await pumpCanvas(tester, api());
+      await preview(tester, home());
+      expect(note(tester), isNull);
+
+      await tapHotspot(tester, 'menu#0');
+      expect(shownKey(tester), opened);
+      expect(snack(tester), isNull);
+      expect(
+        note(tester),
+        'This is the screen after tapping \u201cMenu\u201d, as Galley captured it once it settled.',
+      );
+      // Its own taps say they were not followed, naming what was tapped.
+      await tapHotspot(tester, 'inside#0');
+      expect(shownKey(tester), opened);
+      expect(
+        snack(tester),
+        'Galley does not know what \u201cEspresso\u201d does: not followed: Galley follows the '
+        'taps of a screen as the app opens it.',
+      );
+
+      await tester.tap(find.byKey(const ValueKey('preview back')));
+      await tester.pump();
+      expect(shownKey(tester), home());
+      expect(note(tester), isNull);
+    });
+
+    testWidgets('a tap that changed nothing says so, by name', (tester) async {
+      await pumpCanvas(tester, api());
+      await preview(tester, home());
+      await tapHotspot(tester, 'guide#0');
+      expect(shownKey(tester), home());
+      expect(snack(tester), 'Tapping \u201cBrew guide\u201d changed nothing Galley could see.');
+    });
+
+    testWidgets('a capture the round lacks is said, and the preview stays', (tester) async {
+      await pumpCanvas(tester, api(captured: false));
+      await preview(tester, home());
+      await tapHotspot(tester, 'menu#0');
+      expect(shownKey(tester), home());
+      expect(
+        snack(tester),
+        'Tapping \u201cMenu\u201d changes the screen in place. Galley captured what it shows, but '
+        'this round has no frame of it here.',
+      );
+    });
   });
 
   testWidgets('every tap the preview cannot follow is kept as a place tried, once each, and '

@@ -116,6 +116,66 @@ void main() {
     });
   });
 
+  group('the screen after a tap (DESIGN D23)', () {
+    final menu = Hotspot(
+      id: 'lib/x.dart:2:2#0',
+      rect: const LogicalRect(0, 0, 10, 10),
+      label: 'Menu',
+      leads: ChangesHere.captured('aaaa000011112222'),
+    );
+    final sheet = Hotspot(
+      id: 'lib/x.dart:3:3#0',
+      rect: const LogicalRect(0, 0, 10, 10),
+      leads: ChangesHere.captured('bbbb000011112222'),
+    );
+    RoundFrame after(Hotspot tap, DeviceProfile on) => frameOf(
+      'home',
+      on,
+      more: {FrameKey.afterAxis: (tap.leads as ChangesHere).after!},
+      after: tap,
+    );
+    // As the packer writes them: each frame, then the screens after its taps.
+    final board = Board.of([
+      frameOf('home', pixel7),
+      after(menu, pixel7),
+      after(sheet, pixel7),
+      frameOf('home', small),
+      after(menu, small),
+      frameOf('settings', pixel7),
+    ]);
+
+    test('is a column of its own beside its screen, headed with what was tapped', () {
+      expect(
+        [for (final c in board.rows.first.columns) c.state],
+        [
+          'home · base',
+          'home · base · after tapping \u201cMenu\u201d',
+          // Unnamed by the app: its id, so two such taps are still told apart.
+          'home · base · after tapping lib/x.dart:3:3#0',
+        ],
+      );
+      expect(board.rows[1].columns.single.state, 'settings · base');
+      expect(
+        [for (final t in board.rows.first.columns[1].tiles) t.frame.record.key],
+        [after(menu, pixel7).record.key, after(menu, small).record.key],
+      );
+    });
+
+    test('is never a caption: the column says it', () {
+      expect(board.varying, ['device']);
+      expect(board.rows.first.columns[1].tiles.map((t) => t.caption), ['Pixel 7', 'Small phone']);
+    });
+
+    test('is named with its tap, and by its value when the board lacks it', () {
+      expect(
+        board.nameOf(after(menu, pixel7).record.key),
+        'home · base · after tapping \u201cMenu\u201d · pixel-7',
+      );
+      final gone = keyOf('home', pixel7, more: {FrameKey.afterAxis: 'cccc000011112222'});
+      expect(board.nameOf(gone), 'home · base · after tapping cccc000011112222 · pixel-7');
+    });
+  });
+
   test('a flow is the first segment of the screen, or says there is no screen', () {
     expect(Board.flowOf(FrameKey({'screen': 'bloom.staff.packing'})), 'bloom');
     expect(Board.flowOf(FrameKey({'screen': 'bloom'})), 'bloom');
