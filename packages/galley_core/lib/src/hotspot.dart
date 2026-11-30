@@ -1,3 +1,4 @@
+import 'frame_key.dart';
 import 'geometry.dart';
 import 'json.dart';
 
@@ -58,7 +59,8 @@ final class Hotspot {
   String get described {
     final does = switch (leads) {
       LeadsTo(:final uri) => 'goes to $uri',
-      ChangesHere() => 'changes this screen (Galley did not capture how)',
+      ChangesHere(after: null) => 'changes this screen (Galley did not capture how)',
+      ChangesHere() => 'changes this screen',
       StaysHere() => 'changes nothing Galley could see',
       LeadUnknown(:final reason) => 'not known: $reason',
     };
@@ -82,8 +84,13 @@ sealed class Lead {
     final to = r.optionalString('to');
     final unknown = r.optionalString('unknown');
     final same = r.optionalString('same');
+    final after = r.optionalString('after');
+    if (after != null && same != 'changed') {
+      throw FormatException('$context: "after" is only for a lead whose "same" is "changed"');
+    }
     return switch ((to, same, unknown)) {
       (final String uri, null, null) => LeadsTo(Uri.parse(uri)),
+      (null, 'changed', null) when after != null => _captured(after, context),
       (null, 'changed', null) => const ChangesHere(),
       (null, 'unchanged', null) => const StaysHere(),
       (null, null, final String why) => LeadUnknown(why),
@@ -92,6 +99,14 @@ sealed class Lead {
         'required',
       ),
     };
+  }
+
+  static ChangesHere _captured(String after, String context) {
+    try {
+      return ChangesHere.captured(after);
+    } on ArgumentError catch (e) {
+      throw FormatException('$context.after: ${e.message}');
+    }
   }
 
   /// The JSON form [Lead.fromJson] reads.
@@ -114,13 +129,33 @@ final class LeadsTo extends Lead {
 }
 
 /// The router stayed where it was, and what was drawn changed: a dialog, a sheet, a menu, a
-/// page pushed without a uri, or the screen's own state. What it showed is not captured.
+/// page pushed without a uri, or the screen's own state.
+///
+/// What it showed is a frame of its own when it was captured (DESIGN D23): the frame tapped,
+/// with [FrameKey.afterAxis] set to [after]. Not captured in a round packed before 0.5.11, or
+/// by a host that turned it off, and then [after] is null and the canvas says so.
 final class ChangesHere extends Lead {
-  /// Changes the screen in place.
-  const ChangesHere();
+  /// Changes the screen in place, and what it showed was not captured.
+  const ChangesHere() : after = null;
+
+  /// Changes the screen in place, and what it showed is the frame whose [FrameKey.afterAxis]
+  /// is [after]. Throws an [ArgumentError] when [after] cannot be a key's value
+  /// ([FrameKey.isValidId]).
+  ChangesHere.captured(String this.after) {
+    if (!FrameKey.isValidId(after!)) {
+      throw ArgumentError.value(after, 'after', 'cannot be a frame key\'s value');
+    }
+  }
+
+  /// The value of [FrameKey.afterAxis] on the frames that show what it changed to, or null when
+  /// that was not captured.
+  ///
+  /// The same on every frame of a screen, as the hotspot's id is: each frame's own capture is
+  /// its key with this added, on its own device, text size, theme and language.
+  final String? after;
 
   @override
-  JsonMap toJson() => {'same': 'changed'};
+  JsonMap toJson() => {'same': 'changed', 'after': ?after};
 
   @override
   String toString() => 'changes this screen';

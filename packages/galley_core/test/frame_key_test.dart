@@ -18,6 +18,14 @@ void main() {
     expect(a['screen'], 'home', reason: 'withValue copies');
   });
 
+  test('without drops an axis, and leaves a key it is not on as it is', () {
+    final after = FrameKey({'screen': 'home', 'after': 'a1'});
+    expect(after.without(FrameKey.afterAxis), FrameKey({'screen': 'home'}));
+    expect(FrameKey({'screen': 'home'}).without('after'), FrameKey({'screen': 'home'}));
+    expect(after['after'], 'a1', reason: 'without copies');
+    expect(() => FrameKey({'screen': 'home'}).without('screen'), throwsArgumentError);
+  });
+
   for (final bad in [
     '',
     'screen',

@@ -58,6 +58,31 @@ void main() {
       );
     });
 
+    test('a change in place says the frame it was captured in, by the after axis', () {
+      final captured = Hotspot.fromJson(_spot(ChangesHere.captured('a1')).toJson(), 'h');
+      expect((captured.leads as ChangesHere).after, 'a1');
+      expect(_spot(ChangesHere.captured('a1')).toJson()['leads'], {
+        'same': 'changed',
+        'after': 'a1',
+      });
+      // Not captured (a round before 0.5.11, or a host that turned it off): said, never empty.
+      final not = Hotspot.fromJson(_spot(const ChangesHere()).toJson(), 'h');
+      expect((not.leads as ChangesHere).after, isNull);
+      expect(_spot(const ChangesHere()).toJson()['leads'], {'same': 'changed'});
+      expect(_spot(ChangesHere.captured('a1')).described, 'Go: changes this screen');
+      // What a key cannot hold, and an after on any other lead, are refused.
+      for (final bad in <Map<String, Object?>>[
+        {'same': 'changed', 'after': 'a;b'},
+        {'same': 'changed', 'after': ''},
+        {'same': 'unchanged', 'after': 'a1'},
+        {'to': '/a', 'after': 'a1'},
+        {'unknown': 'x', 'after': 'a1'},
+      ]) {
+        expect(() => Lead.fromJson(bad, 'l'), throwsFormatException, reason: '$bad');
+      }
+      expect(() => ChangesHere.captured('a b'), throwsArgumentError);
+    });
+
     test('a label is optional; an empty id is refused', () {
       expect(Hotspot.fromJson(_spot(const StaysHere(), label: null).toJson(), 'h').label, isNull);
       expect(
@@ -101,6 +126,65 @@ void main() {
     test('an error record has none: its render failed', () {
       expect(() => _record(status: FrameStatus.error, hotspots: const []), throwsArgumentError);
       expect(_record(status: FrameStatus.error).hotspots, isNull);
+    });
+  });
+
+  group('FrameRecord.after', () {
+    FrameRecord after({FrameKey? key, Hotspot? tapped}) => FrameRecord(
+      key: key ?? FrameKey({'screen': 'home', 'after': 'a1'}),
+      scenario: 'base',
+      uri: Uri.parse('/home'),
+      landing: LandedAt(Uri.parse('/home')),
+      status: FrameStatus.rendered,
+      device: DeviceProfile.pixel7,
+      essential: true,
+      after: tapped,
+    );
+    final tap = _spot(ChangesHere.captured('a1'), label: 'Add a coffee');
+
+    test('names the tap it shows the screen after, and the frame it was tapped on', () {
+      final back = FrameRecord.fromJson(after(tapped: tap).toJson(), 'r');
+      expect(back.after!.id, tap.id);
+      expect(back.after!.label, 'Add a coffee');
+      expect(back.before, FrameKey({'screen': 'home'}));
+      // A frame no tap made: neither.
+      expect(_record().after, isNull);
+      expect(_record().before, isNull);
+      expect(_record().toJson(), isNot(contains('after')));
+    });
+
+    test('its key and its tap agree, or it is refused', () {
+      // The population: each way they can disagree.
+      final cases = <String, (FrameKey, Hotspot?)>{
+        'an after key with no tap': (FrameKey({'screen': 'home', 'after': 'a1'}), null),
+        'a tap with no after key': (FrameKey({'screen': 'home'}), tap),
+        'another after': (FrameKey({'screen': 'home', 'after': 'b2'}), tap),
+        'a tap that does not change the screen': (
+          FrameKey({'screen': 'home', 'after': 'a1'}),
+          _spot(const StaysHere()),
+        ),
+        'a tap that changed nothing, on a frame as the app opens it': (
+          FrameKey({'screen': 'home'}),
+          _spot(const StaysHere()),
+        ),
+        'a change not captured': (
+          FrameKey({'screen': 'home', 'after': 'a1'}),
+          _spot(const ChangesHere()),
+        ),
+      };
+      for (final MapEntry(key: why, value: (key, tapped)) in cases.entries) {
+        expect(
+          () => after(key: key, tapped: tapped),
+          throwsArgumentError,
+          reason: why,
+        );
+        final json = after(tapped: tap).toJson()
+          ..['key'] = '$key'
+          ..remove('after');
+        if (tapped != null) json['after'] = tapped.toJson();
+        expect(() => FrameRecord.fromJson(json, 'r'), throwsFormatException, reason: why);
+      }
+      expect(after(tapped: tap).after, isNotNull, reason: 'the agreeing one is kept');
     });
   });
 }

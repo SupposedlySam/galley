@@ -68,6 +68,11 @@ final class FrameKey {
 
   final String _canonicalForm;
 
+  /// The axis that says which tap a frame shows its screen after (DESIGN D23): absent on a
+  /// frame as the app opens it, and on a frame of the screen after a tap that changed it in
+  /// place, the [ChangesHere.after] of that tap. Set by Galley, never by a host.
+  static const afterAxis = 'after';
+
   /// Whether [id] may be an axis id or a value id: letters, digits, `_`, `-` and `.`.
   ///
   /// `=` and `;` are the canonical form's separators, so they are excluded. So is
@@ -79,6 +84,11 @@ final class FrameKey {
 
   /// A copy with [axis] set to [value].
   FrameKey withValue(String axis, String value) => FrameKey({...values, axis: value});
+
+  /// A copy without [axis]: this key itself when it has none. Throws an [ArgumentError] when
+  /// [axis] is its only one, since a key needs an axis.
+  FrameKey without(String axis) =>
+      values.containsKey(axis) ? FrameKey({...values}..remove(axis)) : this;
 
   @override
   bool operator ==(Object other) => other is FrameKey && other._canonicalForm == _canonicalForm;

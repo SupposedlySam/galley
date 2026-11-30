@@ -155,6 +155,7 @@ final class FrameRecord {
     this.pixels,
     this.tree,
     List<Hotspot>? hotspots,
+    this.after,
   }) : errors = List.unmodifiable(errors),
        findings = List.unmodifiable(findings),
        hotspots = hotspots == null ? null : List.unmodifiable(hotspots) {
@@ -173,6 +174,17 @@ final class FrameRecord {
     }
     if (digest != null && !Sha256.isName(digest)) {
       throw ArgumentError.value(digest, 'pixels', 'is not a SHA-256 in lower-case hex');
+    }
+    final afterValue = key[FrameKey.afterAxis];
+    final tapped = switch (after?.leads) {
+      ChangesHere(after: final a?) => a,
+      _ => null,
+    };
+    if (afterValue != tapped || (after == null) != (afterValue == null)) {
+      throw ArgumentError(
+        'frame $key: shows the screen after ${after == null ? 'no tap' : 'tap ${after!.id}'}, '
+        'which changed it to ${tapped ?? 'nothing captured'}; the key and the tap must agree',
+      );
     }
     if (screenName case final n? when n.trim().isEmpty) {
       throw ArgumentError('frame $key: a screen name that is blank');
@@ -206,6 +218,7 @@ final class FrameRecord {
         pixels: r.optionalString('pixels'),
         tree: r.optionalString('tree'),
         hotspots: r.readOptionalList('hotspots', Hotspot.fromJson),
+        after: r.readOptional('after', Hotspot.fromJson),
       );
     } on ArgumentError catch (e) {
       throw FormatException('$context: ${e.message}');
@@ -268,6 +281,14 @@ final class FrameRecord {
   /// frame recorded with nothing to tap, never one not recorded.
   final List<Hotspot>? hotspots;
 
+  /// The tap whose change this frame shows (DESIGN D23), as the frame it was tapped on had it,
+  /// or null for a frame as the app opens it. A [ChangesHere] whose [ChangesHere.after] is
+  /// this frame's [FrameKey.afterAxis]: the record refuses any other.
+  final Hotspot? after;
+
+  /// The frame [after] was tapped on, or null for a frame no tap made.
+  FrameKey? get before => after == null ? null : key.without(FrameKey.afterAxis);
+
   /// The JSON form [FrameRecord.fromJson] reads.
   JsonMap toJson() => {
     'key': key.toString(),
@@ -284,5 +305,6 @@ final class FrameRecord {
     if (pixels != null) 'pixels': pixels,
     if (tree != null) 'tree': tree,
     if (hotspots case final h?) 'hotspots': [for (final s in h) s.toJson()],
+    if (after case final a?) 'after': a.toJson(),
   };
 }
