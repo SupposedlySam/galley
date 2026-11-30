@@ -184,7 +184,9 @@ Galley's clients make, and never a superuser's sign-in, whose token would pass e
 - The `linux-arm64` bundle of 0.5.1 ran on 2026-11-29 in an arm64 Debian 12 VM (qemu, not a
   host), with a debugging mail relay: `/readyz` ok, `/status` 200, `/version` 0.5.1, a code
   mailed and signed in with, a galley made, a round of 20 files pushed and pulled, and a
-  frame refused to a stranger (401). It has not run on an arm64 host.
+  frame refused to a stranger (401). The same day it went live on the first adopter's arm64
+  host (an Ampere machine): `/version` 0.5.1, `/readyz` ok, and `/status` 200 with
+  zonai and the relay both well.
 - Backups are Fly's daily snapshots of the volume, and nothing else.
 - Only an owner in `GALLEY_OWNERS` makes a galley. An owner can still fill the disk: there
   is no quota on rounds (DESIGN D15).
