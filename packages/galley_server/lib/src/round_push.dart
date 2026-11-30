@@ -127,10 +127,9 @@ final class RoundPush {
     for (var attempt = 1; ; attempt++) {
       final marks = (await galley.marks()).whole;
       // A mark raised here on the screen after a tap does not record the tap; its round does.
-      final carried = round.carryAll(
-        [for (final m in marks) m.carried],
-        tapOf: await tapsOf(marks, galley.round),
-      );
+      final carried = round.carryAll([
+        for (final m in marks) m.carried,
+      ], tapOf: await tapsOf(marks, galley.round));
       try {
         await store.finishRound(id, Placements(carried));
         return (number: number, carried: carried, resumed: resumed);
