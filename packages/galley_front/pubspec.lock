@@ -239,14 +239,14 @@ packages:
       path: "../galley_core"
       relative: true
     source: path
-    version: "0.5.1"
+    version: "0.5.2"
   galley_server:
     dependency: "direct main"
     description:
       path: "../galley_server"
       relative: true
     source: path
-    version: "0.5.1"
+    version: "0.5.2"
   glob:
     dependency: transitive
     description:

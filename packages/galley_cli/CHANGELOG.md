@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.2
+
+- Fixed: `galley push` of more than about 120 files stopped at the server's rate limit, and
+  needed `--resume`. It writes the rows a hundred to a request, and waits out a limit's whole
+  minute (`galley_server` 0.5.2). Push to a server of 0.5.2: one of 0.5.1 refuses the rows
+  (`nothing is here`). A push of 0.5.1 still works against a server of 0.5.2.
+- `galley bundle`'s `run` names `GALLEY_ZONAI_PORT` in its header.
+
 ## 0.5.1
 
 - `galley bundle` records Galley's release in `bundle.json` (`"galley"`).

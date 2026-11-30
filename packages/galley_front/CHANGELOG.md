@@ -4,6 +4,15 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.2
+
+- `POST /db/many` passes, only for the `files` table and at most a hundred rows: a push's file
+  rows. zonai counts a `createMany` as one create, so open to every table it would let one
+  client write a thousand marks in one of a minute's creates.
+- Fixed: an upload whose check met zonai's limit was answered 502, which a push does not retry,
+  so it stopped. It is answered 429 with `Retry-After: 60`, and the door no longer waits on the
+  caller's behalf, which held one request for two waits.
+
 ## 0.5.1
 
 - `GET /version` answers `{"galley": "<version>"}`, so an operator who redeployed can see

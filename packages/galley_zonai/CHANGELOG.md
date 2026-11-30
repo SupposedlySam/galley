@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.2
+
+- No rule or limit changed. `GalleyRateLimits` says how a push is counted now: its file rows a
+  hundred to a create, and each upload's check as reads.
+- A test against the served project writes 250 file rows, more than a minute's 120 creates,
+  with no wait: zonai counts a `createMany` once, and its rules and hooks take one for `files`.
+
 ## 0.5.1
 
 - No changes. Released with `galley_front` 0.5.1, which says which release is running

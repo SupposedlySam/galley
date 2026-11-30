@@ -4,6 +4,18 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.2
+
+- Fixed: a push of more than about 120 files met the server's limit of 120 creates a minute and
+  stopped, since it wrote each file's row in its own request (seen on 2026-11-29: 467 files,
+  three `--resume`s). It writes them all before any bytes, a hundred to a `POST /db/many`, which
+  zonai counts once; a resumed push writes only the rows that are missing.
+- Fixed: a request that met a limit waited at most 30 seconds, and a window lasts 60, so a push
+  could stop "busy" one wait short of finishing. It waits out the whole window.
+- `GalleyStore.addFile` is `addFiles`, a list. No app's host calls it (DESIGN D8).
+- `ZonaiTables.createMany`, and `ZonaiConnection`'s `longestWait`. A limit met is refused with
+  `ZonaiRefusals.busy`, which `ZonaiRefusals.isBusy` reads.
+
 ## 0.5.1
 
 - No changes. Released with `galley_front` 0.5.1, which says which release is running
