@@ -89,6 +89,7 @@ What each setting does:
 | `GALLEY_MAIL_FROM`, `_NAME` | The sender. The address is required with a relay. |
 | `GALLEY_PROXY_HEADER` | The header the proxy names the client in (below). |
 | `GALLEY_DATA`, `GALLEY_HTTP` | Where the data is kept (`/data` in the image), and what to listen on (`0.0.0.0:8080`). |
+| `GALLEY_ZONAI_PORT` | The port zonai listens on, on `127.0.0.1` only, behind the front door (`8090`). On a machine that runs other services, set it to a free port: zonai cannot share one. |
 | `JWT_SECRET`, `PASSWORD_SECRET` | zonai's own. Left unset, they are made on the first start and kept in `/data/secrets.env`, readable by the server only, so a sign-in outlives a restart. Set both as secrets to choose them. |
 
 A setting the server cannot read stops it, naming the setting, in `fly logs`. A setting left out
