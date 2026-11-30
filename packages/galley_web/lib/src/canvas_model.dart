@@ -401,7 +401,7 @@ final class Shown extends CanvasState {
   /// The marks drawn on [frame]: placed in this round, on a widget there.
   List<PlacedMark> pinnedOn(FrameKey frame) => [
     for (final m in marks)
-      if (m.round == n && m.mark.frame == frame && m.carried.pin != null) m,
+      if (m.round == n && m.carried.frame == frame && m.carried.pin != null) m,
   ];
 
   /// Why [m] is not drawn on this round, or null when it is.

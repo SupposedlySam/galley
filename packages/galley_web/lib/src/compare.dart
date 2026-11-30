@@ -47,7 +47,8 @@ class _CompareState extends State<Compare> {
   Widget build(BuildContext context) {
     final m = widget.mark;
     final shown = widget.shown;
-    final now = shown.round.round.frame(m.mark.frame)?.record;
+    // Where it is now, which is not where it was raised when the tap it follows moved (D23).
+    final now = shown.round.round.frame(m.carried.frame)?.record;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -83,7 +84,7 @@ class _CompareState extends State<Compare> {
               ),
               // A mark drawn on the round is on a frame of it with a box; anything else is a
               // round and a placement that disagree, said rather than drawn as nothing.
-              _ => _Missing('round ${shown.n} does not place it on frame ${m.mark.frame}'),
+              _ => _Missing('round ${shown.n} does not place it on frame ${m.carried.frame}'),
             },
           ),
         ),

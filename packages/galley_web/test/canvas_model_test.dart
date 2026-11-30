@@ -312,6 +312,18 @@ void main() {
         );
       },
     );
+
+    test('draws a mark in the frame it is in now, not the frame it was raised on (DESIGN '
+        'D23)', () async {
+      final round = await StoredRound.read(MemoryRoundFiles(roundFiles([home])));
+      // Raised on the screen after a tap whose line moved since: in this round it is on home.
+      final raisedOn = keyOf('home', pixel7, more: {FrameKey.afterAxis: 'line40'});
+      final m = buttonMark('moved', raisedOn);
+      final marks = [PlacedMark(2, Carried(m, const Raised(), m.anchor, frame: home), raisedIn: 1)];
+      final shown = Shown(2, round, Board.of(round.frames), GalleyMarks(marks));
+      expect(shown.pinnedOn(home).map((p) => p.mark.id), ['moved']);
+      expect(shown.pinnedOn(raisedOn), isEmpty);
+    });
   });
 
   group('the queue', () {

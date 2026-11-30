@@ -246,7 +246,7 @@ class CommentList extends StatelessWidget {
             shown: shown,
             onTap: () {
               model.select(m.mark.id);
-              onShow(m.mark.frame);
+              onShow(m.carried.frame);
             },
           ),
       ],
@@ -617,7 +617,7 @@ class _ThreadState extends State<Thread> {
               child: Align(
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
-                  onPressed: () => widget.onShow(mark.frame),
+                  onPressed: () => widget.onShow(widget.mark.carried.frame),
                   icon: const Icon(Icons.center_focus_strong_outlined, size: 18),
                   label: Text(widget.showLabel, overflow: TextOverflow.ellipsis),
                 ),
@@ -627,7 +627,7 @@ class _ThreadState extends State<Thread> {
               IconButton(
                 key: const ValueKey('thread preview'),
                 tooltip: 'Preview: click through the app from here',
-                onPressed: () => preview(mark.frame),
+                onPressed: () => preview(widget.mark.carried.frame),
                 icon: const Icon(Icons.play_circle_outline),
               ),
           ],
@@ -635,7 +635,7 @@ class _ThreadState extends State<Thread> {
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 4, 0, 8),
           child: Text(
-            '${widget.shown.board.nameOf(mark.frame)} · '
+            '${widget.shown.board.nameOf(widget.mark.carried.frame)} · '
             'on ${WidgetChoice.describeAnchor(mark.anchor)}',
             style: text.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),

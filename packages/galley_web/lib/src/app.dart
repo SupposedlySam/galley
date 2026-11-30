@@ -214,7 +214,7 @@ class _CanvasPageState extends State<CanvasPage> {
     } else if (physical == PhysicalKeyboardKey.keyC) {
       act = shift ? () => _view.showPins = !_view.showPins : () => _view.tool = CanvasTool.comment;
     } else if (physical == PhysicalKeyboardKey.keyP && !shift && !previewing) {
-      final at = widget.model.selectedMark?.mark.frame ?? board?.frameInView();
+      final at = widget.model.selectedMark?.carried.frame ?? board?.frameInView();
       act = at == null ? null : () => _openPreview(at);
     } else if (physical == PhysicalKeyboardKey.digit1 && shift) {
       act = board?.fit;
@@ -286,7 +286,7 @@ class _CanvasPageState extends State<CanvasPage> {
         zoomTo: (s) => _board.currentState?.zoomTo(s),
         fit: () => _board.currentState?.fit(),
         preview: () {
-          final at = widget.model.selectedMark?.mark.frame ?? _board.currentState?.frameInView();
+          final at = widget.model.selectedMark?.carried.frame ?? _board.currentState?.frameInView();
           if (at != null) _openPreview(at);
         },
       ),

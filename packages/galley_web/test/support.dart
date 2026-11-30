@@ -157,6 +157,9 @@ final class FakeGalley implements Galley {
   /// The round each mark was raised on, by id; the round it was placed in when absent.
   final raisedIn = <String, int?>{};
 
+  /// The frame each mark is in now, by id; the frame it was raised on when absent.
+  final inFrame = <String, FrameKey>{};
+
   /// The events recorded, as sent: without a time, which the galley gives.
   final recorded = <(String, JsonMap)>[];
 
@@ -215,7 +218,12 @@ final class FakeGalley implements Galley {
       for (final (m, round) in marksById.values)
         PlacedMark(
           round,
-          Carried(m, round == null ? const Unplaced('no round') : const Raised(), m.anchor),
+          Carried(
+            m,
+            round == null ? const Unplaced('no round') : const Raised(),
+            m.anchor,
+            frame: inFrame[m.id],
+          ),
           raisedIn: raisedIn.containsKey(m.id) ? raisedIn[m.id] : round,
         ),
     ], damaged: damaged);
@@ -282,11 +290,13 @@ final class FakeGalley implements Galley {
     return triedSent.fold<List<Tried>>([], withTried);
   }
 
-  /// Puts [mark] in, placed in [round], raised on [raisedOn] (on [round] when not given). A
-  /// mark raised on no known round is put in with this, then `raisedIn[id] = null`.
-  void seed(Mark mark, {int? round = 1, int? raisedOn}) {
+  /// Puts [mark] in, placed in [round] on [frame] (its own when not given), raised on
+  /// [raisedOn] (on [round] when not given). A mark raised on no known round is put in with
+  /// this, then `raisedIn[id] = null`.
+  void seed(Mark mark, {int? round = 1, int? raisedOn, FrameKey? frame}) {
     marksById[mark.id] = (mark, round);
     raisedIn[mark.id] = raisedOn ?? round;
+    if (frame != null) inFrame[mark.id] = frame;
   }
 }
 

@@ -844,6 +844,33 @@ void main() {
       ]);
     });
 
+    testWidgets('compares the frame a mark was raised on with the frame it is in now, when the '
+        'tap it follows moved (DESIGN D23)', (tester) async {
+      // The canvas reads the frame a mark is in from its placement, whatever moved it there.
+      final raisedOn = keyOf('sheet', pixel7);
+      final api = FakeGalley(
+        roundsList: [1, 2],
+        files: roundFiles(_keys, images: true),
+        byRound: {
+          1: roundFiles([raisedOn], images: true),
+        },
+      )..seed(buttonMark('a', raisedOn, history: [answered]), round: 2, raisedOn: 1, frame: _home);
+      await openQueued(tester, api);
+      expect(find.text('As you marked it, round 1'), findsOneWidget);
+      expect(find.text('Now, round 2'), findsOneWidget);
+      expect(find.textContaining('does not place it'), findsNothing);
+      expect(
+        find.textContaining(RegExp(r'^home\b.* · on ')),
+        findsOneWidget,
+        reason: 'named by where it is now',
+      );
+      expect(find.textContaining(RegExp(r'^sheet\b.* · on ')), findsNothing);
+      expect(images(tester), [
+        'http://galley.test/api/rounds/1/frames/0.png',
+        'http://galley.test/api/rounds/2/frames/0.png',
+      ], reason: 'the raised frame in round 1, and home, where it is now, in round 2');
+    });
+
     testWidgets('says what it cannot show: no image, or no record of the round raised on', (
       tester,
     ) async {
