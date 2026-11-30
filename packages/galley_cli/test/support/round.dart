@@ -20,16 +20,20 @@ void writeRound(GalleyDirectory g) => writeRoundAt(g.roundPath(1));
 void writeRoundAt(String root) {
   void write(String path, Object? json) =>
       (File('$root/$path')..createSync(recursive: true)).writeAsStringSync(jsonEncode(json));
-  final tree = FrameTree(
+  // Each frame's tree is its own: no two of the round's files have the same bytes. Bytes are
+  // stored once by their hash, so two files with the same bytes were sent once or twice
+  // depending on which upload asked first, and a test counting what was sent went flaky.
+  FrameTree tree(String name) => FrameTree(
     bounds: const LogicalRect(0, 0, 400, 800),
     nodes: [
       WidgetNode(indexPath: const [], type: 'App', rect: const LogicalRect(0, 0, 400, 800)),
       WidgetNode(indexPath: const [0], type: 'Card', rect: const LogicalRect(0, 0, 200, 100)),
+      WidgetNode(indexPath: const [0, 0], type: name, rect: const LogicalRect(0, 0, 100, 50)),
     ],
   );
   for (final (key, image) in [(drawn, 'frames/drawn.png'), (blank, null)]) {
     final name = '${key.values['screen']}';
-    write('trees/$name.json', tree.toJson());
+    write('trees/$name.json', tree(name).toJson());
     write(
       'records/$name.json',
       FrameRecord(
