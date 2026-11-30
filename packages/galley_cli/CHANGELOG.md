@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.11
+
+- The canvas is pinned to 0.5.11's build. In the preview, a tap that changes the screen in
+  place shows the screen after it, with a note that Galley captured it once it settled; Back
+  returns. Messages name the tap ("Tapping “Brew guide” changed nothing Galley could
+  see"). The board shows each after-frame as its own column, "after tapping X".
+
 ## 0.5.10
 
 - The canvas is pinned to 0.5.10's build. In the preview, a tap from a screen in one state to

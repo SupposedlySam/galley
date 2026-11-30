@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.11
+
+- After-states (DESIGN D23): for every tap that changes the screen in place (a dialog, a sheet,
+  a menu, its own state), the packer captures the screen once it has settled and renders it as
+  its own frame. Its taps are not followed; they say so.
+- `GalleyHost.captureAfterTaps` (default true) turns this off. The manifest's planned count
+  includes the after-frames.
+
 ## 0.5.10
 
 No change; released with 0.5.10.

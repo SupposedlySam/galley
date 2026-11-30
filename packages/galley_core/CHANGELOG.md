@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.11
+
+- The after axis (`FrameKey.afterAxis`): a frame captured after a tap that changes the screen
+  in place is keyed by the frame it was tapped in plus `after=<16 hex of the tap's id hash>`.
+- `ChangesHere.captured(after)` names that frame; `FrameRecord.after` is the tap it follows.
+- The `Retired` doc says a mark on an after-frame retires when the tapped widget's id (its
+  source location) moves (DESIGN D23).
+
 ## 0.5.10
 
 No change but the version (`galleyVersion`); released with 0.5.10.
