@@ -206,7 +206,10 @@ key, rect, source location, semantics label) and a JSON record. The record lists
 **hotspots**: each place the semantics offer a tap, and where tapping it went, found by tapping
 it in a fresh mount of the frame. A tap is followed once per screen and platform, and at most 40
 per frame; the rest are recorded as not explored (DESIGN D21). A round packed before 0.5.3 has
-no hotspots, and the preview says so.
+no hotspots, and the preview says so. Each tap that changes the screen in place (a dialog, a
+sheet, a menu) is captured as a frame of its own: the screen after it, settled, on the same
+device and axes (DESIGN D23). A host that wants fewer frames overrides `captureAfterTaps` to
+false, and the canvas then says what such a tap shows was not captured.
 
 Galley picks the frames itself. Each screen is shown on the reference value of every axis, and
 then pairwise cover adds frames until every pair of values from two axes meets somewhere, with

@@ -1361,8 +1361,8 @@ halves: capture records what a tap does, and the canvas plays it back.
 - **Scrolling.** A frame is one viewport, with one tree that comments anchor to and are carried
   forward on (D4, D6). A frame that scrolls changes what a frame is, what a pin anchors to and
   how it is carried forward. That needs its own decision, and nothing here pretends to scroll.
-- **What a tap that changes the screen shows.** A dialog or a sheet is recorded as
-  `ChangesHere`, and is not captured as a frame of its own.
+- **What a tap that changes the screen shows.** Built since 0.5.11 (D23): a dialog or a sheet
+  is captured as a frame of its own.
 - **The determinism check compares what can be tapped, and not where a tap leads.** Since
   0.5.4, two renders whose targets differ (one only in one render, or a label or a place that
   changed) make the frame an error, as differing pixels do: the taps are followed on the first
@@ -1437,3 +1437,68 @@ screens to render, or of taps to capture (D21's "what a tap that changes the scr
   Showing them over the frames, for the owner, is its own step.
 - **A place is not carried forward to the next round** as marks are. A place tried in round 3
   is round 3's. Whether round 4 answered it is for the owner to read.
+
+## D23 · The screen after a tap that changes it in place is a frame (2026-11-30)
+
+The first adopting app's reviewers tapped a card, the preview said "this changes the screen in
+place, Galley did not capture what it shows", and they could not see the sheet, menu or reveal
+they were asked to review. Measured on its first round (155 frames): 114 such hotspots on 55
+frames, from 82 distinct taps per screen, at most 9 on one frame. The design was put to its
+owner before it was built, and four notes of theirs are answered below.
+
+- **Each such tap's screen is a frame of its own.** Its key is its frame's key plus
+  `after=<id>` (`FrameKey.afterAxis`). The id is the first 16 hex digits of the SHA-256 of the
+  hotspot's id (`HotspotExplorer.afterOf`). The hash is needed because a hotspot's id has `:`,
+  `/` and `#`, which a key's value cannot hold. The hotspot's lead names it
+  (`ChangesHere.captured(after)`), and the frame's record holds the hotspot tapped
+  (`FrameRecord.after`), so it reads "after tapping “Menu”". A record whose key and
+  tap disagree is refused. The canvas reads the id from the lead and never derives it, so the
+  hash lives in `galley` and the core stays pure.
+  - Rejected: keeping only the image from the one frame that was explored. A tap's lead is
+    explored once per screen (D21), and its image would show the wrong device, text size or
+    language on every other frame.
+  - Rejected: an image inside its frame rather than a frame. A mark on it would have no key to
+    be carried forward on.
+- **It is captured per frame, on that frame's axes, and rendered twice** (D4), as every frame
+  is. The packer renders the frame as the app opens it (so the host's `mount` sees the usual
+  frame), taps the hotspot at its middle, and settles as a frame does before the capture. A
+  reveal that animates open is caught at its end, not halfway (the owner's note 3). A tap
+  whose target is not there, or that throws, makes the frame an error naming it.
+- **Its own taps are recorded and not followed.** Each one's lead is `LeadUnknown("not
+  followed: …")`: an unknown, never nothing (principle 1). Following them would multiply the
+  cost again, and chains of taps (after X, then Y) are not built.
+- **The host can turn it off** (`GalleyHost.captureAfterTaps`, on by default; the owner's note
+  2). On that round it costs +114 frames (+74%). Off, a lead is a plain `ChangesHere`, and the
+  canvas says what it shows was not captured, as before 0.5.11. A round planned that way plans
+  no after-frames: the manifest's `planned` counts the after-frames captured, so a round is not
+  short by frames it never meant to make.
+  - Not done: a cap per screen, which the owner suggested as a maybe. On or off is enough for
+    the one app using it, and a cap would have to choose which taps to leave out, a choice
+    that deserves a reason we do not have yet.
+- **The preview moves to it on the tap, and Back returns.** A note above the frame says it is
+  the screen after tapping that hotspot. Choosing a variation keeps it where the round has it:
+  the tap outranks every axis but the screen's own state and variant, so a reviewer looking at
+  an open menu who picks another device sees the menu there, or on the nearest device that has
+  it, with the difference said (D21). A state the tap was never captured in shows as itself. A
+  tap to a uri, or a move to another screen, never lands on it. It is not a variation offered
+  beside the frame: it is reached by tapping, as on the device.
+- **On the board it is a column beside its screen's**, headed "after tapping" and the hotspot's
+  label, or its id when the app gave it no label, so two unnamed taps are told apart.
+  - Rejected: a caption on the tile, which would put a menu open beside the screen with it
+    shut in one column, where they read as one state on two devices.
+- **Every message about a tap names it** by its label (the owner's note 1): "Tapping “Brew
+  guide” changed nothing Galley could see." Before 0.5.11 each one said "this", which was
+  correct only while the reviewer's cursor was still on it.
+
+### Not done
+- **Identical after-states from different taps are not merged** (the owner's note 4: only if
+  keys stay stable). Two cards that open one sheet are two frames. Merging would key the frame
+  by its pixels or by one of the taps, and either changes when the app does, so a mark on it
+  would not be carried forward.
+- **Its key is stable only while the tap's id is.** A hotspot's id is where its widget is
+  built (D21), so an edit above that line in the app's source gives the tap a new id and the
+  screen after it a new key. A mark on the old one is then `Retired`, kept with its history,
+  and is not placed on the new one. Re-anchoring an after-frame to the same tap under its new
+  id is its own step: the core re-anchors widgets within a frame (D6), not frames.
+- **A tap on a screen a tap changed** is not followed (above), and taps that lead to another
+  screen get no after-frame: they land on a frame already.
