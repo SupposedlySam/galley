@@ -2,6 +2,7 @@ import 'anchor.dart';
 import 'frame_key.dart';
 import 'frame_tree.dart';
 import 'geometry.dart';
+import 'hotspot.dart';
 import 'json.dart';
 import 'mark.dart';
 import 'reanchor.dart';
@@ -193,11 +194,16 @@ final class Retired extends Placement {
 
 /// A mark, where it is in one round, and the anchor the next round looks for.
 final class Carried {
-  /// [mark] at [placement], to be looked for next round at [anchor].
-  const Carried(this.mark, this.placement, this.anchor);
+  /// [mark] at [placement] in [frame] ([Mark.frame] by default), to be looked for next round
+  /// at [anchor], after [tap] when the frame shows the screen after one.
+  Carried(this.mark, this.placement, this.anchor, {FrameKey? frame, this.tap})
+    : frame = frame ?? mark.frame;
 
-  /// A mark in the round it was raised in.
-  Carried.raised(this.mark) : placement = const Raised(), anchor = mark.anchor;
+  /// A mark in the round it was raised in, on the screen after [tap] when its frame is one.
+  Carried.raised(this.mark, {this.tap})
+    : placement = const Raised(),
+      anchor = mark.anchor,
+      frame = mark.frame;
 
   /// Reads the form [toJson] writes, finding the mark by its id with [markOf].
   ///
@@ -209,15 +215,38 @@ final class Carried {
     final id = r.string('mark');
     final mark = markOf(id);
     if (mark == null) throw FormatException('$context.mark: no mark "$id"');
+    // Absent from a placement written before 0.5.12, when a mark was only ever on the frame it
+    // was raised on.
+    final FrameKey? frame;
+    try {
+      frame = switch (r.optionalString('frame')) {
+        final f? => FrameKey.parse(f),
+        null => null,
+      };
+    } on FormatException catch (e) {
+      throw FormatException('$context.frame: ${e.message}');
+    }
     return Carried(
       mark,
       r.read('placement', Placement.fromJson),
       r.read('anchor', Anchor.fromJson),
+      frame: frame,
+      tap: r.readOptional('tap', Hotspot.fromJson),
     );
   }
 
   /// The mark, unchanged. Its own [Mark.anchor] stays the anchor as raised.
   final Mark mark;
+
+  /// The frame it is in this round. [Mark.frame], the frame it was raised on, unless it shows
+  /// the screen after a tap whose id has since moved, and the mark moved with it (DESIGN D23).
+  /// The frame the next round looks for.
+  final FrameKey frame;
+
+  /// The tap whose screen [frame] shows, as last seen, or null when [frame] is no tap's or the
+  /// tap is not known (a mark carried before 0.5.12). Kept when the mark is not found, as
+  /// [anchor] is, so a later round can still match it (DESIGN D23).
+  final Hotspot? tap;
 
   /// Where it is in this round.
   final Placement placement;
@@ -253,7 +282,13 @@ final class Carried {
   };
 
   /// The JSON form [Carried.fromJson] reads.
-  JsonMap toJson() => {'mark': mark.id, 'placement': placement.toJson(), 'anchor': anchor.toJson()};
+  JsonMap toJson() => {
+    'mark': mark.id,
+    'frame': '$frame',
+    'placement': placement.toJson(),
+    'anchor': anchor.toJson(),
+    'tap': ?tap?.toJson(),
+  };
 }
 
 /// A round's frames, for carrying marks into it.
@@ -280,13 +315,29 @@ final class Round {
   RoundFrame? frame(FrameKey key) => _byKey[key];
 
   /// [previous] carried into this round.
-  Carried carry(Carried previous) {
-    final mark = previous.mark;
-    Carried keep(Placement p) => Carried(mark, p, previous.anchor);
+  ///
+  /// [tap] is the tap [previous]'s frame shows the screen after, for a placement that does not
+  /// record it: a mark as raised on a server, whose placement is made from the mark alone. The
+  /// placement's own [Carried.tap] is used when it has one.
+  Carried carry(Carried previous, {Hotspot? tap}) {
+    final lastTap = previous.tap ?? tap;
+    final frame = _byKey[previous.frame];
+    if (frame != null) return _placeIn(frame, previous);
+    final kept = Carried(
+      previous.mark,
+      const Retired(),
+      previous.anchor,
+      frame: previous.frame,
+      tap: lastTap,
+    );
+    if (lastTap == null) return kept;
+    return _followTap(previous, lastTap) ?? kept;
+  }
 
-    final frame = _byKey[mark.frame];
-    if (frame == null) return keep(const Retired());
+  Carried _placeIn(RoundFrame frame, Carried previous) {
     final record = frame.record;
+    Carried keep(Placement p) =>
+        Carried(previous.mark, p, previous.anchor, frame: record.key, tap: record.after);
     if (record.status == FrameStatus.error) {
       return keep(Unplaced('the frame is an error: ${record.errors.join('; ')}'));
     }
@@ -302,16 +353,70 @@ final class Round {
     }
     final result = reanchorer.locate(previous.anchor, tree);
     return Carried(
-      mark,
+      previous.mark,
       Reanchored(result),
       result is Located ? Anchor.of(result.node) : previous.anchor,
+      frame: record.key,
+      tap: record.after,
     );
   }
+
+  /// [previous], a mark on the screen after [tap] whose frame is not in this round, followed
+  /// to that tap's screen here; or null when no tap here could be it (DESIGN D23).
+  ///
+  /// A tap's id is where its widget is built, so an edit above the widget gives the tap a new
+  /// id and its screen a new key. Observed on the first adopting app: its screens are edited
+  /// most days, so without this a mark on a sheet or a dialog would retire in most rounds. The
+  /// screen it was tapped on is looked through for taps at the same [Hotspot.site]:
+  ///
+  /// - exactly one with the same label: the mark moves to that tap's screen, and is placed
+  ///   there as any mark is;
+  /// - otherwise exactly one at the site (the label changed too, or there is none): Unplaced,
+  ///   naming it, for a reviewer to confirm;
+  /// - two or more: Unplaced, saying how many;
+  /// - none, or the screen it was tapped on is gone: null.
+  ///
+  /// Rejected: placing the mark in every candidate's screen and taking the best match. Two
+  /// taps that open one sheet would make that a coin toss, reported as Exact. Rejected: a
+  /// match on the label alone, which two "Edit" buttons on one screen share. Rejected: keying
+  /// the screen by its image, which every visual change moves.
+  Carried? _followTap(Carried previous, Hotspot tap) {
+    final key = previous.frame;
+    // A frame no tap made is its own key without the axis, which is not here either.
+    final before = key.without(FrameKey.afterAxis);
+    if (!_byKey.containsKey(before)) return null;
+    final atSite = [
+      for (final f in _byKey.values)
+        if (f.record.before == before && f.record.after!.site == tap.site) f,
+    ];
+    final named = [
+      for (final f in atSite)
+        if (tap.label != null && f.record.after!.label == tap.label) f,
+    ];
+    if (named case [final one]) return _placeIn(one, previous);
+    Carried unplaced(String why) =>
+        Carried(previous.mark, Unplaced(why), previous.anchor, frame: key, tap: tap);
+    return switch (named.isEmpty ? atSite : named) {
+      [] => null,
+      [final one] => unplaced('one tap could be it: ${_tapName(one.record.after!)}'),
+      final many => unplaced('${many.length} taps could be the one this mark followed'),
+    };
+  }
+
+  static String _tapName(Hotspot tap) => switch (tap.label) {
+    final label? => '“$label”',
+    null => tap.id,
+  };
 
   /// Every mark in [previous] carried into this round, in the same order: one result per mark,
   /// whatever its status. A verified mark is carried too, since nothing is erased, and a
   /// reviewer may want to see that a fix still holds.
-  List<Carried> carryAll(List<Carried> previous) => [for (final c in previous) carry(c)];
+  ///
+  /// [tapOf] gives the tap a placement's frame shows the screen after, when the placement does
+  /// not record it ([carry]'s `tap`).
+  List<Carried> carryAll(List<Carried> previous, {Hotspot? Function(Carried c)? tapOf}) => [
+    for (final c in previous) carry(c, tap: tapOf?.call(c)),
+  ];
 }
 
 /// Where every mark is in one round: one [Carried] per mark, stored as the round's

@@ -144,6 +144,7 @@ void main() {
         'status',
         'round',
         'raised_in',
+        'frame',
         'placement',
         'where',
         'anchor',
@@ -151,6 +152,84 @@ void main() {
         'mark',
       ]);
     });
+  });
+
+  group('a mark on the screen after a tap (DESIGN D23)', () {
+    final before = FrameKey({'screen': 'home', 'device': 'pixel-7'});
+    FrameKey afterKey(String v) => before.withValue(FrameKey.afterAxis, v);
+    Hotspot tap(String id, String after) => Hotspot(
+      id: id,
+      rect: const LogicalRect(0, 0, 40, 40),
+      label: 'Brew guide',
+      leads: ChangesHere.captured(after),
+    );
+    final guide = tap('lib/home.dart:40:12#0', 'aaaa');
+    Future<StoredRound> roundWith(List<FrameRecord> records, {String? image}) => StoredRound.read(
+      MemoryRoundFiles({
+        'index.json': RoundManifest(
+          frames: [for (var i = 0; i < records.length; i++) 'records/$i.json'],
+          planned: records.length,
+        ).toJson(),
+        for (final (i, r) in records.indexed)
+          'records/$i.json': image == null ? r.toJson() : (r.toJson()..['image'] = image),
+      }),
+    );
+
+    test('tapsOf reads a raised mark\'s tap from its round, and only those rounds', () async {
+      final onAfter = PlacedMark(3, Carried.raised(markOn('m', afterKey('aaaa'))), raisedIn: 3);
+      final onScreen = PlacedMark(4, Carried.raised(markOn('h', before)), raisedIn: 4);
+      final known = PlacedMark(
+        5,
+        Carried.raised(markOn('k', afterKey('aaaa')), tap: guide),
+        raisedIn: 5,
+      );
+      final unplaced = PlacedMark(
+        null,
+        Carried.raised(markOn('u', afterKey('aaaa'))),
+        raisedIn: null,
+      );
+      final read = <int>[];
+      final tapOf = await tapsOf([onAfter, onScreen, known, unplaced, onAfter], (n) async {
+        read.add(n);
+        return roundWith([frameRecord(before), frameRecord(afterKey('aaaa'), after: guide)]);
+      });
+      expect(read, [3], reason: 'once, and not for a mark whose tap is known or not on an after');
+      expect(tapOf(onAfter.carried)?.id, guide.id);
+      expect(tapOf(onScreen.carried), isNull);
+      expect(tapOf(unplaced.carried), isNull);
+    });
+
+    test(
+      'a work item says the frame the mark is in now, its tap, and that frame\'s image',
+      () async {
+        final moved = tap('lib/home.dart:44:12#0', 'bbbb');
+        // The raised frame is not in the round, so its image cannot stand in for the moved one.
+        final round = await roundWith([
+          frameRecord(afterKey('bbbb'), after: moved),
+        ], image: 'frames/x.png');
+        final carried = Carried(
+          markOn('m', afterKey('aaaa')),
+          const Retired(),
+          markOn('m', afterKey('aaaa')).anchor,
+          frame: afterKey('bbbb'),
+          tap: moved,
+        );
+        final g = _OneRound(PlacedMark(2, carried, raisedIn: 1), round);
+        final item = (await workItems(g)).items.single;
+        expect(item['frame'], '${afterKey('bbbb')}');
+        expect(item['image'], '/g/rounds/2/frames/x.png');
+        final back = PlacedMark.fromJson(item, 'item');
+        expect(back.carried.frame, afterKey('bbbb'));
+        expect(back.carried.tap?.id, moved.id);
+
+        final old = {...item}
+          ..remove('frame')
+          ..remove('tap');
+        final read = PlacedMark.fromJson(old, 'item');
+        expect(read.carried.frame, afterKey('aaaa'), reason: 'before 0.5.12: the raised frame');
+        expect(read.carried.tap, isNull);
+      },
+    );
   });
 
   test('PlacedMark.fromJson reads work items printed before raised_in as raised on no known '
@@ -216,4 +295,16 @@ void main() {
       ));
     });
   });
+}
+
+/// One placed mark, in a galley of one round.
+final class _OneRound extends MemoryGalley {
+  _OneRound(PlacedMark mark, this._round) : super([mark]);
+  final StoredRound _round;
+
+  @override
+  Future<List<int>> rounds() async => [2];
+
+  @override
+  Future<StoredRound> round(int n) async => _round;
 }

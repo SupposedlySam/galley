@@ -401,4 +401,158 @@ void main() {
       );
     });
   });
+
+  group('a mark on the screen after a tap (DESIGN D23)', () {
+    // The value of the after axis is the packer's hash of the tap's id; core does not compute
+    // it, so these name it.
+    Hotspot tap(String id, String after, {String? label}) => Hotspot(
+      id: id,
+      rect: const LogicalRect(0, 0, 40, 40),
+      label: label,
+      leads: ChangesHere.captured(after),
+    );
+    FrameKey afterKey(String after) => _home.withValue(FrameKey.afterAxis, after);
+    RoundFrame afterFrame(Hotspot t) => RoundFrame(
+      frameRecord(afterKey((t.leads as ChangesHere).after!), after: t),
+      withBuy(buyRect),
+    );
+    final before = RoundFrame(frameRecord(_home), withBuy(buyRect));
+    final guide = tap('lib/home.dart:40:12#0', 'aaaa', label: 'Brew guide');
+    final raised = Carried.raised(markOn('m', afterKey('aaaa')), tap: guide);
+
+    test('under its own key, it is placed there, and the tap is the round\'s', () {
+      final again = tap('lib/home.dart:40:12#0', 'aaaa', label: 'Brew guide');
+      final c = Round([before, afterFrame(again)]).carry(raised);
+      expect(_located(c).isExact, isTrue);
+      expect(c.frame, afterKey('aaaa'));
+      expect(c.tap, same(again));
+    });
+
+    test('a tap whose line moved, with its label, takes the mark to its frame', () {
+      final moved = tap('lib/home.dart:44:12#0', 'bbbb', label: 'Brew guide');
+      final other = tap('lib/home.dart:52:12#0', 'cccc', label: 'Settings');
+      final c = Round([before, afterFrame(other), afterFrame(moved)]).carry(raised);
+      expect(_located(c).isExact, isTrue);
+      expect(c.frame, afterKey('bbbb'), reason: 'not the other tap on the screen');
+      expect(c.tap, same(moved));
+      expect(c.mark.frame, afterKey('aaaa'), reason: 'the mark keeps the frame it was raised on');
+
+      // Gone in a later round, it is retired where it was last placed.
+      final gone = Round([before]).carry(c);
+      expect(gone.placement, isA<Retired>());
+      expect(gone.frame, afterKey('bbbb'));
+
+      // And the round after finds it where it was last placed.
+      final next = Round([before, afterFrame(moved)]).carry(c);
+      expect(_located(next).isExact, isTrue);
+      expect(next.frame, afterKey('bbbb'));
+    });
+
+    test('a tap whose line and label both changed is one that could be it, not a guess', () {
+      final renamed = tap('lib/home.dart:44:12#0', 'bbbb', label: 'How to brew');
+      final c = Round([before, afterFrame(renamed)]).carry(raised);
+      expect((c.placement as Unplaced).reason, 'one tap could be it: “How to brew”');
+      expect(c.frame, afterKey('aaaa'), reason: 'not moved on a maybe');
+      expect(c.tap, same(guide), reason: 'the next round looks for the tap as last seen');
+      expect(c.anchor, raised.anchor);
+    });
+
+    test('an unlabelled tap that could be it is named by its id', () {
+      final plain = tap('lib/home.dart:40:12#0', 'aaaa');
+      final c = Round([before, afterFrame(tap('lib/home.dart:44:12#0', 'bbbb'))])
+          .carry(Carried.raised(markOn('m', afterKey('aaaa')), tap: plain));
+      expect((c.placement as Unplaced).reason, 'one tap could be it: lib/home.dart:44:12#0');
+    });
+
+    test('two taps that could be it are said, and neither is taken', () {
+      // Same file and #0, in two widgets of the file: one site.
+      final a = tap('lib/home.dart:44:12#0', 'bbbb', label: 'Brew guide');
+      final b = tap('lib/home.dart:90:8#0', 'cccc', label: 'Brew guide');
+      final c = Round([before, afterFrame(a), afterFrame(b)]).carry(raised);
+      expect((c.placement as Unplaced).reason, '2 taps could be the one this mark followed');
+      expect(c.frame, afterKey('aaaa'));
+
+      final renamedA = tap('lib/home.dart:44:12#0', 'bbbb', label: 'Guide');
+      final renamedB = tap('lib/home.dart:90:8#0', 'cccc', label: 'Brewing');
+      final r = Round([before, afterFrame(renamedA), afterFrame(renamedB)]).carry(raised);
+      expect((r.placement as Unplaced).reason, '2 taps could be the one this mark followed');
+
+      // Two with the label are the two, not every tap at the site.
+      final third = tap('lib/home.dart:120:8#0', 'dddd', label: 'Brewing');
+      final t = Round([before, afterFrame(a), afterFrame(b), afterFrame(third)]).carry(raised);
+      expect((t.placement as Unplaced).reason, '2 taps could be the one this mark followed');
+    });
+
+    test('a label match wins over taps that only share the site', () {
+      final same = tap('lib/home.dart:44:12#0', 'bbbb', label: 'Brew guide');
+      final renamed = tap('lib/home.dart:90:8#0', 'cccc', label: 'Brewing');
+      final c = Round([before, afterFrame(renamed), afterFrame(same)]).carry(raised);
+      expect(c.frame, afterKey('bbbb'));
+      expect(c.placement, isA<Reanchored>());
+    });
+
+    test('no tap that could be it, or no screen it was tapped on, retires it with its tap', () {
+      final elsewhere = tap('lib/menu.dart:44:12#0', 'bbbb', label: 'Brew guide');
+      final none = Round([before, afterFrame(elsewhere)]).carry(raised);
+      expect(none.placement, isA<Retired>());
+      expect(none.tap, same(guide));
+      expect(none.frame, afterKey('aaaa'));
+
+      // The same tap on another screen is that screen's.
+      final menuTap = tap('lib/home.dart:44:12#0', 'bbbb', label: 'Brew guide');
+      final onMenu = Round([
+        before,
+        RoundFrame(
+          frameRecord(_menu.withValue(FrameKey.afterAxis, 'bbbb'), after: menuTap),
+          withBuy(buyRect),
+        ),
+      ]).carry(raised);
+      expect(onMenu.placement, isA<Retired>());
+
+      final noBefore = Round([
+        afterFrame(tap('lib/home.dart:44:12#0', 'bbbb', label: 'Brew guide')),
+      ]).carry(raised);
+      expect(noBefore.placement, isA<Retired>());
+    });
+
+    test('a mark whose tap is not known is retired, as before 0.5.12', () {
+      final moved = tap('lib/home.dart:44:12#0', 'bbbb', label: 'Brew guide');
+      final c = Round([before, afterFrame(moved)])
+          .carry(Carried.raised(markOn('m', afterKey('aaaa'))));
+      expect(c.placement, isA<Retired>());
+    });
+
+    test('the tap a raised mark follows can be supplied from its round', () {
+      final moved = tap('lib/home.dart:44:12#0', 'bbbb', label: 'Brew guide');
+      final bare = Carried.raised(markOn('m', afterKey('aaaa')));
+      final carried = Round([before, afterFrame(moved)]).carryAll([
+        bare,
+        Carried.raised(markOn('h', _home)),
+      ], tapOf: (c) => c == bare ? guide : null);
+      expect(carried.map((c) => c.frame), [afterKey('bbbb'), _home]);
+    });
+
+    test('reads and writes its frame and tap, and reads a placement written before them', () {
+      final moved = tap('lib/home.dart:44:12#0', 'bbbb', label: 'Brew guide');
+      final c = Round([before, afterFrame(moved)]).carry(raised);
+      final back = Carried.fromJson(c.toJson(), 'p', (_) => c.mark);
+      expect(back.frame, afterKey('bbbb'));
+      expect(back.tap?.id, moved.id);
+      expect(back.tap?.label, 'Brew guide');
+
+      final old = {...Carried.raised(markOn('m', _home)).toJson()}
+        ..remove('frame')
+        ..remove('tap');
+      final read = Carried.fromJson(old, 'p', (_) => markOn('m', _home));
+      expect(read.frame, _home, reason: 'a placement from before 0.5.12 is on its mark\'s frame');
+      expect(read.tap, isNull);
+    });
+
+    test('a frame no tap made carries no tap', () {
+      final c = Round([before]).carry(Carried.raised(markOn('h', _home)));
+      expect(c.frame, _home);
+      expect(c.tap, isNull);
+      expect(c.toJson().containsKey('tap'), isFalse);
+    });
+  });
 }

@@ -11,6 +11,7 @@ FrameRecord frameRecord(
   FrameStatus status = FrameStatus.rendered,
   List<String> errors = const [],
   String? tree = 'trees/x.json',
+  Hotspot? after,
 }) => FrameRecord(
   key: key,
   scenario: 'base',
@@ -21,6 +22,7 @@ FrameRecord frameRecord(
   essential: true,
   errors: errors,
   tree: tree,
+  after: after,
 );
 
 /// A tree with one keyed button at [rect].

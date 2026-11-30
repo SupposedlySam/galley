@@ -37,6 +37,21 @@ final class Hotspot {
   /// tap explored on one frame of a screen answers for its other frames (DESIGN D21).
   final String id;
 
+  /// [id] without the line and column, which any edit above the widget moves: its file, its
+  /// key and which of the widget's hotspots it is, such as `lib/home.dart#0`. The whole id
+  /// when it names no line, as for a tap outside the app.
+  ///
+  /// What a mark on the screen after this tap looks for when the id itself is gone (DESIGN
+  /// D23). Not an identity: two widgets in one file share a site, so a match on it alone is
+  /// only ever a tap that could be the one.
+  String get site => switch (_located.firstMatch(id)) {
+    final m? => '${m[1]}${m[2]}',
+    null => id,
+  };
+
+  // Lazy on the file, so a key holding `:1:2` cannot be read as the line and column.
+  static final _located = RegExp(r'^(.+?):\d+:\d+(.*#\d+)$');
+
   /// Where it is, in the frame's logical pixels, cut to the frame.
   final LogicalRect rect;
 

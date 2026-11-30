@@ -1,6 +1,7 @@
 import 'anchor.dart';
 import 'frame_key.dart';
 import 'frame_tree.dart';
+import 'hotspot.dart';
 import 'json.dart';
 import 'mark.dart';
 import 'pin.dart';
@@ -163,12 +164,25 @@ final class PlacedMark {
   /// Reads one of [workItems]: the form `galley pull --json` prints and `galley serve` sends.
   factory PlacedMark.fromJson(Object? json, String context) {
     final r = JsonReader(json, context);
+    // Absent from work items printed before 0.5.12, when a mark was on the frame it was raised
+    // on.
+    final FrameKey? frame;
+    try {
+      frame = switch (r.optionalString('frame')) {
+        final f? => FrameKey.parse(f),
+        null => null,
+      };
+    } on FormatException catch (e) {
+      throw FormatException('$context.frame: ${e.message}');
+    }
     return PlacedMark(
       r.optionalInteger('round'),
       Carried(
         r.read('mark', Mark.fromJson),
         r.read('where', Placement.fromJson),
         r.read('anchor', Anchor.fromJson),
+        frame: frame,
+        tap: r.readOptional('tap', Hotspot.fromJson),
       ),
       raisedIn: r.optionalInteger('raised_in'),
     );
@@ -255,18 +269,44 @@ Future<JsonMap> _item(
 ) async {
   final n = p.round;
   final stored = n == null ? null : await (rounds[n] ??= galley.round(n));
-  final image = stored?.round.frame(p.mark.frame)?.record.image;
+  final image = stored?.round.frame(p.carried.frame)?.record.image;
   return {
     'id': p.mark.id,
     'status': p.mark.status.name,
     'round': n,
     'raised_in': p.raisedIn,
+    'frame': '${p.carried.frame}',
     'placement': p.carried.placement.name,
     'where': p.carried.placement.toJson(),
     'anchor': p.carried.anchor.toJson(),
+    'tap': ?p.carried.tap?.toJson(),
     'image': image == null ? null : name(n!, image),
     'mark': p.mark.toJson(),
   };
+}
+
+/// The tap each of [marks] shows the screen after, read from the round it was last placed in,
+/// for [Round.carryAll]'s `tapOf` (DESIGN D23).
+///
+/// For a placement that does not record its tap: a mark raised on a server is placed from the
+/// mark alone, and the mark does not name the tap, so its first carry asks the round it was
+/// raised on. Only the rounds of such marks on a screen after a tap are read, each once.
+/// Rejected: a tap on the mark, which a server keeps in columns, and which would have needed
+/// a column added to every galley's table for a value its round already holds.
+Future<Hotspot? Function(Carried c)> tapsOf(
+  List<PlacedMark> marks,
+  Future<StoredRound> Function(int n) roundOf,
+) async {
+  final rounds = <int, Future<StoredRound>>{};
+  final taps = <String, Hotspot>{};
+  for (final p in marks) {
+    final n = p.round;
+    if (n == null || p.carried.tap != null) continue;
+    if (p.carried.frame[FrameKey.afterAxis] == null) continue;
+    final stored = await (rounds[n] ??= roundOf(n));
+    if (stored.round.frame(p.carried.frame)?.record.after case final tap?) taps[p.mark.id] = tap;
+  }
+  return (Carried c) => taps[c.mark.id];
 }
 
 /// The widget [target] names in [frame] of [round] (round number [n]), and where on it a new

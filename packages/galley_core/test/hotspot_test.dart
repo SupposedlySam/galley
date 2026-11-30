@@ -187,4 +187,25 @@ void main() {
       expect(after(tapped: tap).after, isNotNull, reason: 'the agreeing one is kept');
     });
   });
+
+  group('site (DESIGN D23)', () {
+    Hotspot at(String id) =>
+        Hotspot(id: id, rect: const LogicalRect(0, 0, 10, 10), leads: const StaysHere());
+
+    test('is the id without the line and column an edit above the widget moves', () {
+      expect(at('lib/home.dart:40:12#0').site, 'lib/home.dart#0');
+      expect(at('lib/home.dart:41:12#0').site, at('lib/home.dart:40:12#0').site);
+      expect(at('lib/home.dart:40:12#1').site, isNot(at('lib/home.dart:40:12#0').site));
+      expect(at('lib/menu.dart:40:12#0').site, isNot(at('lib/home.dart:40:12#0').site));
+    });
+
+    test('keeps a key, which an edit does not move', () {
+      expect(at("lib/a.dart:3:4[<'save'>]#2").site, "lib/a.dart[<'save'>]#2");
+      expect(at("lib/a.dart:3:4[<'a:1:2'>]#0").site, "lib/a.dart[<'a:1:2'>]#0");
+    });
+
+    test('is the whole id when it names no line, as for a tap outside the app', () {
+      expect(at('outside the app#1').site, 'outside the app#1');
+    });
+  });
 }
