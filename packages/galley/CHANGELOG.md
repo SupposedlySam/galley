@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.3
+
+- A frame's record lists its **hotspots**: each place the app's semantics offer a tap, with its
+  rect, its label and where tapping it went (another uri, a change in place, nothing visible, or
+  unknown and why). Each is tapped in a fresh mount of its frame, once per screen and platform,
+  and at most 40 per frame; the rest are recorded as not explored (DESIGN D21). A pack takes
+  longer by one mount for each tap it follows.
+
 ## 0.5.2
 
 - No changes. Released with `galley_server` 0.5.2, whose push survives the server's rate limit.

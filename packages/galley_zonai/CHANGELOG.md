@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.3
+
+- No changes. Released with `galley` 0.5.3, which records each frame's hotspots, and its
+  canvas's preview (DESIGN D21).
+
 ## 0.5.2
 
 - No rule or limit changed. `GalleyRateLimits` says how a push is counted now: its file rows a

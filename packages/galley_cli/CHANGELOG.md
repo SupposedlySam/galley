@@ -4,6 +4,15 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.3
+
+- The canvas has a **preview**: a round clicked through as the app, from a frame's play button,
+  `P`, or a comment's thread. A tap goes where it went at render time. The screen's state and
+  variant, and the settings that stay on through every tap (device, platform, text size, theme,
+  language), are switched in the panel. A combination not rendered is shown with the nearest
+  frame, and says what differs. Comments are made from it with `C`, and `Esc` returns to the
+  board at the frame shown (DESIGN D21). The pinned canvas is 0.5.3's.
+
 ## 0.5.2
 
 - Fixed: `galley push` of more than about 120 files stopped at the server's rate limit, and

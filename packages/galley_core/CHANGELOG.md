@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.3
+
+- `Hotspot` and the sealed `Lead` (`LeadsTo`, `ChangesHere`, `StaysHere`, `LeadUnknown`), and
+  `FrameRecord.hotspots`, null for a frame packed before 0.5.3 (DESIGN D21).
+
 ## 0.5.2
 
 - No changes. Released with `galley_server` 0.5.2, whose push survives the server's rate limit.

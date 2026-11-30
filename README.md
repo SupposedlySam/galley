@@ -4,7 +4,7 @@ A design-review canvas for Flutter apps. Every screen × state × device of an a
 a **frame**. Reviewers pin marks to widgets, the marks are answered, and the reviewers verify
 the answers. Rounds stack, and nothing is erased.
 
-**Status: 0.5.2, the local loop, its canvas, and a server on zonai.** Galley renders and records a round of
+**Status: 0.5.3, the local loop, its canvas, and a server on zonai.** Galley renders and records a round of
 frames from inside an app's own `flutter test`, and `galley_cli` keeps rounds and marks in a local
 galley: pack, mark, pull, answer, verify, with every mark carried into the next round. `galley
 serve` serves that galley on this machine, with the canvas, where its owner marks the round in a
@@ -32,7 +32,7 @@ dev_dependencies:
     git:
       url: https://github.com/SupposedlySam/galley
       path: packages/galley
-      ref: v0.5.2
+      ref: v0.5.3
 ```
 
 Write one host in `test/`. It is the app's only Galley code:
@@ -110,7 +110,7 @@ dev_dependencies:
     git:
       url: https://github.com/SupposedlySam/galley
       path: packages/galley_cli
-      ref: v0.5.2
+      ref: v0.5.3
 ```
 
 Add `.galley/` to `.gitignore`. Otherwise the earlier rounds make every later round look as if
@@ -146,7 +146,17 @@ shown by the names the host gives them (`GalleyHost.screenNames`), `/` as `home`
 oldest first. Each one's thread shows the widget as you marked it beside the same widget now,
 and "Looks right" or "Not yet" moves on to the next (DESIGN D16). Above those, the frames new
 or changed since the round you opened before are listed and marked on the board (DESIGN D17);
-`serve` keeps each reviewer's last visit in `.galley/visits.json`. The canvas is a build
+`serve` keeps each reviewer's last visit in `.galley/visits.json`.
+
+Each frame's caption has a play button, and `P` opens the frame in view: the **preview**, where
+the round is clicked through as the app. A tap goes where it went when the round was rendered.
+The panel switches the screen's own state and variant, and the settings that stay on through
+every tap: device, platform, text size, theme and language. A combination that was not rendered
+is shown with the nearest frame, and a banner says what differs. `C` comments from the preview,
+and "Board" or `Esc` goes back to the board at the frame shown (DESIGN D21). Frames do not
+scroll in the preview yet.
+
+The canvas is a build
 attached to the release, fetched once
 into a cache outside the app (`GALLEY_CACHE`, else the user cache directory) and checked
 against the hash this release pins before it is unpacked (DESIGN D14). With no network on the
@@ -188,7 +198,11 @@ local galley, whose marks are not imported.
 
 `GALLEY_OUT` gets `index.json`, `round.json` (the commit, whether the tree had uncommitted
 changes, the Flutter version and the time) and, per frame, a PNG, a JSON tree of the app's widgets (type,
-key, rect, source location, semantics label) and a JSON record.
+key, rect, source location, semantics label) and a JSON record. The record lists the frame's
+**hotspots**: each place the semantics offer a tap, and where tapping it went, found by tapping
+it in a fresh mount of the frame. A tap is followed once per screen and platform, and at most 40
+per frame; the rest are recorded as not explored (DESIGN D21). A round packed before 0.5.3 has
+no hotspots, and the preview says so.
 
 Galley picks the frames itself. Each screen is shown on the reference value of every axis, and
 then pairwise cover adds frames until every pair of values from two axes meets somewhere, with
