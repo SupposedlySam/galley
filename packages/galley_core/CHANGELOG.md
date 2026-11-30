@@ -4,6 +4,10 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.10
+
+No change but the version (`galleyVersion`); released with 0.5.10.
+
 ## 0.5.9
 
 - **Places tried** (DESIGN D22): `Tried`, a place a reviewer tapped in the preview that Galley

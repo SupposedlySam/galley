@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.10
+
+- The canvas is pinned to 0.5.10's build. In the preview, a tap from a screen in one state to
+  a screen rendered only in others shows the state that has the reviewer's device and other
+  settings (it showed the screen's first state, which could be another device), and a banner
+  says so: "This screen has no state X: shown in state Y."
+
 ## 0.5.9
 
 - **`galley tried`** lists the places reviewers tapped in the preview that it could not go to,
