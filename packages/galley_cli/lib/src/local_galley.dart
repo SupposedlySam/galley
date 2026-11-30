@@ -79,13 +79,15 @@ final class LocalGalley implements Galley {
     return (mark: mark, node: node, round: n);
   }
 
-  /// Refused when there is no such mark, or when its status does not allow the event.
+  /// Refused when there is no such mark, or when its status does not allow the event; and a
+  /// [Repinned] as [_judgeRepin] says.
   @override
   Future<Mark> record(String id, MarkEvent Function(DateTime at) event) async {
     final mark = directory.mark(id);
     if (mark == null) throw Refused.missing('no mark "$id" in ${directory.path}');
     final e = event(now().toUtc());
     if (eventRefusal(e) case final why?) throw Refused.invalid(why);
+    if (e is Repinned) await _judgeRepin(e);
     final Mark next;
     try {
       next = mark.record(e);
@@ -96,6 +98,17 @@ final class LocalGalley implements Galley {
     }
     directory.saveMark(next);
     return next;
+  }
+
+  /// Refused as [repinRefusal] says: a pin goes only onto a frame of the newest finished round.
+  Future<void> _judgeRepin(Repinned repin) async {
+    final newest = directory.rounds().lastOrNull;
+    final frames = newest == null
+        ? const <FrameKey>[]
+        : [for (final f in (await directory.readRound(newest)).frames) f.record.key];
+    if (repinRefusal(repin, newest: newest, frames: frames) case final why?) {
+      throw Refused.invalid(why);
+    }
   }
 
   /// Refused for a round that has not finished, and for a blank [by]: a visit by nobody is

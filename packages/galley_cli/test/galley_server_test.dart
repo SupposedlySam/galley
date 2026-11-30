@@ -337,6 +337,40 @@ void main() {
     expect((await event({'event': 'deleted', 'by': 'r'})).$1, 400);
   });
 
+  test('a mark is pinned again by any reviewer, onto a frame of the newest round '
+      '(DESIGN D24)', () async {
+    await json(
+      'POST',
+      '/api/marks',
+      body: {
+        'frame': 'screen=drawn',
+        'node': [0],
+        'note': 'x',
+        'by': 'r',
+      },
+    );
+    final raised = g.mark('m1')!;
+    JsonMap repin(String frame) => {
+      ...Repinned(
+        round: 1,
+        frame: FrameKey.parse(frame),
+        anchor: raised.anchor,
+        pin: const PinOffset(0.5, 0.5),
+        by: 'c',
+        at: DateTime.utc(1999),
+      ).toJson(),
+    }..remove('at');
+
+    var (code, body) = await json('POST', '/api/marks/m1/events', body: repin('screen=gone'));
+    expect((code, (body! as JsonMap)['error']), (422, 'round 1 has no frame screen=gone'));
+    expect(g.mark('m1')!.history, isEmpty, reason: 'nothing written when refused');
+
+    (code, body) = await json('POST', '/api/marks/m1/events', body: repin('screen=drawn'));
+    expect((code, (body! as JsonMap)['status']), (200, 'open'), reason: '$body');
+    final pinned = g.mark('m1')!.history.single as Repinned;
+    expect((pinned.by, pinned.frame, pinned.at), ('c', FrameKey.parse('screen=drawn'), clock));
+  });
+
   test('a mark is withdrawn by whoever raised it, and is still listed', () async {
     await json(
       'POST',

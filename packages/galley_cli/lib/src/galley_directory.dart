@@ -157,8 +157,8 @@ final class GalleyDirectory {
       _write('${roundPath(n)}/placements.json', placements.toJson());
 
   /// Every mark as it was last placed, and in which round: the latest round that placed it, or
-  /// no round and as raised when none did (a mark file written by hand). This is what the next
-  /// round is carried from.
+  /// no round and as raised when none did (a mark file written by hand); or where it was pinned
+  /// again since ([placedNow]). This is what the next round is carried from.
   ///
   /// A round with no `placements.json` is skipped: a pack that died after rendering and before
   /// carrying. Its marks are carried from the round before.
@@ -179,9 +179,9 @@ final class GalleyDirectory {
         if (p.of(m.id)?.placement is Raised) n,
     ].firstOrNull;
     for (final (n, p) in placed) {
-      if (p.of(m.id) case final c?) return PlacedMark(n, c, raisedIn: raisedIn);
+      if (p.of(m.id) case final c?) return placedNow(PlacedMark(n, c, raisedIn: raisedIn));
     }
-    return PlacedMark(null, Carried.raised(m), raisedIn: raisedIn);
+    return placedNow(PlacedMark(null, Carried.raised(m), raisedIn: raisedIn));
   }
 
   // ---- visits ----

@@ -110,11 +110,12 @@ final class _FakeRenderer implements RoundRenderer {
       );
     }
     write('round.json', fake.provenance.toJson());
-    if (fake.finishes)
+    if (fake.finishes) {
       write(
         'index.json',
         RoundManifest(frames: frames, planned: fake.guideLine == null ? 2 : 3).toJson(),
       );
+    }
     return fake.exitCode;
   }
 }
@@ -342,6 +343,61 @@ void main() {
     out.clear();
     expect(await galley(['pack']), 0, reason: '$err');
     expect('$out', contains('m1  exact  ${_home.withValue(FrameKey.afterAxis, 'line50')}'));
+  });
+
+  test('a retired mark pinned again is listed where it was pinned, and the next pack carries '
+      'it from there (DESIGN D24)', () async {
+    await galley(['pack']);
+    await galley(['mark', '--frame', '$_menu', '--node', '0', '--note', 'grey', '--by', 'r']);
+    fake.hasMenu = false;
+    await galley(['pack']);
+    expect(placed(await pull()), ['m1 retired'], reason: 'the control: retired, as before');
+
+    // The canvas pins it again through `serve`, which calls this galley's record.
+    final local = LocalGalley(
+      store(),
+      repository: dir.path,
+      now: () => DateTime.utc(2026, 11, 28),
+      newId: () => throw StateError('a pin makes no mark'),
+    );
+    final round2 = (await store().readRound(2)).round;
+    Repinned Function(DateTime) pin(int n) =>
+        repinTarget(round2, n, frame: _home, target: const AtNode([0]), by: 'r').event;
+    // repinTarget checks the frame against the round it is given, so a frame the round lacks
+    // is written by hand: the galley must refuse what a stale or hostile client sends.
+    Repinned onMenu(DateTime at) {
+      final home = pin(2)(at);
+      return Repinned(round: 2, frame: _menu, anchor: home.anchor, pin: home.pin, by: 'r', at: at);
+    }
+
+    for (final (event, why) in [
+      (pin(1), 'round 1 is not the newest finished round, 2; pin it in that'),
+      (onMenu, 'round 2 has no frame $_menu'),
+    ]) {
+      await expectLater(
+        local.record('m1', event),
+        throwsA(
+          isA<Refused>()
+              .having((e) => e.kind, 'kind', RefusalKind.invalid)
+              .having((e) => e.message, 'message', why),
+        ),
+      );
+    }
+    expect(store().mark('m1')!.history, isEmpty, reason: 'nothing written when refused');
+
+    await local.record('m1', pin(2));
+    expect(store().mark('m1')!.status, MarkStatus.open, reason: 'a pin answers nothing');
+    final pulled = await pull();
+    expect(placed(pulled), ['m1 repinned']);
+    final item = (pulled['items']! as List).cast<JsonMap>().single;
+    expect((item['round'], item['frame'], item['raised_in']), (2, '$_home', 1));
+    expect(File(item['image']! as String).existsSync(), isTrue, reason: '${item['image']}');
+
+    // The menu stays gone; the mark follows the button it was pinned to, which moved.
+    fake.buy = const LogicalRect(10, 300, 100, 40);
+    expect(await galley(['pack']), 0, reason: '$err');
+    expect('$out', contains('m1  moved  $_home'));
+    expect(placed(await pull()), ['m1 moved']);
   });
 
   test('marks are carried from the last round that carried them', () async {
