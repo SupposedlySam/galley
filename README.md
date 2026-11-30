@@ -1,4 +1,4 @@
-# Galley
+# <img src="docs/brand/galley-mark.svg" width="40" alt="" align="top"> Galley
 
 A design-review canvas for Flutter apps. Every screen × state × device of an app is rendered as
 a **frame**. Reviewers pin marks to widgets, the marks are answered, and the reviewers verify
