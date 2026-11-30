@@ -191,7 +191,9 @@ Galley's clients make, and never a superuser's sign-in, whose token would pass e
   mailed and signed in with, a galley made, a round of 20 files pushed and pulled, and a
   frame refused to a stranger (401). The same day it went live on the first adopter's arm64
   host (an Ampere machine): `/version` 0.5.1, `/readyz` ok, and `/status` 200 with
-  zonai and the relay both well.
+  zonai and the relay both well. 0.5.2 replaced it there the same day, served first: a push
+  of 467 files from a pinned `v0.5.2` finished in one go, with no `--resume` and no limit
+  met, where 0.5.1's push of the same files had needed three tries a minute apart.
 - Backups are Fly's daily snapshots of the volume, and nothing else.
 - Only an owner in `GALLEY_OWNERS` makes a galley. An owner can still fill the disk: there
   is no quota on rounds (DESIGN D15).
