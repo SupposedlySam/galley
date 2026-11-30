@@ -119,8 +119,24 @@ sealed class MarkEvent {
       'verified' => Verified(by: by, at: at),
       'reopened' => Reopened(r.string('note'), by: by, at: at),
       'withdrawn' => Withdrawn(r.string('note'), by: by, at: at),
+      'repinned' => Repinned(
+        round: r.integer('round'),
+        frame: _frame(r),
+        anchor: r.read('anchor', Anchor.fromJson),
+        pin: r.read('pin', PinOffset.fromJson),
+        by: by,
+        at: at,
+      ),
       final other => throw FormatException('$context.event: unknown event "$other"'),
     };
+  }
+
+  static FrameKey _frame(JsonReader r) {
+    try {
+      return FrameKey.parse(r.string('frame'));
+    } on FormatException catch (e) {
+      throw FormatException('${r.context}.frame: ${e.message}');
+    }
   }
 
   /// Who did it.
@@ -241,6 +257,58 @@ final class Withdrawn extends MarkEvent {
   JsonMap toJson() => {..._base('withdrawn'), 'note': note};
 }
 
+/// A member pinned the mark again, on [anchor] at [pin] in [frame] of round [round]: the
+/// newest finished round when they did (DESIGN D24).
+///
+/// For a mark Galley placed by a guess it could not make, or made wrong: Unplaced (a tap that
+/// "could be" the one it followed), Lost, Retired, or Moved onto the wrong widget. A finished
+/// round's placements are never rewritten, so the move is an event: the round keeps where
+/// Galley put the mark, and the history says who moved it, when, and to where. Where the mark
+/// is now is the newer of the two ([placedNow]), and the next round is carried from there.
+///
+/// It changes no status: a mark pinned again waits on whoever it waited on. Any member may
+/// do it, as any member may raise a mark. Rejected: only whoever raised it, who may be away
+/// when the answerer, who knows where the widget went, is not. Refused on a final mark, which
+/// nobody looks at again. A wrong move is undone by pinning it again.
+final class Repinned extends MarkEvent {
+  /// Pinned again by [by] at [at], on [anchor] at [pin] in [frame] of round [round].
+  const Repinned({
+    required this.round,
+    required this.frame,
+    required this.anchor,
+    required this.pin,
+    required super.by,
+    required super.at,
+  });
+
+  /// The round it was pinned in.
+  final int round;
+
+  /// The frame of [round] it was pinned in.
+  final FrameKey frame;
+
+  /// The widget it was pinned to, as found in [frame].
+  final Anchor anchor;
+
+  /// Where on that widget.
+  final PinOffset pin;
+
+  @override
+  MarkStatus? apply(MarkStatus from, {required String raisedBy}) => from.isFinal ? null : from;
+
+  @override
+  String get verb => 'pinned again';
+
+  @override
+  JsonMap toJson() => {
+    ..._base('repinned'),
+    'round': round,
+    'frame': '$frame',
+    'anchor': anchor.toJson(),
+    'pin': pin.toJson(),
+  };
+}
+
 /// A reviewer's comment, pinned to a widget in one frame, and everything that happened to it.
 final class Mark {
   /// A mark with its history. Throws a [StateError] if [history] is not a legal sequence.
@@ -309,6 +377,12 @@ final class Mark {
 
   /// What [history] adds up to.
   final MarkStatus status;
+
+  /// The newest time it was pinned again, or null when it never was.
+  Repinned? get lastRepin => history.whereType<Repinned>().lastOrNull;
+
+  /// Where on its widget it is pinned now: [lastRepin]'s offset, else [pin] as raised.
+  PinOffset get pinNow => lastRepin?.pin ?? pin;
 
   /// A copy with [event] appended. Throws a [StateError] saying why when [event] is not
   /// allowed on this mark, such as verifying a mark nobody answered.

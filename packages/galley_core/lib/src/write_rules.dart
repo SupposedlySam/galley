@@ -28,8 +28,23 @@ String? eventRefusal(MarkEvent event) => switch (event) {
   Answered(:final answer) => _tooLong('an answer', answer.note),
   Reopened(:final note) => _tooLong('a reopen', note),
   Withdrawn(:final note) => _tooLong('a withdrawal', note),
-  Verified() => null,
+  Verified() || Repinned() => null,
 };
+
+/// Why [repin] is refused in a galley whose newest finished round is [newest], with the frames
+/// [frames], or null: it is pinned in that round, on one of its frames (DESIGN D24).
+///
+/// Only the newest round, as a new mark is: a mark pinned in an older round would be placed
+/// behind where the newer one already carried it, and [placedNow] would not show it. Here, in
+/// the core, as [triedRefusal] is: a local galley and a server must refuse the same pins.
+String? repinRefusal(Repinned repin, {required int? newest, required Iterable<FrameKey> frames}) {
+  if (newest == null) return 'the galley has no finished round to pin a mark in';
+  if (repin.round != newest) {
+    return 'round ${repin.round} is not the newest finished round, $newest; pin it in that';
+  }
+  if (!frames.contains(repin.frame)) return 'round ${repin.round} has no frame ${repin.frame}';
+  return null;
+}
 
 String? _tooLong(String what, String? note) => switch (note?.runes.length) {
   final n? when n > maxNoteLength => '$what\'s note is $n characters, more than $maxNoteLength',

@@ -226,4 +226,54 @@ void main() {
       );
     });
   });
+  group('pinned again (Repinned)', () {
+    final onSheet = FrameKey({'screen': 'home', 'device': 'pixel-7', 'after': 'bbbb'});
+    Repinned repin(int m, {String by = 'claude'}) => Repinned(
+      round: 4,
+      frame: onSheet,
+      anchor: Anchor.of(node([0, 1], 'FilledButton', label: 'Brew', at: loc(9))),
+      pin: const PinOffset(0.5, 0.75),
+      by: by,
+      at: t(m),
+    );
+
+    test('changes no status, and any member may do it while the mark waits on someone', () {
+      expect(fresh().record(repin(1)).status, MarkStatus.open);
+      expect(fresh().record(fix).record(repin(2)).status, MarkStatus.answered);
+      expect(fresh().record(fix).record(reopen(2)).record(repin(3)).status, MarkStatus.reopened);
+      expect(fresh().record(repin(1, by: 'designer-b')).history.single.by, 'designer-b');
+    });
+
+    test('is refused on a final mark, which nobody looks at again', () {
+      expect(
+        () => fresh().record(fix).record(verify).record(repin(3)),
+        throwsA(isA<StateError>().having((e) => e.message, 'message', contains('verified'))),
+      );
+      expect(
+        () => fresh().record(Withdrawn('a test', by: 'designer-a', at: t(1))).record(repin(2)),
+        throwsStateError,
+      );
+    });
+
+    test('the newest says where the mark is pinned now; none, and it is as raised', () {
+      final m = fresh().record(repin(1)).record(fix).record(repin(3, by: 'designer-a'));
+      expect(m.lastRepin?.at, t(3));
+      expect(m.pinNow.toJson(), const PinOffset(0.5, 0.75).toJson());
+      expect(fresh().lastRepin, isNull);
+      expect(fresh().pinNow.toJson(), const PinOffset(0.25, 0.5).toJson());
+    });
+
+    test('round-trips, every field', () {
+      final m = fresh().record(repin(1));
+      final back = Mark.fromJson(m.toJson(), 'mark');
+      expect(back.toJson(), m.toJson());
+      final r = back.history.single as Repinned;
+      expect((r.round, r.frame, r.by, r.at), (4, onSheet, 'claude', t(1)));
+      expect(r.toJson(), repin(1).toJson(), reason: 'its anchor and pin too');
+      expect(r.toJson().keys, ['event', 'by', 'at', 'round', 'frame', 'anchor', 'pin']);
+      final json = m.toJson();
+      ((json['history'] as List).single as Map)['frame'] = 'screen=home;after=bbbb';
+      expect(() => Mark.fromJson(json, 'mark'), throwsFormatException);
+    });
+  });
 }

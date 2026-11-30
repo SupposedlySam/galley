@@ -2,6 +2,7 @@ import 'package:galley_core/galley_core.dart';
 import 'package:test/test.dart';
 
 import 'rounds.dart';
+import 'trees.dart';
 
 /// A galley held in memory: two rounds, where round 2's frame `a` has an image and round 1's
 /// frame `b` has none, and the marks given, each placed in the round given (null: none).
@@ -228,6 +229,123 @@ void main() {
         final read = PlacedMark.fromJson(old, 'item');
         expect(read.carried.frame, afterKey('aaaa'), reason: 'before 0.5.12: the raised frame');
         expect(read.carried.tap, isNull);
+      },
+    );
+  });
+
+  group('placedNow: a mark pinned again (DESIGN D24)', () {
+    final home = FrameKey({'screen': 'home'}), menu = FrameKey({'screen': 'menu'});
+    final menuButton = Anchor.of(
+      node([0, 1], 'FilledButton', rect: const LogicalRect(200, 500, 100, 40), key: 'brew'),
+    );
+    Repinned repin(int round) => Repinned(
+      round: round,
+      frame: menu,
+      anchor: menuButton,
+      pin: const PinOffset(0.25, 1),
+      by: 'claude',
+      at: DateTime.utc(2026, 11, 28),
+    );
+    Carried retired(Mark m) => Carried(m, const Retired(), m.anchor);
+
+    test('is where it was last placed when it was never pinned again', () {
+      final last = PlacedMark(2, retired(markOn('m', home)), raisedIn: 1);
+      expect(placedNow(last), same(last));
+    });
+
+    test('is where it was pinned, in that round, when no newer round has placed it', () {
+      final m = markOn('m', home, history: [repin(2)]);
+      // Round 2 placed it Retired before it was pinned again in round 2; and a mark no round
+      // has placed yet (a file written by hand) is pinned too.
+      for (final last in [
+        PlacedMark(2, retired(m), raisedIn: 1),
+        PlacedMark(1, retired(m), raisedIn: 1),
+        PlacedMark(null, Carried.raised(m), raisedIn: null),
+      ]) {
+        final now = placedNow(last);
+        expect(
+          (now.round, now.raisedIn, now.carried.frame, now.carried.placement.name),
+          (2, last.raisedIn, menu, 'repinned'),
+        );
+        expect(now.carried.anchor.toJson(), menuButton.toJson());
+        expect(now.carried.box, menuButton.rect);
+        expect(now.mark, same(m));
+      }
+    });
+
+    test('is where a newer round carried it from there', () {
+      final m = markOn('m', home, history: [repin(2)]);
+      final carried = PlacedMark(
+        3,
+        Carried(m, const Retired(), menuButton, frame: menu),
+        raisedIn: 1,
+      );
+      expect(placedNow(carried), same(carried));
+    });
+
+    test('the newest pin wins', () {
+      final m = markOn('m', home, history: [repin(1), repin(2)]);
+      expect(placedNow(PlacedMark(1, retired(m), raisedIn: 1)).round, 2);
+    });
+
+    test('repinTarget names the widget and builds the event; refused as a raise is', () {
+      final round = Round([
+        RoundFrame(frameRecord(menu, tree: 'trees/0.json'), withBuy(menuButton.rect)),
+        RoundFrame(frameRecord(home, tree: null), null),
+      ]);
+      final at = DateTime.utc(2026, 11, 29);
+      final (:node, :event) = repinTarget(
+        round,
+        3,
+        frame: menu,
+        target: const AtPoint(225, 530),
+        by: 'claude',
+      );
+      expect(node.indexPath, [0]);
+      expect(
+        event(at).toJson(),
+        Repinned(
+          round: 3,
+          frame: menu,
+          anchor: Anchor.of(node),
+          pin: const PinOffset(0.25, 0.75),
+          by: 'claude',
+          at: at,
+        ).toJson(),
+      );
+      Object? refusal(FrameKey frame, {String by = 'claude'}) {
+        try {
+          repinTarget(round, 3, frame: frame, target: const AtPoint(225, 530), by: by);
+        } on Refused catch (e) {
+          return (e.kind, e.message);
+        }
+        return null;
+      }
+
+      expect(
+        [
+          refusal(FrameKey({'screen': 'gone'})),
+          refusal(home),
+          refusal(menu, by: ' '),
+        ],
+        [
+          (RefusalKind.invalid, 'round 3 has no frame screen=gone'),
+          (RefusalKind.conflict, 'frame screen=home in round 3 has no tree to pin a widget of'),
+          (RefusalKind.invalid, 'a pin says who moved it'),
+        ],
+      );
+    });
+
+    test(
+      'a retired open mark pinned again is a work item at its new frame, with its image',
+      () async {
+        final m = markOn('m', home, history: [repin(2)]);
+        final g = MemoryGalley([placedNow(PlacedMark(1, retired(m), raisedIn: 1))]);
+        final item = (await workItems(g)).items.single;
+        expect(
+          (item['id'], item['status'], item['round'], item['frame'], item['placement']),
+          ('m', 'open', 2, '$menu', 'repinned'),
+        );
       },
     );
   });

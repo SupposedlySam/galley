@@ -76,4 +76,33 @@ void main() {
       ],
     );
   });
+
+  test('a pin again is in the newest finished round, on one of its frames (DESIGN D24)', () {
+    final home = FrameKey({'screen': 'home'}), menu = FrameKey({'screen': 'menu'});
+    Repinned repin(int round, FrameKey frame) => Repinned(
+      round: round,
+      frame: frame,
+      anchor: Anchor(type: 'Text', indexPath: const [0], rect: const LogicalRect(0, 0, 1, 1)),
+      pin: const PinOffset(0, 0),
+      by: 'r',
+      at: at,
+    );
+    String? refusal(Repinned r, int? newest) =>
+        repinRefusal(r, newest: newest, frames: [home, menu]);
+    expect(
+      [
+        refusal(repin(3, menu), 3),
+        refusal(repin(2, menu), 3),
+        refusal(repin(3, FrameKey({'screen': 'gone'})), 3),
+        refusal(repin(3, menu), null),
+      ],
+      [
+        null,
+        'round 2 is not the newest finished round, 3; pin it in that',
+        'round 3 has no frame screen=gone',
+        'the galley has no finished round to pin a mark in',
+      ],
+    );
+    expect(eventRefusal(repin(3, menu)), isNull, reason: 'it has no note to hold to a limit');
+  });
 }

@@ -175,9 +175,38 @@ void main() {
       Unplaced() => 'unplaced',
       Retired() => 'retired',
       Raised() => 'raised',
+      PinnedAgain() => 'repinned',
     };
     expect(carried.map(outcome), ['exact', 'moved', 'lost', 'unplaced', 'retired', 'exact']);
     expect(carried.last.mark.status, MarkStatus.verified, reason: 'a verified mark still carries');
+  });
+
+  test('a mark pinned again is carried from its pin, not from where it was raised', () {
+    // Raised on home, pinned again on menu's button (DESIGN D24). The next round has both.
+    final menuButton = const LogicalRect(200, 500, 100, 40);
+    final mark = markOn(
+      'm1',
+      _home,
+      history: [
+        Repinned(
+          round: 1,
+          frame: _menu,
+          anchor: Anchor.of(withBuy(menuButton).nodes[1]),
+          pin: const PinOffset(0.5, 0.5),
+          by: 'claude',
+          at: DateTime.utc(2026, 11, 27),
+        ),
+      ],
+    );
+    final round2 = Round([
+      RoundFrame(frameRecord(_home), withBuy(buyRect)),
+      RoundFrame(frameRecord(_menu), withBuy(menuButton)),
+    ]);
+    final now = placedNow(PlacedMark(1, Carried(mark, const Retired(), mark.anchor), raisedIn: 1));
+    final carried = round2.carry(now.carried);
+    expect((carried.frame, carried.placement.name), (_menu, 'exact'));
+    expect(carried.box, menuButton);
+    expect(round2.carry(Carried.raised(mark)).frame, _home, reason: 'the control: as raised');
   });
 
   test('a newly raised mark is Raised, at its own anchor', () {
@@ -207,6 +236,22 @@ void main() {
   });
 
   group('Carried JSON', () {
+    // Raised on home's button, then pinned again on menu's, off centre (DESIGN D24).
+    final repinnedMark = markOn(
+      'repinned',
+      _home,
+      history: [
+        Repinned(
+          round: 2,
+          frame: _menu,
+          anchor: Anchor.of(withBuy(const LogicalRect(200, 500, 100, 40)).nodes[1]),
+          pin: const PinOffset(0.25, 1),
+          by: 'claude',
+          at: DateTime.utc(2026, 11, 27),
+        ),
+      ],
+    );
+
     // One of every placement, from a real carry, so the JSON is tested on what carry makes.
     List<Carried> everyPlacement() {
       final round = Round([
@@ -240,6 +285,7 @@ void main() {
           Carried.raised(markOn('unplaced', _gone)),
           Carried.raised(markOn('retired', FrameKey({'screen': 'x'}))),
         ]),
+        placedNow(PlacedMark(1, Carried.raised(repinnedMark), raisedIn: 1)).carried,
       ];
     }
 
@@ -253,6 +299,7 @@ void main() {
           ('lost', 'lost'),
           ('unplaced', 'unplaced'),
           ('retired', 'retired'),
+          ('repinned', 'repinned'),
         ],
       );
     });
@@ -268,7 +315,12 @@ void main() {
         'lost': null,
         'unplaced': null,
         'retired': null,
+        'repinned': (225.0, 540.0),
       });
+      expect(Carried.raised(repinnedMark).pin, (
+        60.0,
+        30.0,
+      ), reason: 'as raised: on the widget it was raised on, at the offset it was raised with');
       expect(everyPlacement()[2].box, const LogicalRect(200, 500, 100, 40));
       // Off centre, so the mark's own offset is seen to be used: every mark above is at 0.5, 0.5.
       final corner = Mark(
@@ -291,6 +343,7 @@ void main() {
         Reanchored,
         Unplaced,
         Retired,
+        PinnedAgain,
       });
       final lost = (carried[3].placement as Reanchored).result as Lost;
       expect(lost.candidates, hasLength(2), reason: 'the positive control: Lost has candidates');
@@ -306,6 +359,7 @@ void main() {
         Reanchored(result: Lost(:final candidates)) => 'lost among $candidates',
         Unplaced(:final reason) => 'unplaced: $reason',
         Retired() => 'retired',
+        PinnedAgain() => 'pinned again',
       };
       final byLocation = Carried(
         markOn('by-location', _home),

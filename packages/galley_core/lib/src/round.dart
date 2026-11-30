@@ -92,6 +92,7 @@ sealed class Placement {
       'lost' => Reanchored(Lost(r.readList('candidates', WidgetNode.fromJson))),
       'unplaced' => Unplaced(r.string('reason')),
       'retired' => const Retired(),
+      'repinned' => const PinnedAgain(),
       final other => throw FormatException('$context.kind: unknown placement "$other"'),
     };
   }
@@ -99,7 +100,8 @@ sealed class Placement {
   /// The JSON form [Placement.fromJson] reads.
   JsonMap toJson();
 
-  /// The word a person reads for it: raised, exact, moved, lost, unplaced or retired. The
+  /// The word a person reads for it: raised, exact, moved, lost, unplaced, retired or
+  /// repinned. The
   /// commands print it and the canvas shows it, so both say the same word (DESIGN D1).
   String get name;
 
@@ -191,6 +193,22 @@ final class Retired extends Placement {
   String get name => 'retired';
 }
 
+/// A member pinned the mark again in this round, on the widget its [Repinned] event names.
+/// Nothing was looked up (DESIGN D24).
+///
+/// Never in a round's stored placements: a finished round's are never rewritten. [placedNow]
+/// makes it from the mark's newest [Repinned], and the next round is carried from there.
+final class PinnedAgain extends Placement {
+  /// Pinned again.
+  const PinnedAgain();
+
+  @override
+  JsonMap toJson() => {'kind': 'repinned'};
+
+  @override
+  String get name => 'repinned';
+}
+
 /// A mark, where it is in one round, and the anchor the next round looks for.
 final class Carried {
   /// [mark] at [placement] in [frame] ([Mark.frame] by default), to be looked for next round
@@ -265,18 +283,25 @@ final class Carried {
 
   /// The widget's box in this placement's round, or null when the mark is on no widget there.
   ///
-  /// Raised: the widget it was pinned to. Located: the widget found, whose box [anchor] took.
+  /// Raised: the widget it was pinned to. Pinned again: the widget it was pinned to then.
+  /// Located: the widget found, whose box [anchor] took.
   /// Lost, Unplaced and Retired: none. [anchor] then holds where the widget was last seen,
   /// and a pin drawn there would claim a place the round does not have.
   LogicalRect? get box => switch (placement) {
-    Raised() || Reanchored(result: Located()) => anchor.rect,
+    Raised() || PinnedAgain() || Reanchored(result: Located()) => anchor.rect,
     Reanchored(result: Lost()) || Unplaced() || Retired() => null,
   };
 
   /// Where the pin is in this placement's round, in the frame's logical pixels: the mark's
   /// offset inside [box]. Null when [box] is.
+  ///
+  /// The offset is the one it was raised with on the widget it was raised on, and the newest
+  /// it was pinned again with ([Mark.pinNow]) everywhere else. Rejected: an offset kept per
+  /// placement, a field in every round's placements for what one event already says; a round
+  /// placed before the mark was pinned again draws its pin at the newer offset, on its own
+  /// widget, which is off by at most the widget's size.
   (double x, double y)? get pin => switch (box) {
-    final box? => mark.pin.pointIn(box),
+    final box? => (placement is Raised ? mark.pin : mark.pinNow).pointIn(box),
     null => null,
   };
 

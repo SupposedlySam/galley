@@ -208,6 +208,25 @@ final class PlacedMark {
   Mark get mark => carried.mark;
 }
 
+/// [last], a mark where a round last placed it, or where it was pinned again since: in the
+/// round of its newest [Repinned], unless a newer round has placed it (DESIGN D24).
+///
+/// A mark is pinned again only in the newest finished round ([repinRefusal]), so a round as
+/// new as the pin placed it before the pin, and a newer one carried it from the pin. Rejected:
+/// comparing times, the packer's clock against the server's, which need not agree (as for
+/// [PlacedMark.raisedIn]). Every galley's list of marks is made through this, so the canvas,
+/// `pull --json` and the next round's carry all start from the same place.
+PlacedMark placedNow(PlacedMark last) {
+  final repin = last.mark.lastRepin;
+  if (repin == null) return last;
+  if (last.round case final n? when n > repin.round) return last;
+  return PlacedMark(
+    repin.round,
+    Carried(last.mark, const PinnedAgain(), repin.anchor, frame: repin.frame),
+    raisedIn: last.raisedIn,
+  );
+}
+
 /// What `pull --json` prints and `galley serve` sends: the latest round, the marks as work
 /// items, and the marks that do not read.
 final class WorkItems {
@@ -324,19 +343,51 @@ Future<Hotspot? Function(Carried c)> tapsOf(
   required String note,
   required String by,
 }) {
+  final resolved = _pinIn(round, n, frame: frame, target: target);
+  if (markNoteRefusal(note) case final why?) throw Refused.invalid(why);
+  if (by.trim().isEmpty) throw const Refused.invalid('a mark says who raised it');
+  return resolved;
+}
+
+/// The widget [target] names in [frame] of [round] (round number [n], the newest finished),
+/// and the event that pins mark [id]'s pin there, by [by] (DESIGN D24); refused, with the
+/// reason, as [raiseTarget] refuses a new mark's pin, in the same words.
+///
+/// What a canvas records with [Galley.record]: it holds the round it shows, so the galley is
+/// not asked to read it again. Rejected: a `repin` of its own on [Galley], a route on `galley
+/// serve` and a client per backend for what is one more event. Each galley's `record` judges
+/// the event with [repinRefusal], as a server's judge does.
+({WidgetNode node, Repinned Function(DateTime at) event}) repinTarget(
+  Round round,
+  int n, {
+  required FrameKey frame,
+  required PinTarget target,
+  required String by,
+}) {
+  final (:node, :pin) = _pinIn(round, n, frame: frame, target: target);
+  if (by.trim().isEmpty) throw const Refused.invalid('a pin says who moved it');
+  return (
+    node: node,
+    event: (at) =>
+        Repinned(round: n, frame: frame, anchor: Anchor.of(node), pin: pin, by: by, at: at),
+  );
+}
+
+({WidgetNode node, PinOffset pin}) _pinIn(
+  Round round,
+  int n, {
+  required FrameKey frame,
+  required PinTarget target,
+}) {
   final found = round.frame(frame);
   if (found == null) throw Refused.invalid('round $n has no frame $frame');
   final tree = found.tree;
   if (tree == null) {
     throw Refused.conflict('frame $frame in round $n has no tree to pin a widget of');
   }
-  final ({WidgetNode node, PinOffset pin}) resolved;
   try {
-    resolved = target.resolve(tree);
+    return target.resolve(tree);
   } on PinMissed catch (e) {
     throw Refused.invalid('${e.message} in frame $frame');
   }
-  if (markNoteRefusal(note) case final why?) throw Refused.invalid(why);
-  if (by.trim().isEmpty) throw const Refused.invalid('a mark says who raised it');
-  return resolved;
 }
