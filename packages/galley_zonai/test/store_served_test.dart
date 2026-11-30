@@ -14,6 +14,7 @@ library;
 
 import 'package:galley_core/galley_core.dart';
 import 'package:galley_server/galley_server.dart';
+import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
 import 'support/zonai_server.dart';
@@ -48,9 +49,12 @@ void main() {
     return zonai.auth.signIn(email, mail.code);
   }
 
+  /// Every status the server answered, under the connection's retries.
+  final statuses = _Statuses(http.Client());
+
   setUpAll(() async {
     server = await ZonaiServer.start(owners: [ownerEmail]);
-    zonai = ZonaiConnection(server.url);
+    zonai = ZonaiConnection(server.url, client: statuses);
   });
 
   tearDownAll(() async {
@@ -193,10 +197,14 @@ void main() {
           RoundFile(path: 'frames/${'$i'.padLeft(3, '0')}.png', sha256: sha, size: i + 1),
       ];
       final round3 = await asOwner.createRound(galley, number: 3, frames: [frame], manifest: many);
-      final clock = Stopwatch()..start();
+      final sent = statuses.seen.length;
       await asOwner.addFiles(round3, many);
-      // RetryingClient waits out a 429 (at least a second); none came.
-      expect(clock.elapsed, lessThan(const Duration(seconds: 1)));
+      // Under the RetryingClient, which would wait a 429 out and succeed: none came. Rejected:
+      // timing the call against the second a wait takes, which failed on a loaded machine
+      // (2.4 s at a load of 38, with no 429) and could pass a wait shorter than its bound.
+      final answers = statuses.seen.sublist(sent);
+      expect(answers, isNotEmpty, reason: 'the rows were sent through the client watched');
+      expect(answers.where((s) => s == 429), isEmpty);
       final listed = await asOwner.files(round3);
       expect(listed, hasLength(250));
       expect(listed, many);
@@ -312,3 +320,23 @@ final _wontFix = Answered(
   by: 'owner',
   at: DateTime.utc(2026),
 );
+
+/// An HTTP client that keeps the status of every answer.
+final class _Statuses extends http.BaseClient {
+  _Statuses(this._inner);
+
+  final http.Client _inner;
+
+  /// The status of each answer, in order.
+  final seen = <int>[];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final response = await _inner.send(request);
+    seen.add(response.statusCode);
+    return response;
+  }
+
+  @override
+  void close() => _inner.close();
+}
