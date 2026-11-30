@@ -123,3 +123,53 @@ class DriftingLabel extends StatelessWidget {
     );
   }
 }
+
+/// A screen of buttons, one for each thing a tap can do: go elsewhere, change this screen, do
+/// nothing visible, throw, and one disabled.
+class TapScreen extends StatefulWidget {
+  const TapScreen({super.key});
+
+  @override
+  State<TapScreen> createState() => _TapScreenState();
+}
+
+class _TapScreenState extends State<TapScreen> {
+  var _count = 0;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Column(
+        children: [
+          ElevatedButton(
+            onPressed: () =>
+                (Router.of(context).routerDelegate as ToyDelegate).go(Uri.parse('/home')),
+            child: const Text('Next'),
+          ),
+          ElevatedButton(onPressed: () => setState(() => _count++), child: Text('Count $_count')),
+          ElevatedButton(onPressed: () {}, child: const Text('Idle')),
+          ElevatedButton(onPressed: () => throw StateError('boom'), child: const Text('Throw')),
+          const ElevatedButton(onPressed: null, child: Text('Off')),
+        ],
+      ),
+    ),
+  );
+}
+
+/// A long list of tappable rows, each with a switch merged into it: more rows than the view
+/// holds, so some are laid out in the list's cache extent, out of view.
+class RowsScreen extends StatelessWidget {
+  const RowsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: ListView(
+      children: [
+        for (var i = 0; i < 40; i++)
+          // A SwitchListTile merges its switch into the row, where a ListTile with a trailing
+          // Switch does not: there the switch is a second target, as it is to a screen reader.
+          SwitchListTile(title: Text('Row $i'), value: false, onChanged: (_) {}),
+      ],
+    ),
+  );
+}

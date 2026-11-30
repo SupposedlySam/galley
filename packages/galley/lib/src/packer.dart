@@ -7,6 +7,7 @@ import 'package:galley_core/galley_core.dart';
 
 import 'axes.dart';
 import 'capture.dart';
+import 'explore.dart';
 import 'fonts.dart';
 import 'frames.dart';
 import 'host.dart';
@@ -33,6 +34,8 @@ void galley(GalleyHost host) {
   final out = _outDir();
   final records = <FrameRecord>[];
   late FrameRenderer renderer;
+  // Taps cost a mount each, so they are explored only for a round that is kept.
+  HotspotExplorer? explorer;
   late RoundProvenance provenance;
 
   setUpAll(() async {
@@ -49,6 +52,7 @@ void galley(GalleyHost host) {
       recorder: TreeRecorder(packageRoot: cwd, sourceRoots: host.sourceRoots),
       fonts: fonts,
     );
+    if (out != null) explorer = HotspotExplorer(renderer);
     if (out != null) {
       for (final d in ['frames', 'trees', 'records']) {
         Directory('${out.path}/$d').createSync(recursive: true);
@@ -62,7 +66,7 @@ void galley(GalleyHost host) {
       final undo = builtIn.apply(tester, frame.key);
       final FrameRecord record;
       try {
-        record = await _renderTwice(tester, renderer, frame, device, out);
+        record = await _renderTwice(tester, renderer, explorer, frame, device, out);
       } finally {
         undo();
       }
@@ -103,18 +107,24 @@ void _writeJson(String path, JsonMap json) =>
 Future<FrameRecord> _renderTwice(
   WidgetTester tester,
   FrameRenderer renderer,
+  HotspotExplorer? explorer,
   GalleyFrame frame,
   DeviceProfile device,
   Directory? out,
 ) async {
   final first = await renderer.render(tester, frame);
-  await _unmount(tester);
+  await FrameRenderer.unmount(tester);
   final second = await renderer.render(tester, frame);
-  await _unmount(tester);
+  await FrameRenderer.unmount(tester);
 
   final errors = [...first.errors];
   final mismatch = mismatchOf(first, second, device.pixelRatio);
   if (mismatch != null) errors.add(mismatch);
+
+  // An error frame records none: its targets may be the error's.
+  final hotspots = errors.isEmpty && explorer != null && first.targets != null
+      ? await explorer.explore(tester, frame, first.targets!)
+      : null;
 
   final name = fileName(frame.key);
   String? image, tree;
@@ -142,15 +152,8 @@ Future<FrameRecord> _renderTwice(
     image: image,
     pixels: image == null ? null : first.pixels!.digest,
     tree: tree,
+    hotspots: hotspots,
   );
-}
-
-/// Takes the app down and forgets its images, so the second render starts where the first did.
-Future<void> _unmount(WidgetTester tester) async {
-  await tester.pumpWidget(const SizedBox.shrink());
-  PaintingBinding.instance.imageCache
-    ..clear()
-    ..clearLiveImages();
 }
 
 /// Why two renders of one frame differ, or null when they do not.

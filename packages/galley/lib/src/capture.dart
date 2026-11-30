@@ -77,9 +77,17 @@ final class TreeRecorder {
     return FrameTree(bounds: bounds, nodes: nodes);
   }
 
-  WidgetNode? _nodeFor(Element element, List<int> parentPath, Map<String, int> childCounts) {
-    final location = developer.CreationLocation.of(element.widget);
+  /// Where [widget] is constructed in the app's own source, or null when it is not one of the
+  /// app's widgets (a framework widget, or one from a package outside [roots]).
+  SourceLocation? locationOf(Widget widget) {
+    final location = developer.CreationLocation.of(widget);
     if (location == null || !_isAppSource(location.file)) return null;
+    return SourceLocation(_relative(location.file), location.line, location.column);
+  }
+
+  WidgetNode? _nodeFor(Element element, List<int> parentPath, Map<String, int> childCounts) {
+    final location = locationOf(element.widget);
+    if (location == null) return null;
     final box = element.renderObject;
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
 
@@ -93,7 +101,7 @@ final class TreeRecorder {
       rect: LogicalRect(rect.left, rect.top, rect.width, rect.height),
       key: stableKey(element.widget.key),
       semanticsLabel: _semanticsLabel(box),
-      location: SourceLocation(_relative(location.file), location.line, location.column),
+      location: location,
     );
   }
 

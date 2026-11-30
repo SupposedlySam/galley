@@ -4,60 +4,13 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:galley/galley.dart';
-import 'package:galley/src/axes.dart';
 import 'package:galley/src/capture.dart';
 import 'package:galley/src/fonts.dart';
 import 'package:galley/src/render.dart';
 import 'package:galley_core/galley_core.dart';
 
 import 'support/toy_app.dart';
-
-/// A host whose mount is the toy app, with screens a test adds.
-class ToyHost extends GalleyHost {
-  ToyHost({this.screens = const {}, this.arrival, this.bare});
-
-  final Map<String, WidgetBuilder> screens;
-  final Future<void> Function(WidgetTester tester)? arrival;
-
-  /// When set, mount this instead of the router app.
-  final Widget? bare;
-
-  int mounts = 0;
-
-  @override
-  List<GalleyScenario> get scenarios => [
-    GalleyScenario('base', screens: [Uri.parse('/home')]),
-  ];
-
-  @override
-  List<String> get sourceRoots => const ['test/support'];
-
-  @override
-  Future<Widget> mount(GalleyFrame frame) async {
-    mounts++;
-    return bare ?? ToyApp(opening: frame.uri, screens: screens);
-  }
-
-  @override
-  Future<void> arrive(WidgetTester tester, GalleyFrame frame) async => arrival?.call(tester);
-}
-
-final _builtIn = BuiltInAxes(GalleyAxes());
-
-GalleyFrame _frame(String path, {String device = 'pixel-7', String scale = '1.0'}) => GalleyFrame(
-  key: FrameKey({
-    'scenario': 'base',
-    'screen': 'x',
-    'device': device,
-    'text-scale': scale,
-    'brightness': 'light',
-    'platform': 'android',
-    'locale': 'en',
-  }),
-  scenario: GalleyScenario('base', screens: [Uri.parse(path)]),
-  uri: Uri.parse(path),
-  essential: true,
-);
+import 'toy_host.dart';
 
 void main() {
   late GalleyFonts fonts;
@@ -65,7 +18,7 @@ void main() {
 
   FrameRenderer renderer(GalleyHost host, Duration? mountBudget) => FrameRenderer(
     host: host,
-    recorder: TreeRecorder(packageRoot: _cwd(), sourceRoots: ['test/support']),
+    recorder: TreeRecorder(packageRoot: packageRoot(), sourceRoots: ['test/support']),
     fonts: fonts,
     mountBudget: mountBudget ?? FrameRenderer.defaultMountBudget,
   );
@@ -76,7 +29,7 @@ void main() {
     GalleyFrame frame, {
     Duration? mountBudget,
   }) async {
-    final undo = _builtIn.apply(tester, frame.key);
+    final undo = toyAxes.apply(tester, frame.key);
     try {
       return await renderer(host, mountBudget).render(tester, frame);
     } finally {
@@ -85,7 +38,7 @@ void main() {
   }
 
   testWidgets('a screen that settles: landed, recorded, captured, no errors', (tester) async {
-    final o = await render(tester, ToyHost(), _frame('/home'));
+    final o = await render(tester, ToyHost(), toyFrame('/home'));
 
     expect(o.errors, isEmpty);
     expect(o.frozen, isFalse);
@@ -113,7 +66,7 @@ void main() {
   });
 
   testWidgets('a redirect is an error naming both uris', (tester) async {
-    final o = await render(tester, ToyHost(), _frame('/redirect'));
+    final o = await render(tester, ToyHost(), toyFrame('/redirect'));
     expect(o.errors, ['expected /redirect, landed at /home']);
   });
 
@@ -128,17 +81,17 @@ void main() {
         (router.routerDelegate as ToyDelegate).go(Uri.parse('/redirect'));
       },
     );
-    final reached = await render(tester, host, _frame('/redirect'));
+    final reached = await render(tester, host, toyFrame('/redirect'));
     expect(reached.errors, isEmpty);
     expect((reached.landing as LandedAt).uri, Uri.parse('/redirect'));
 
-    final stopped = await render(tester, ToyHost(arrival: (_) async {}), _frame('/redirect'));
+    final stopped = await render(tester, ToyHost(arrival: (_) async {}), toyFrame('/redirect'));
     expect(stopped.errors, ['expected /redirect, landed at /home']);
   });
 
   testWidgets('a build that throws is an error, and the test itself does not fail', (tester) async {
     final host = ToyHost(screens: {'/boom': (_) => throw StateError('no beans')});
-    final o = await render(tester, host, _frame('/boom'));
+    final o = await render(tester, host, toyFrame('/boom'));
     expect(o.errors, hasLength(1));
     expect(o.errors.single, contains('no beans'));
     expect(tester.takeException(), isNull);
@@ -146,7 +99,7 @@ void main() {
   });
 
   testWidgets('a mount that throws is an error with its stack', (tester) async {
-    final o = await render(tester, _ThrowingHost(), _frame('/home'));
+    final o = await render(tester, _ThrowingHost(), toyFrame('/home'));
     expect(o.errors.single, startsWith('Bad state: no fakes'));
     expect(o.errors.single, contains('render_test.dart'));
   });
@@ -157,7 +110,7 @@ void main() {
     tester,
   ) async {
     final host = _RealIoHost(() async {});
-    final o = await render(tester, host, _frame('/home'));
+    final o = await render(tester, host, toyFrame('/home'));
     expect(o.errors, isEmpty);
     expect(o.landing, isA<LandedAt>().having((l) => l.uri.path, 'path', '/home'));
     expect(host.wrote, isTrue, reason: 'the real write finished before the app was pumped');
@@ -167,7 +120,7 @@ void main() {
     final o = await render(
       tester,
       _RealIoHost(() async => throw StateError('seed failed')),
-      _frame('/home'),
+      toyFrame('/home'),
     );
     expect(o.errors, hasLength(1));
     expect(o.errors.single, startsWith('Bad state: seed failed'));
@@ -181,7 +134,7 @@ void main() {
     final o = await render(
       tester,
       _NeverMountsHost(),
-      _frame('/home'),
+      toyFrame('/home'),
       mountBudget: const Duration(milliseconds: 200),
     );
     expect(o.errors, hasLength(1));
@@ -195,7 +148,7 @@ void main() {
     final host = ToyHost(
       screens: {'/spin': (_) => const Center(child: CircularProgressIndicator())},
     );
-    final o = await render(tester, host, _frame('/spin'));
+    final o = await render(tester, host, toyFrame('/spin'));
     expect(o.errors, isEmpty);
     expect(o.frozen, isTrue);
     expect(o.findings.map((f) => f.kind), contains('frozen'));
@@ -203,13 +156,13 @@ void main() {
   });
 
   testWidgets('a settled frame has no frozen finding', (tester) async {
-    final o = await render(tester, ToyHost(), _frame('/home'));
+    final o = await render(tester, ToyHost(), toyFrame('/home'));
     expect(o.findings.map((f) => f.kind), isNot(contains('frozen')));
   });
 
   testWidgets('no Router: the landing is unknown, as a finding, never a match', (tester) async {
     final host = ToyHost(bare: const MaterialApp(home: Text('plain')));
-    final o = await render(tester, host, _frame('/home'));
+    final o = await render(tester, host, toyFrame('/home'));
     expect(o.landing, isA<LandingUnknown>());
     expect(o.errors, isEmpty);
     expect(o.findings.map((f) => f.kind), contains('landing-unknown'));
@@ -220,7 +173,7 @@ void main() {
     final host = ToyHost(
       screens: {'/img': (_) => Image.network(url, width: 100, height: 100, fit: BoxFit.cover)},
     );
-    final o = await render(tester, host, _frame('/img'));
+    final o = await render(tester, host, toyFrame('/img'));
     expect(o.errors, isEmpty, reason: 'without the placeholder flutter_test answers 400');
     final f = o.findings.singleWhere((f) => f.kind == 'network-image');
     expect(f.message, contains(url));
@@ -240,7 +193,7 @@ void main() {
         ),
       },
     );
-    final o = await render(tester, host, _frame('/type'));
+    final o = await render(tester, host, toyFrame('/type'));
     final fonts = o.findings.where((f) => f.kind.endsWith('-font')).toList();
     expect(fonts, hasLength(1), reason: '$fonts');
     expect(fonts.single.kind, 'missing-font');
@@ -262,14 +215,18 @@ void main() {
         ),
       },
     );
-    final small = await render(tester, host, _frame('/label', device: 'small-phone', scale: '2.0'));
+    final small = await render(
+      tester,
+      host,
+      toyFrame('/label', device: 'small-phone', scale: '2.0'),
+    );
     final broken = small.findings.where((f) => f.kind == 'broken-word').toList();
     expect(broken, hasLength(1), reason: '${small.findings}');
     expect(broken.single.message, contains('COMPLIMEN'));
     expect(broken.single.message, isNot(contains('short')), reason: 'it wrapped at spaces');
 
     // The same screen at 1.0× fits, so the finding is the scale's doing.
-    final fits = await render(tester, host, _frame('/label', device: 'small-phone'));
+    final fits = await render(tester, host, toyFrame('/label', device: 'small-phone'));
     expect(fits.findings.map((f) => f.kind), isNot(contains('broken-word')));
   });
 
@@ -279,16 +236,16 @@ void main() {
     final bare = ToyHost(
       bare: const Directionality(textDirection: TextDirection.ltr, child: Text('x')),
     );
-    final o = await render(tester, bare, _frame('/home'));
+    final o = await render(tester, bare, toyFrame('/home'));
     expect(o.findings.map((f) => f.kind), contains('unpainted'));
 
-    final painted = await render(tester, ToyHost(), _frame('/home'));
+    final painted = await render(tester, ToyHost(), toyFrame('/home'));
     expect(painted.findings.map((f) => f.kind), isNot(contains('unpainted')));
   });
 
   testWidgets('FlutterError.onError is put back after a render', (tester) async {
     final before = FlutterError.onError;
-    await render(tester, ToyHost(), _frame('/home'));
+    await render(tester, ToyHost(), toyFrame('/home'));
     expect(FlutterError.onError, same(before));
   });
 
@@ -306,7 +263,7 @@ void main() {
         },
       },
     );
-    final frame = _frame('/mq', device: 'small-phone', scale: '2.0');
+    final frame = toyFrame('/mq', device: 'small-phone', scale: '2.0');
     await render(tester, host, frame);
     expect(seen.size, const Size(360, 800));
     expect(seen.devicePixelRatio, 2);
@@ -348,5 +305,3 @@ class _NeverMountsHost extends ToyHost {
   @override
   Future<Widget> mount(GalleyFrame frame) => Completer<Widget>().future;
 }
-
-String _cwd() => Uri.base.toFilePath().replaceAll(RegExp(r'/$'), '');

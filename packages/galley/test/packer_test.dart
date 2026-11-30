@@ -93,6 +93,31 @@ void main() {
     );
   });
 
+  test('a kept round records what each frame offers to tap, and an error frame records none', () {
+    final records = [for (final p in _listed(out)) record(p)];
+    expect(records, hasLength(6), reason: 'the population looked at');
+    for (final r in records) {
+      switch (r.uri.path) {
+        case '/home':
+          // The one button, found on both devices with one id, and followed: it does nothing.
+          final go = r.hotspots!.single;
+          expect(go.label, 'Go', reason: '${r.key}');
+          expect(go.id, matches(RegExp(r'^test/support/toy_app\.dart:\d+:\d+#0$')));
+          expect(go.leads, isA<StaysHere>(), reason: '${r.key}');
+        case '/img':
+          // Recorded, and nothing to tap: empty, not null.
+          expect(r.hotspots, isEmpty, reason: '${r.key}');
+          expect(r.hotspots, isNotNull);
+        case '/drift':
+          expect(r.hotspots, isNull, reason: '${r.key}');
+        default:
+          fail('a frame of ${r.uri}, which the toy round does not show');
+      }
+    }
+    final ids = {for (final r in records) ...?r.hotspots?.map((h) => h.id)};
+    expect(ids, hasLength(1), reason: 'one button, one id across its devices');
+  });
+
   test('an image frame names its placeholder', () {
     final r = record(_listed(out).firstWhere((p) => p.contains('screen=img')));
     expect(r.status, FrameStatus.rendered, reason: '${r.errors}');

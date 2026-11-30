@@ -7,6 +7,7 @@ import 'package:galley_core/galley_core.dart';
 import 'capture.dart';
 import 'fonts.dart';
 import 'host.dart';
+import 'hotspots.dart';
 import 'network.dart';
 import 'words.dart';
 
@@ -20,6 +21,7 @@ final class RenderOutcome {
     required this.findings,
     this.tree,
     this.pixels,
+    this.targets,
   });
 
   /// Everything thrown or reported to `FlutterError`, one message each.
@@ -39,18 +41,22 @@ final class RenderOutcome {
 
   /// The pixels, or null when the render failed before it got there.
   final FramePixels? pixels;
+
+  /// What can be tapped, or null when the render erred: a broken screen's targets are not
+  /// explored.
+  final List<TapTarget>? targets;
 }
 
 /// Mounts, settles, arrives and captures one frame (DESIGN D2′, D4).
 final class FrameRenderer {
   /// A renderer for [host], recording widgets with [recorder] and checking text against
   /// [fonts].
-  const FrameRenderer({
+  FrameRenderer({
     required this.host,
     required this.recorder,
     required this.fonts,
     this.mountBudget = defaultMountBudget,
-  });
+  }) : finder = HotspotFinder(recorder);
 
   /// How long, in real time, [GalleyHost.mount] may take.
   final Duration mountBudget;
@@ -67,6 +73,9 @@ final class FrameRenderer {
   /// Which widgets count as the app's.
   final TreeRecorder recorder;
 
+  /// What can be tapped.
+  final HotspotFinder finder;
+
   /// The fonts that were loaded.
   final GalleyFonts fonts;
 
@@ -81,99 +90,167 @@ final class FrameRenderer {
   /// It never throws for something the app did. A throw from `mount`, a build error, an
   /// `arrive` that fails: each becomes an error in the outcome, and the frame becomes an error
   /// card. It does throw for Galley's own misuse, such as creation tracking being off.
-  Future<RenderOutcome> render(WidgetTester tester, GalleyFrame frame) async {
-    final errors = <String>[];
-    final findings = <Finding>[];
+  Future<RenderOutcome> render(WidgetTester tester, GalleyFrame frame) =>
+      _scoped(tester, (scope) async {
+        final errors = scope.errors;
+        final placeholder = scope.placeholder;
+        final findings = <Finding>[];
+        var frozen = false;
+        try {
+          frozen = await _open(tester, frame, scope.tickers);
+        } on Object catch (e, stack) {
+          errors.add('$e\n${_firstFrames(stack)}');
+        }
+
+        final landing = readLanding(tester);
+        if (landing case LandedAt() when !landing.isAt(frame.uri)) {
+          errors.add('expected ${frame.uri}, landed at ${landing.uri}');
+        } else if (landing case LandingUnknown(:final reason)) {
+          findings.add(
+            Finding(
+              kind: 'landing-unknown',
+              message: 'Galley could not check that this is ${frame.uri}: $reason',
+            ),
+          );
+        }
+        if (frozen) {
+          findings.add(
+            Finding(
+              kind: 'frozen',
+              message:
+                  'still animating after ${settleBudget.inSeconds} s; captured with tickers '
+                  'stopped',
+            ),
+          );
+        }
+
+        final tree = recorder.record(tester);
+        final targets = errors.isEmpty ? finder.find(tester) : null;
+        final pixels = await FramePixels.capture(tester);
+        final view = tester.binding.renderViews.single;
+        findings
+          ..addAll(fonts.missingIn(view))
+          ..addAll(brokenWordsIn(view));
+        final unpainted = pixels.unpainted;
+        if (unpainted > 0) {
+          findings.add(
+            Finding(
+              kind: 'unpainted',
+              message:
+                  '$unpainted of ${pixels.width * pixels.height} pixels are not opaque; a device '
+                  'shows its window background there',
+            ),
+          );
+        }
+        final urls = placeholder.requested.toSet();
+        if (urls.isNotEmpty) {
+          findings.add(
+            Finding(
+              kind: 'network-image',
+              message: '${urls.length} image(s) drawn as gray placeholders: ${urls.join(', ')}',
+            ),
+          );
+        }
+        return RenderOutcome(
+          errors: errors,
+          frozen: frozen,
+          landing: landing,
+          findings: findings,
+          tree: tree,
+          pixels: pixels,
+          targets: targets,
+        );
+      });
+
+  /// What tapping [target] does on [frame]: the frame opened afresh, as [render] opens it, the
+  /// target found again by its id, and tapped in its middle (DESIGN D21).
+  ///
+  /// Afresh, not on the frame just captured: a tap changes the app, and the next target must
+  /// be tapped on the screen as reviewers see it. Like [render], it never throws for something
+  /// the app did. A tap that throws, a frame that does not open again, a target that is not
+  /// there the second time: each is a [LeadUnknown] saying so.
+  ///
+  /// The router says where the tap went. When it stays put, the pixels say whether anything
+  /// changed in place (a dialog, a sheet, the screen's own state). Rejected: reading the
+  /// `Navigator`'s routes, which a page pushed outside the router changes and a dialog does
+  /// too, so a dialog would read as another screen.
+  Future<Lead> follow(WidgetTester tester, GalleyFrame frame, TapTarget target) =>
+      _scoped(tester, (scope) async {
+        try {
+          await _open(tester, frame, scope.tickers);
+        } on Object catch (e) {
+          return LeadUnknown('the frame did not open again to tap it: $e');
+        }
+        if (scope.errors.isNotEmpty) {
+          return LeadUnknown('the frame did not open again to tap it: ${scope.errors.first}');
+        }
+        final before = readLanding(tester);
+        if (before case LandingUnknown(:final reason)) return LeadUnknown(reason);
+        final again = finder.find(tester).where((t) => t.id == target.id).firstOrNull;
+        if (again == null) return const LeadUnknown('it was not there when the frame opened again');
+        final pixels = (await FramePixels.capture(tester)).digest;
+        try {
+          await tester.tapAt(again.middle);
+          await _settle(tester, scope.tickers);
+        } on Object catch (e) {
+          return LeadUnknown('tapping it threw: $e');
+        }
+        if (scope.errors.isNotEmpty) return LeadUnknown('tapping it threw: ${scope.errors.first}');
+        return switch (readLanding(tester)) {
+          LandingUnknown(:final reason) => LeadUnknown(reason),
+          final LandedAt after when !after.isAt((before as LandedAt).uri) => LeadsTo(after.uri),
+          LandedAt() =>
+            (await FramePixels.capture(tester)).digest == pixels
+                ? const StaysHere()
+                : const ChangesHere(),
+        };
+      });
+
+  /// Takes the app down and forgets its images, so the next render starts where the last did.
+  static Future<void> unmount(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+  }
+
+  /// Runs [body] with Flutter's errors collected instead of failing the test, network images
+  /// drawn as placeholders, and the tickers on; and puts all three back after.
+  Future<T> _scoped<T>(WidgetTester tester, Future<T> Function(_Scope scope) body) async {
+    final scope = _Scope();
     final previousOnError = FlutterError.onError;
     // Scoped to this render, and put back in `finally`. flutter_test's own handler would fail the
     // test at the first error. Galley wants every error, so it can draw the error card.
-    FlutterError.onError = (details) => errors.add(_describe(details));
-    final placeholder = NetworkPlaceholder();
-    final uninstall = placeholder.install();
-    final tickers = ValueNotifier(true);
-    var frozen = false;
+    FlutterError.onError = (details) => scope.errors.add(_describe(details));
+    final uninstall = scope.placeholder.install();
     try {
-      try {
-        final app = await _mount(tester, frame);
-        await tester.pumpWidget(
-          ValueListenableBuilder<bool>(
-            valueListenable: tickers,
-            builder: (_, on, child) => TickerMode(enabled: on, child: child!),
-            // A new key on every render. Without it, a second render of the same app type
-            // into the same slot keeps the first render's State: its router, its controllers.
-            // It then shows the first render's end state, and the determinism check compares
-            // a frame with itself. Observed in Galley's own test of `arrive`.
-            child: KeyedSubtree(key: UniqueKey(), child: app),
-          ),
-        );
-        frozen = await _settle(tester, tickers);
-        await host.arrive(tester, frame);
-        frozen = await _settle(tester, tickers) || frozen;
-      } on Object catch (e, stack) {
-        errors.add('$e\n${_firstFrames(stack)}');
-      }
-
-      final landing = readLanding(tester);
-      if (landing case LandedAt() when !landing.isAt(frame.uri)) {
-        errors.add('expected ${frame.uri}, landed at ${landing.uri}');
-      } else if (landing case LandingUnknown(:final reason)) {
-        findings.add(
-          Finding(
-            kind: 'landing-unknown',
-            message: 'Galley could not check that this is ${frame.uri}: $reason',
-          ),
-        );
-      }
-      if (frozen) {
-        findings.add(
-          Finding(
-            kind: 'frozen',
-            message:
-                'still animating after ${settleBudget.inSeconds} s; captured with tickers '
-                'stopped',
-          ),
-        );
-      }
-
-      final tree = recorder.record(tester);
-      final pixels = await FramePixels.capture(tester);
-      final view = tester.binding.renderViews.single;
-      findings
-        ..addAll(fonts.missingIn(view))
-        ..addAll(brokenWordsIn(view));
-      final unpainted = pixels.unpainted;
-      if (unpainted > 0) {
-        findings.add(
-          Finding(
-            kind: 'unpainted',
-            message:
-                '$unpainted of ${pixels.width * pixels.height} pixels are not opaque; a device '
-                'shows its window background there',
-          ),
-        );
-      }
-      final urls = placeholder.requested.toSet();
-      if (urls.isNotEmpty) {
-        findings.add(
-          Finding(
-            kind: 'network-image',
-            message: '${urls.length} image(s) drawn as gray placeholders: ${urls.join(', ')}',
-          ),
-        );
-      }
-      return RenderOutcome(
-        errors: errors,
-        frozen: frozen,
-        landing: landing,
-        findings: findings,
-        tree: tree,
-        pixels: pixels,
-      );
+      return await body(scope);
     } finally {
       FlutterError.onError = previousOnError;
       uninstall();
-      tickers.dispose();
+      scope.tickers.dispose();
     }
+  }
+
+  /// Mounts [frame], settles, arrives and settles again. Returns whether it had to freeze.
+  /// Throws what the mount or the arrival threw.
+  Future<bool> _open(WidgetTester tester, GalleyFrame frame, ValueNotifier<bool> tickers) async {
+    final app = await _mount(tester, frame);
+    await tester.pumpWidget(
+      ValueListenableBuilder<bool>(
+        valueListenable: tickers,
+        builder: (_, on, child) => TickerMode(enabled: on, child: child!),
+        // A new key on every render. Without it, a second render of the same app type
+        // into the same slot keeps the first render's State: its router, its controllers.
+        // It then shows the first render's end state, and the determinism check compares
+        // a frame with itself. Observed in Galley's own test of `arrive`.
+        child: KeyedSubtree(key: UniqueKey(), child: app),
+      ),
+    );
+    var frozen = await _settle(tester, tickers);
+    await host.arrive(tester, frame);
+    frozen = await _settle(tester, tickers) || frozen;
+    return frozen;
   }
 
   /// Runs [GalleyHost.mount] in real time, within [mountBudget].
@@ -281,4 +358,12 @@ final class _Mounted {
   final Widget? app;
   final Object? error;
   final StackTrace? stack;
+}
+
+/// What one render or follow puts in place and takes back: the errors Flutter reports, the
+/// network images asked for, and whether tickers run.
+final class _Scope {
+  final errors = <String>[];
+  final placeholder = NetworkPlaceholder();
+  final tickers = ValueNotifier(true);
 }

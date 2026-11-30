@@ -1,0 +1,198 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:galley/galley.dart';
+import 'package:galley/src/capture.dart';
+import 'package:galley/src/explore.dart';
+import 'package:galley/src/fonts.dart';
+import 'package:galley/src/hotspots.dart';
+import 'package:galley/src/render.dart';
+import 'package:galley_core/galley_core.dart';
+
+import 'support/toy_app.dart';
+import 'toy_host.dart';
+
+void main() {
+  late GalleyFonts fonts;
+  setUpAll(() async => fonts = await GalleyFonts.load());
+
+  final recorder = TreeRecorder(packageRoot: packageRoot(), sourceRoots: ['test/support']);
+  ToyHost tapHost() => ToyHost(screens: {'/taps': (_) => const TapScreen()});
+  FrameRenderer rendererOf(ToyHost host) =>
+      FrameRenderer(host: host, recorder: recorder, fonts: fonts);
+
+  /// Runs [body] with [frame]'s axes applied, as the packer does.
+  Future<T> onFrame<T>(WidgetTester tester, GalleyFrame frame, Future<T> Function() body) async {
+    final undo = toyAxes.apply(tester, frame.key);
+    try {
+      return await body();
+    } finally {
+      undo();
+    }
+  }
+
+  group('HotspotFinder', () {
+    testWidgets('finds each enabled button, where it is drawn, and not the disabled one', (
+      tester,
+    ) async {
+      final frame = toyFrame('/taps');
+      final o = await onFrame(tester, frame, () => rendererOf(tapHost()).render(tester, frame));
+
+      expect(o.errors, isEmpty);
+      // The population: four enabled buttons, in the order they are laid out. The disabled one
+      // offers no tap, and the text inside each button is merged into it, not a target apart.
+      expect([for (final t in o.targets!) t.label], ['Next', 'Count 0', 'Idle', 'Throw']);
+      for (final t in o.targets!) {
+        final drawn = tester.getRect(
+          find.ancestor(of: find.text(t.label!), matching: find.byType(ElevatedButton)),
+        );
+        // Logical pixels, like the frame's tree: the view's own pixel ratio is left out.
+        expect(
+          [t.rect.left, t.rect.top, t.rect.width, t.rect.height],
+          [
+            closeTo(drawn.left, 0.01),
+            closeTo(drawn.top, 0.01),
+            closeTo(drawn.width, 0.01),
+            closeTo(drawn.height, 0.01),
+          ],
+          reason: t.label,
+        );
+      }
+      // Named by the button's own place in the app's source, and distinct.
+      final ids = [for (final t in o.targets!) t.id];
+      expect(ids.toSet(), hasLength(4));
+      for (final id in ids) {
+        expect(id, matches(RegExp(r'^test/support/toy_app\.dart:\d+:\d+#0$')));
+      }
+    });
+
+    testWidgets('a row is one target with its switch, and rows out of view are none', (
+      tester,
+    ) async {
+      final frame = toyFrame('/rows');
+      final host = ToyHost(screens: {'/rows': (_) => const RowsScreen()});
+      final o = await onFrame(tester, frame, () => rendererOf(host).render(tester, frame));
+
+      final view = tester.getRect(find.byType(ListView));
+      // The rows that are drawn, by the framework's own layout: at least one is laid out out of
+      // view, in the cache extent, or this test would not test that.
+      final rows = [
+        for (var i = 0; i < 40; i++)
+          if (find.text('Row $i', skipOffstage: false).evaluate().isNotEmpty) i,
+      ];
+      final drawn = [
+        for (final i in rows)
+          if (tester.getRect(find.text('Row $i', skipOffstage: false)).overlaps(view)) i,
+      ];
+      expect(rows.length, greaterThan(drawn.length));
+      expect(drawn.length, greaterThan(3));
+      // The population: exactly one target per row in view, labelled by the row. The switch
+      // is merged into its row, so it is not a second target; a row out of view is none.
+      final labels = [for (final t in o.targets!) t.label];
+      expect(labels, [for (final i in drawn) 'Row $i']);
+    });
+
+    testWidgets('the same ids on another device and text scale, where the rects differ', (
+      tester,
+    ) async {
+      Future<List<TapTarget>> on(GalleyFrame frame) async {
+        final o = await onFrame(tester, frame, () => rendererOf(tapHost()).render(tester, frame));
+        await FrameRenderer.unmount(tester);
+        return o.targets!;
+      }
+
+      final phone = await on(toyFrame('/taps'));
+      final big = await on(toyFrame('/taps', device: 'small-phone', scale: '2.0'));
+      expect([for (final t in big) t.id], [for (final t in phone) t.id]);
+      expect(big.first.rect.width, isNot(closeTo(phone.first.rect.width, 0.5)));
+    });
+
+    testWidgets('an erring render explores nothing: targets are null, not empty', (tester) async {
+      final frame = toyFrame('/redirect');
+      final o = await onFrame(tester, frame, () => rendererOf(tapHost()).render(tester, frame));
+      expect(o.errors, isNotEmpty);
+      expect(o.targets, isNull);
+    });
+  });
+
+  group('FrameRenderer.follow', () {
+    testWidgets('each button leads where its tap goes', (tester) async {
+      final frame = toyFrame('/taps');
+      final renderer = rendererOf(tapHost());
+      final targets = (await onFrame(tester, frame, () => renderer.render(tester, frame))).targets!;
+      await FrameRenderer.unmount(tester);
+
+      final leads = <String, Lead>{};
+      for (final t in targets) {
+        leads[t.label!] = await onFrame(tester, frame, () => renderer.follow(tester, frame, t));
+        await FrameRenderer.unmount(tester);
+      }
+
+      expect((leads['Next']! as LeadsTo).uri, Uri.parse('/home'));
+      expect(leads['Count 0'], isA<ChangesHere>());
+      expect(leads['Idle'], isA<StaysHere>());
+      expect((leads['Throw']! as LeadUnknown).reason, contains('tapping it threw'));
+      expect((leads['Throw']! as LeadUnknown).reason, contains('boom'));
+    });
+
+    testWidgets('a target not there when the frame opens again is unknown, saying so', (
+      tester,
+    ) async {
+      final frame = toyFrame('/taps');
+      final lead = await onFrame(
+        tester,
+        frame,
+        () => rendererOf(
+          tapHost(),
+        ).follow(tester, frame, const TapTarget(id: 'nowhere#0', rect: LogicalRect(0, 0, 10, 10))),
+      );
+      expect((lead as LeadUnknown).reason, contains('not there when the frame opened again'));
+    });
+  });
+
+  group('HotspotExplorer', () {
+    testWidgets('a tap is followed once per screen, and again on another platform', (tester) async {
+      final host = tapHost();
+      final renderer = rendererOf(host);
+      final explorer = HotspotExplorer(renderer);
+
+      Future<List<Hotspot>> explore(GalleyFrame frame) => onFrame(tester, frame, () async {
+        final targets = (await renderer.render(tester, frame)).targets!;
+        await FrameRenderer.unmount(tester);
+        return explorer.explore(tester, frame, targets);
+      });
+
+      final phone = await explore(toyFrame('/taps'));
+      final afterPhone = host.mounts;
+      final tablet = await explore(toyFrame('/taps', device: 'small-phone', scale: '2.0'));
+      // One mount for the render, none for the taps: they were followed on the phone.
+      expect(host.mounts - afterPhone, 1);
+      expect([for (final h in tablet) '${h.leads}'], [for (final h in phone) '${h.leads}']);
+      // The rect is the tablet's own, not the phone's.
+      expect(tablet.first.rect.width, isNot(closeTo(phone.first.rect.width, 0.5)));
+
+      final afterTablet = host.mounts;
+      await explore(toyFrame('/taps', platform: 'iOS'));
+      // The render, and each of the four taps again.
+      expect(host.mounts - afterTablet, 5);
+    });
+
+    testWidgets('targets past the limit are recorded as not explored, never left out', (
+      tester,
+    ) async {
+      final host = tapHost();
+      final renderer = rendererOf(host);
+      final frame = toyFrame('/taps');
+      final hotspots = await onFrame(tester, frame, () async {
+        final targets = (await renderer.render(tester, frame)).targets!;
+        await FrameRenderer.unmount(tester);
+        return HotspotExplorer(renderer, limit: 2).explore(tester, frame, targets);
+      });
+      expect(hotspots, hasLength(4));
+      expect(hotspots[0].leads, isA<LeadsTo>());
+      expect(hotspots[1].leads, isA<ChangesHere>());
+      for (final h in hotspots.skip(2)) {
+        expect((h.leads as LeadUnknown).reason, contains('first 2'));
+      }
+    });
+  });
+}
