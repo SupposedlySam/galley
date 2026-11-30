@@ -16,6 +16,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:galley_core/galley_core.dart';
+import 'package:galley_front/galley_front.dart';
 import 'package:galley_server/galley_server.dart';
 import 'package:test/test.dart';
 
@@ -26,8 +27,10 @@ const ownerEmail = 'owner@example.com';
 const raeEmail = 'rae@example.com';
 const strangerEmail = 'stranger@example.com';
 
-/// A page long enough to be worth compressing (revali's `CompressionSettings.minBytes`).
-final page = '<html>${'canvas ' * 400}</html>';
+/// A page long enough to be worth compressing (revali's `CompressionSettings.minBytes`), as
+/// built, and as the door serves it: marked as a server's, so the canvas signs in there.
+final built = '<html>${'canvas ' * 400}</html>';
+final page = Canvas.marked(built);
 
 final bytes = utf8.encode('the bytes of a frame');
 final sha = '${sha256.convert(bytes)}';
@@ -46,7 +49,7 @@ void main() {
 
   setUpAll(() async {
     zonai = await ZonaiServer.start(owners: [ownerEmail], project: '../galley_zonai');
-    front = await FrontServer.start(zonai, page: page);
+    front = await FrontServer.start(zonai, page: built);
     // galley_server's client, as the CLI and the canvas reach Galley: at the door, never zonai.
     client = ZonaiConnection(front.url);
     // dart:io's, so what is sent and received is the wire's: it neither asks for gzip nor
