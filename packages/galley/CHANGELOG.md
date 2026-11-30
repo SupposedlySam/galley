@@ -13,6 +13,9 @@ patch (DESIGN D8).
   so, and a tap whose destination throws that way is unknown, saying where it went. Before,
   Flutter reported it after the frame's record was written as rendered: its test failed, and
   the round counted 0 errors (DESIGN D21).
+- A button inside a card that merges it into one semantics node is tapped, and shown as a
+  hotspot, where the button is. Before, the card's middle was tapped, which missed a button
+  low in the card, and the tap was recorded as staying on the screen (DESIGN D21).
 
 ## 0.5.3
 

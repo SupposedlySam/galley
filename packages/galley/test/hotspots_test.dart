@@ -134,6 +134,61 @@ void main() {
       expect((leads['Throw']! as LeadUnknown).reason, contains('boom'));
     });
 
+    // Observed on an adopting app: a card merging its text and a button into one node was
+    // tapped in the card's middle, above the button, and every such button read "stays here".
+    testWidgets('a button merged into a card is tapped, and shown, where the button is', (
+      tester,
+    ) async {
+      final frame = toyFrame('/card');
+      final renderer = rendererOf(ToyHost(screens: {'/card': (_) => const MergedCardScreen()}));
+      final o = await onFrame(tester, frame, () => renderer.render(tester, frame));
+
+      // The population: one target, the card's node, with the card's merged label.
+      expect([for (final t in o.targets!) t.label], ['My code\nShow it']);
+      final target = o.targets!.single;
+      // The button as drawn, which carries the tap: inside the padding that makes up its
+      // 48-pixel tap target.
+      final button = tester.getRect(
+        find.descendant(of: find.byType(OutlinedButton), matching: find.byType(InkWell)),
+      );
+      final card = tester.getRect(find.byType(MergeSemantics));
+      // The precondition: the card's middle is not on the button.
+      expect(button.contains(card.center), isFalse);
+      expect(
+        [target.rect.left, target.rect.top, target.rect.width, target.rect.height],
+        [
+          closeTo(button.left, 0.01),
+          closeTo(button.top, 0.01),
+          closeTo(button.width, 0.01),
+          closeTo(button.height, 0.01),
+        ],
+      );
+      await FrameRenderer.unmount(tester);
+
+      final lead = await onFrame(tester, frame, () => renderer.follow(tester, frame, target));
+      expect((lead as LeadsTo).uri, Uri.parse('/home'));
+    });
+
+    testWidgets('a merged card whose button is out of view is still a target, the card', (
+      tester,
+    ) async {
+      final frame = toyFrame('/card');
+      final host = ToyHost(screens: {'/card': (_) => const MergedCardScreen(gap: 5000)});
+      final o = await onFrame(tester, frame, () => rendererOf(host).render(tester, frame));
+
+      // The precondition: the button is laid out, and not in the view.
+      final view = tester.getRect(find.byType(SingleChildScrollView));
+      expect(
+        tester.getRect(find.byType(OutlinedButton, skipOffstage: false)).overlaps(view),
+        isFalse,
+      );
+      // Still one target, at the card's part in view: not left out, which would read as a
+      // card with nothing to tap.
+      expect([for (final t in o.targets!) t.label], ['My code\nShow it']);
+      final rect = o.targets!.single.rect;
+      expect(rect.height, greaterThan(100));
+    });
+
     testWidgets('a target not there when the frame opens again is unknown, saying so', (
       tester,
     ) async {

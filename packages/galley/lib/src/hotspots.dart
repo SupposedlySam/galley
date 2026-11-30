@@ -66,6 +66,7 @@ final class HotspotFinder {
     final size = view.size;
     final bounds = Rect.fromLTWH(0, 0, size.width, size.height);
     final owners = _ownersOf(view);
+    final contributors = _contributorsOf(view);
     final targets = <TapTarget>[];
     final counts = <String, int>{};
 
@@ -79,7 +80,8 @@ final class HotspotFinder {
       // removed fail it. The check stays for what it saves, the walk of the hidden subtree.
       if (data.flagsCollection.isHidden || node.isInvisible) return;
       if (data.hasAction(SemanticsAction.tap)) {
-        final rect = MatrixUtils.transformRect(transform, node.rect).intersect(bounds);
+        final whole = MatrixUtils.transformRect(transform, node.rect).intersect(bounds);
+        final rect = _whereTapped(contributors[node.id], whole);
         if (!rect.isEmpty) {
           final base = _baseOf(owners[node.id]);
           final n = counts[base] ?? 0;
@@ -121,6 +123,61 @@ final class HotspotFinder {
 
     visit(root);
     return owners;
+  }
+
+  /// The render objects whose semantics go into each node, in the order the node takes them
+  /// in: each render object goes into the node of the nearest one, itself or above it, that
+  /// forms a node. A node merged into its parent goes into the parent: a button inside a card
+  /// that merges its descendants keeps a node of its own (observed), and the card's node is the
+  /// one that offers the button's tap.
+  static Map<int, List<RenderObject>> _contributorsOf(RenderObject root) {
+    final contributors = <int, List<RenderObject>>{};
+    void visit(RenderObject r, SemanticsNode? into) {
+      final own = r.debugSemantics;
+      final node = own == null || own.isMergedIntoParent ? into : own;
+      if (node != null) (contributors[node.id] ??= []).add(r);
+      r.visitChildren((child) => visit(child, node));
+    }
+
+    visit(root, null);
+    return contributors;
+  }
+
+  /// Where a tap on a node lands, and where its hotspot is drawn: [whole], the node's own rect
+  /// in the view, when its middle is on the render object that carries the node's tap, and
+  /// otherwise that render object's rect, cut to [whole].
+  ///
+  /// A node's rect is not always where its tap is. A node that merges a subtree, such as a
+  /// card holding a button, is the whole card, and its tap is the button's. Tapping the card's
+  /// middle missed the button, and the tap read "stays here" (observed on an adopting app).
+  /// The node's rect is kept when its middle is on the tap: a Material button's node is its
+  /// 48-pixel tap target, padding the drawn button, and the padding takes taps too, so the
+  /// node is where a user can tap it.
+  /// Flutter merges a child's actions into the node with a map's `addAll`
+  /// ([SemanticsConfiguration.absorb]), so the last render object, in tree order, to offer a tap
+  /// is the one whose handler the node calls; it is the one looked for here.
+  ///
+  /// Rejected: calling the node's tap action instead of tapping. The hit test, and a widget on
+  /// top that takes the tap, would go unchecked, and the hotspot shown to a reviewer would still
+  /// be the card.
+  ///
+  /// [whole] when no render object is found to carry the tap, or its rect is not in the view:
+  /// a tap there is what was done before, and the result says whether it led anywhere.
+  static Rect _whereTapped(List<RenderObject>? contributors, Rect whole) {
+    for (final r in (contributors ?? const <RenderObject>[]).reversed) {
+      final config = SemanticsConfiguration();
+      // Protected, as only the framework builds the configurations; read here on a fresh one,
+      // which nothing else sees. The framework's own copy of it is private.
+      // ignore: invalid_use_of_protected_member
+      r.describeSemanticsConfiguration(config);
+      if (config.getActionHandler(SemanticsAction.tap) == null) continue;
+      final rect = MatrixUtils.transformRect(
+        r.getTransformTo(null),
+        r.semanticBounds,
+      ).intersect(whole);
+      return rect.isEmpty || rect.contains(whole.center) ? whole : rect;
+    }
+    return whole;
   }
 
   /// The app widget [owner] was built under, as `file:line:column` and its key.

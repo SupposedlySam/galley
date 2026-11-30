@@ -1234,6 +1234,16 @@ halves: capture records what a tap does, and the canvas plays it back.
   what a user finds.
   - Rejected: matching widget types. That misses an app's own tappable widgets, and it lists a
     disabled button as if it worked.
+- **A hotspot is where its tap is, which is not always its node's rect** (since 0.5.4). A
+  card that merges its text and a button into one node is the whole card, and the tap is the
+  button's: tapping the card's middle missed the button, and the tap read "stays here"
+  (observed on an adopting app). So when the node's middle is not on the render object that
+  carries its tap, the hotspot is that render object's rect, and that is where the tap lands.
+  A node whose middle is on its tap keeps its own rect: a Material button's node is its
+  48-pixel tap target, and its padding takes taps too. When the render object is out of view,
+  the hotspot is the node's rect, never left out.
+  - Rejected: calling the node's tap action instead of tapping. It skips the hit test, so a
+    widget on top that takes the tap goes unseen, and the hotspot shown is still the card.
 - **Each target is tapped in a fresh mount of its frame**, and the router says where the tap
   went (`FrameRenderer.follow`). It is recorded as a sealed `Lead`:
   - `LeadsTo(uri)`: the router moved;

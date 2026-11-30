@@ -209,3 +209,35 @@ class DoorScreen extends StatelessWidget {
     ),
   );
 }
+
+/// A card whose text and button are merged into one node, as a card does that is not itself
+/// tappable but holds a button: the node is the whole card, and the button, which carries its
+/// tap, is low in it, away from the card's middle.
+///
+/// With a [gap] taller than the view, the card is in a scroll view and its button is out of
+/// view.
+class MergedCardScreen extends StatelessWidget {
+  const MergedCardScreen({this.gap = 200, super.key});
+
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SingleChildScrollView(
+      child: MergeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('My code'),
+            SizedBox(height: gap),
+            OutlinedButton(
+              onPressed: () =>
+                  (Router.of(context).routerDelegate as ToyDelegate).go(Uri.parse('/home')),
+              child: const Text('Show it'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
