@@ -1,0 +1,1 @@
+ALTER TABLE "events" ADD COLUMN "place" TEXT NOT NULL DEFAULT '';

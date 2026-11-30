@@ -4,7 +4,7 @@ import 'package:galley_zonai/src/schemas/marks.dart';
 import 'package:galley_zonai/src/schemas/users.dart';
 import 'package:zonai_schema/zonai_schema.dart';
 
-/// Event [seq] of a mark: answered, verified, reopened or withdrawn (galley_server's
+/// Event [seq] of a mark: answered, verified, reopened, withdrawn or repinned (galley_server's
 /// `eventRow` writes the columns). [seq] is the writer's: the length of the history they read,
 /// plus one. Of two writers who read the same history, the index lets one land.
 final class EventRow {
@@ -17,6 +17,7 @@ final class EventRow {
     required this.answer,
     required this.commit,
     required this.note,
+    required this.place,
     required this.author,
     required this.created,
   });
@@ -31,6 +32,14 @@ final class EventRow {
   final String answer;
   final String commit;
   final String note;
+
+  /// Where a repinned mark was pinned again, as JSON (round, frame, anchor and pin), or "" for
+  /// every other kind, as for the other columns an event does not use (DESIGN D24).
+  ///
+  /// Text, not a map column: a map column added to a table that has rows needs a default of
+  /// its own, and "" is already this table's absence. Its parts are not columns of their own:
+  /// nothing queries by them, and they are read only as a whole, with the event.
+  final String place;
   final UsersId author;
   final DateTime created;
 }
@@ -61,6 +70,11 @@ final class EventTable extends Table<EventRow> {
       answer = $.text('answer', (s) => s.answer),
       commit = $.text('commit', (s) => s.commit),
       note = $.text('note', (s) => s.note),
+      // Added after events had rows, so it has a default: those rows are not repins. The
+      // default fills only those rows. zonai 0.16.1 still refuses a create that leaves the
+      // column out ('Column "place" on "events" is required', seen in served_test), so every
+      // writer sends it, '' when the event is not a repin, as galley_server's eventRow does.
+      place = $.text('place', (s) => s.place, defaultValue: ''),
       author = $
           .id(
             'author',
@@ -82,6 +96,7 @@ final class EventTable extends Table<EventRow> {
     answer: read(answer),
     commit: read(commit),
     note: read(note),
+    place: read(place),
     author: read(author),
     created: read(created),
   );
@@ -95,6 +110,7 @@ final class EventTable extends Table<EventRow> {
   final TextColumn answer;
   final TextColumn commit;
   final TextColumn note;
+  final TextColumn place;
   final IdColumn<UsersId> author;
   final DateTimeColumn created;
 }

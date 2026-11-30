@@ -63,6 +63,15 @@ final class GalleyFacts {
   /// The newest finished round's number, or null before the first is finished.
   late final Future<int?> newestFinished = finishedNumbers.then(_max);
 
+  /// The newest finished round, or null before the first is finished.
+  late final Future<ServerRound?> newestFinishedRound = Future.wait([rounds, newestFinished])
+      .then((both) {
+        final [rounds as List<JsonMap>, newest as int?] = both;
+        if (newest == null) return null;
+        final row = rounds.singleWhere((r) => r['number'] == newest);
+        return ServerRound.ofRow(row, finished: true);
+      });
+
   /// The paths round [round] has files for.
   Future<List<String>> paths(String round) async => [
     for (final f in await rows('files', Eq('round', round))) f['path']! as String,

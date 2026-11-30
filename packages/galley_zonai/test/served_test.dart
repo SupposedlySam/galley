@@ -8,8 +8,10 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'dart:convert';
+
 import 'package:galley_core/galley_core.dart';
-import 'package:galley_server/judge.dart' show triedRow;
+import 'package:galley_server/judge.dart' show eventRow, triedRow;
 import 'package:test/test.dart';
 import 'package:zonai_schema/zonai_schema.dart' as z;
 
@@ -400,6 +402,8 @@ void main() {
         'answer': answer,
         'commit': '',
         'note': note,
+        // zonai requires every column on a create, a defaulted one too, so a client sends ''.
+        'place': '',
         'author': by.id,
       };
       final byRae = await rae.create(
@@ -434,6 +438,48 @@ void main() {
       final verified = await rae.create('events', event(rae, 2, 'verified'));
       expect(verified.status, 200, reason: '$verified');
       expect([for (final e in (await rae.list('events')).items) e['seq']], unorderedEquals([1, 2]));
+    });
+
+    test('is pinned again by any member, onto a frame of the newest finished round, in the '
+        'place column (DESIGN D24)', () async {
+      Map<String, Object?> repin(Session by, String frameKey) => {
+        ...eventRow(
+          Repinned(
+            round: 1,
+            frame: FrameKey.parse(frameKey),
+            anchor: Anchor.fromJson(anchor, 'anchor'),
+            pin: const PinOffset(0.25, 1),
+            by: 'ignored',
+            at: DateTime.utc(2026),
+          ),
+        ),
+        'mark': ownerMark,
+        'galley': galley,
+        'seq': 1,
+        'author': by.id,
+      };
+      final offFrame = await rae.create('events', repin(rae, otherFrame));
+      expect((offFrame.status, offFrame.error), (400, 'round 1 has no frame $otherFrame'));
+      final noPlace = await rae.create('events', {...repin(rae, frame), 'place': ''});
+      expect(noPlace.status, 400, reason: '$noPlace');
+      expect(noPlace.error, startsWith('event.round: missing'));
+
+      // Rae pins the owner's mark: any member may.
+      final pinned = await rae.create('events', repin(rae, frame));
+      expect(pinned.status, 200, reason: '$pinned');
+      expect(pinned.row['kind'], 'repinned');
+      expect(jsonDecode(pinned.row['place']! as String), {
+        'round': 1,
+        'frame': frame,
+        'anchor': anchor,
+        'pin': {'dx': 0.25, 'dy': 1.0},
+      });
+      // The control: the other events of the galley have no place.
+      final others = [
+        for (final e in (await rae.list('events')).items)
+          if (e['mark'] == raeMark) e['place'],
+      ];
+      expect(others, ['', ''], reason: 'the answer and the verify');
     });
 
     test('is never changed or removed, by anyone', () async {

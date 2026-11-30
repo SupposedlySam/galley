@@ -1,0 +1,731 @@
+{
+  "version": "1",
+  "dialect": "sqlite",
+  "id": "63a75d1e-af20-4f3f-a2d8-529f5229291d",
+  "prevId": "a255f804-33e4-412e-99a9-79db06e4f19f",
+  "tables": {
+    "events": {
+      "name": "events",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "TEXT",
+          "primaryKey": true,
+          "isNullable": false
+        },
+        "mark": {
+          "name": "mark",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "marks",
+            "referencedColumn": "id"
+          }
+        },
+        "galley": {
+          "name": "galley",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "galleys",
+            "referencedColumn": "id"
+          }
+        },
+        "seq": {
+          "name": "seq",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "answer": {
+          "name": "answer",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "commit": {
+          "name": "commit",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "note": {
+          "name": "note",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "place": {
+          "name": "place",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "default": "''"
+        },
+        "author": {
+          "name": "author",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "users",
+            "referencedColumn": "id"
+          }
+        },
+        "created": {
+          "name": "created",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": false
+        }
+      }
+    },
+    "files": {
+      "name": "files",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "TEXT",
+          "primaryKey": true,
+          "isNullable": false
+        },
+        "round": {
+          "name": "round",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "rounds",
+            "referencedColumn": "id"
+          }
+        },
+        "galley": {
+          "name": "galley",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "galleys",
+            "referencedColumn": "id"
+          }
+        },
+        "path": {
+          "name": "path",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "size": {
+          "name": "size",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "created": {
+          "name": "created",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": false
+        }
+      }
+    },
+    "finishes": {
+      "name": "finishes",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "TEXT",
+          "primaryKey": true,
+          "isNullable": false
+        },
+        "round": {
+          "name": "round",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "rounds",
+            "referencedColumn": "id"
+          }
+        },
+        "galley": {
+          "name": "galley",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "galleys",
+            "referencedColumn": "id"
+          }
+        },
+        "placements": {
+          "name": "placements",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "created": {
+          "name": "created",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": false
+        }
+      }
+    },
+    "galleys": {
+      "name": "galleys",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "TEXT",
+          "primaryKey": true,
+          "isNullable": false
+        },
+        "name": {
+          "name": "name",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "owner": {
+          "name": "owner",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "users",
+            "referencedColumn": "id"
+          }
+        },
+        "created": {
+          "name": "created",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": false
+        }
+      }
+    },
+    "invites": {
+      "name": "invites",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "TEXT",
+          "primaryKey": true,
+          "isNullable": false
+        },
+        "galley": {
+          "name": "galley",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "galleys",
+            "referencedColumn": "id"
+          }
+        },
+        "email": {
+          "name": "email",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "created": {
+          "name": "created",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": false
+        }
+      }
+    },
+    "marks": {
+      "name": "marks",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "TEXT",
+          "primaryKey": true,
+          "isNullable": false
+        },
+        "round": {
+          "name": "round",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "rounds",
+            "referencedColumn": "id"
+          }
+        },
+        "galley": {
+          "name": "galley",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "galleys",
+            "referencedColumn": "id"
+          }
+        },
+        "frame": {
+          "name": "frame",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "anchor": {
+          "name": "anchor",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "pin": {
+          "name": "pin",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "note": {
+          "name": "note",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "author": {
+          "name": "author",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "users",
+            "referencedColumn": "id"
+          }
+        },
+        "created": {
+          "name": "created",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": false
+        }
+      }
+    },
+    "members": {
+      "name": "members",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "TEXT",
+          "primaryKey": true,
+          "isNullable": false
+        },
+        "galley": {
+          "name": "galley",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "galleys",
+            "referencedColumn": "id"
+          }
+        },
+        "user": {
+          "name": "user",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "users",
+            "referencedColumn": "id"
+          }
+        },
+        "role": {
+          "name": "role",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "alias": {
+          "name": "alias",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "revoked": {
+          "name": "revoked",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "created": {
+          "name": "created",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": false
+        }
+      }
+    },
+    "rounds": {
+      "name": "rounds",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "TEXT",
+          "primaryKey": true,
+          "isNullable": false
+        },
+        "galley": {
+          "name": "galley",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "galleys",
+            "referencedColumn": "id"
+          }
+        },
+        "number": {
+          "name": "number",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "frames": {
+          "name": "frames",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "manifest": {
+          "name": "manifest",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "created": {
+          "name": "created",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": false
+        }
+      }
+    },
+    "tries": {
+      "name": "tries",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "TEXT",
+          "primaryKey": true,
+          "isNullable": false
+        },
+        "round": {
+          "name": "round",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "rounds",
+            "referencedColumn": "id"
+          }
+        },
+        "galley": {
+          "name": "galley",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "galleys",
+            "referencedColumn": "id"
+          }
+        },
+        "frame": {
+          "name": "frame",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "screen": {
+          "name": "screen",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "place": {
+          "name": "place",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "tapped": {
+          "name": "tapped",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "author": {
+          "name": "author",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "users",
+            "referencedColumn": "id"
+          }
+        },
+        "created": {
+          "name": "created",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": false
+        }
+      }
+    },
+    "users": {
+      "name": "users",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "TEXT",
+          "primaryKey": true,
+          "isNullable": false
+        },
+        "email": {
+          "name": "email",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "normalize": "lowercase"
+        },
+        "is_verified": {
+          "name": "is_verified",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "created": {
+          "name": "created",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": false
+        }
+      },
+      "checks": {
+        "users_email_lowercase": "\"email\" = LOWER(\"email\")"
+      }
+    },
+    "visits": {
+      "name": "visits",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "TEXT",
+          "primaryKey": true,
+          "isNullable": false
+        },
+        "member": {
+          "name": "member",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false,
+          "foreignKey": {
+            "referencedTable": "members",
+            "referencedColumn": "id"
+          }
+        },
+        "over": {
+          "name": "over",
+          "type": "TEXT",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "latest": {
+          "name": "latest",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": false
+        },
+        "before": {
+          "name": "before",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": true
+        },
+        "created": {
+          "name": "created",
+          "type": "INTEGER",
+          "primaryKey": false,
+          "isNullable": false
+        }
+      }
+    }
+  },
+  "indexes": {
+    "events_mark_seq": {
+      "name": "events_mark_seq",
+      "tableName": "events",
+      "columns": [
+        "mark",
+        "seq"
+      ],
+      "isUnique": true
+    },
+    "events_galley": {
+      "name": "events_galley",
+      "tableName": "events",
+      "columns": [
+        "galley"
+      ],
+      "isUnique": false
+    },
+    "files_round_path": {
+      "name": "files_round_path",
+      "tableName": "files",
+      "columns": [
+        "round",
+        "path"
+      ],
+      "isUnique": true
+    },
+    "files_sha256": {
+      "name": "files_sha256",
+      "tableName": "files",
+      "columns": [
+        "sha256"
+      ],
+      "isUnique": false
+    },
+    "finishes_round": {
+      "name": "finishes_round",
+      "tableName": "finishes",
+      "columns": [
+        "round"
+      ],
+      "isUnique": true
+    },
+    "finishes_galley": {
+      "name": "finishes_galley",
+      "tableName": "finishes",
+      "columns": [
+        "galley"
+      ],
+      "isUnique": false
+    },
+    "invites_galley_email": {
+      "name": "invites_galley_email",
+      "tableName": "invites",
+      "columns": [
+        "galley",
+        "email"
+      ],
+      "isUnique": true
+    },
+    "invites_email": {
+      "name": "invites_email",
+      "tableName": "invites",
+      "columns": [
+        "email"
+      ],
+      "isUnique": false
+    },
+    "marks_galley": {
+      "name": "marks_galley",
+      "tableName": "marks",
+      "columns": [
+        "galley"
+      ],
+      "isUnique": false
+    },
+    "marks_round": {
+      "name": "marks_round",
+      "tableName": "marks",
+      "columns": [
+        "round"
+      ],
+      "isUnique": false
+    },
+    "members_galley_user": {
+      "name": "members_galley_user",
+      "tableName": "members",
+      "columns": [
+        "galley",
+        "user"
+      ],
+      "isUnique": true
+    },
+    "members_user": {
+      "name": "members_user",
+      "tableName": "members",
+      "columns": [
+        "user"
+      ],
+      "isUnique": false
+    },
+    "rounds_galley_number": {
+      "name": "rounds_galley_number",
+      "tableName": "rounds",
+      "columns": [
+        "galley",
+        "number"
+      ],
+      "isUnique": true
+    },
+    "tries_place": {
+      "name": "tries_place",
+      "tableName": "tries",
+      "columns": [
+        "round",
+        "screen",
+        "place",
+        "author"
+      ],
+      "isUnique": true
+    },
+    "tries_galley": {
+      "name": "tries_galley",
+      "tableName": "tries",
+      "columns": [
+        "galley"
+      ],
+      "isUnique": false
+    },
+    "users.id_unique": {
+      "name": "users.id_unique",
+      "tableName": "users",
+      "columns": [
+        "id"
+      ],
+      "isUnique": true
+    },
+    "users.email_unique": {
+      "name": "users.email_unique",
+      "tableName": "users",
+      "columns": [
+        "email"
+      ],
+      "isUnique": true
+    },
+    "visits_member_over": {
+      "name": "visits_member_over",
+      "tableName": "visits",
+      "columns": [
+        "member",
+        "over"
+      ],
+      "isUnique": true
+    }
+  }
+}

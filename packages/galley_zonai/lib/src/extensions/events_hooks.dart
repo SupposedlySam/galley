@@ -5,7 +5,8 @@ import 'package:zonai_schema/zonai_schema.dart';
 
 EventsHooks main() => EventsHooks();
 
-/// An event: one its mark's history allows, an answer only from the owner, numbered next.
+/// An event: one its mark's history allows, an answer only from the owner, a repin only onto
+/// a frame of the newest finished round, numbered next.
 ///
 /// Two events sent at once are judged one after the other, since a hook runs on zonai's one
 /// writing chain: the second is judged against a history that holds the first, and its `seq`
@@ -30,7 +31,9 @@ final class EventsHooks extends Extension<EventRow> {
         answer: object.answer,
         commit: object.commit,
         note: object.note,
+        place: object.place,
         writer: writer,
+        newestFinished: await facts.newestFinishedRound,
       ),
     );
   }
