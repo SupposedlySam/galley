@@ -1,6 +1,7 @@
 import 'device.dart';
 import 'frame_key.dart';
 import 'geometry.dart';
+import 'hotspot.dart';
 import 'json.dart';
 import 'sha256.dart';
 
@@ -153,13 +154,18 @@ final class FrameRecord {
     this.image,
     this.pixels,
     this.tree,
+    List<Hotspot>? hotspots,
   }) : errors = List.unmodifiable(errors),
-       findings = List.unmodifiable(findings) {
+       findings = List.unmodifiable(findings),
+       hotspots = hotspots == null ? null : List.unmodifiable(hotspots) {
     if ((status == FrameStatus.error) != errors.isNotEmpty) {
       throw ArgumentError(
         'frame $key: status ${status.name} with ${errors.length} error(s); an error record '
         'needs an error, and only an error record may have one',
       );
+    }
+    if (status == FrameStatus.error && hotspots != null) {
+      throw ArgumentError('frame $key: an error record with hotspots, from a render that failed');
     }
     final digest = pixels;
     if (digest != null && image == null) {
@@ -199,6 +205,7 @@ final class FrameRecord {
         image: r.optionalString('image'),
         pixels: r.optionalString('pixels'),
         tree: r.optionalString('tree'),
+        hotspots: r.readOptionalList('hotspots', Hotspot.fromJson),
       );
     } on ArgumentError catch (e) {
       throw FormatException('$context: ${e.message}');
@@ -256,6 +263,11 @@ final class FrameRecord {
   /// machine (D12) does not have.
   final String? pixels;
 
+  /// Where a tap acts on the frame and what it did (DESIGN D21), or null when they were not
+  /// recorded: the frame did not render, or the round was packed before 0.5.3. Empty is a
+  /// frame recorded with nothing to tap, never one not recorded.
+  final List<Hotspot>? hotspots;
+
   /// The JSON form [FrameRecord.fromJson] reads.
   JsonMap toJson() => {
     'key': key.toString(),
@@ -271,5 +283,6 @@ final class FrameRecord {
     if (image != null) 'image': image,
     if (pixels != null) 'pixels': pixels,
     if (tree != null) 'tree': tree,
+    if (hotspots case final h?) 'hotspots': [for (final s in h) s.toJson()],
   };
 }

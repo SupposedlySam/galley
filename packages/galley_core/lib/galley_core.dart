@@ -10,6 +10,7 @@ export 'src/frame_key.dart';
 export 'src/frame_tree.dart';
 export 'src/galley.dart';
 export 'src/geometry.dart';
+export 'src/hotspot.dart';
 export 'src/json.dart' show JsonMap, JsonReader;
 export 'src/mark.dart';
 export 'src/pin.dart';

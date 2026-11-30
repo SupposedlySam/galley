@@ -60,6 +60,11 @@ extension type const JsonReader._(({JsonMap map, String context}) _r) {
     for (final (i, v) in list(key).indexed) parse(v, '${_r.context}.$key[$i]'),
   ];
 
+  /// The list at [key], each element parsed by [parse], or null when the key is absent or
+  /// null. An empty list is an empty list, not an absent one.
+  List<T>? readOptionalList<T>(String key, T Function(Object? json, String context) parse) =>
+      _r.map[key] == null ? null : readList(key, parse);
+
   /// The required list at [key].
   List<Object?> list(String key) => _required<List<Object?>>(key, 'a list');
 
