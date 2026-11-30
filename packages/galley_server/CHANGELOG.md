@@ -4,6 +4,10 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.4
+
+- No changes. Released with `galley` 0.5.4 and `galley_cli` 0.5.4.
+
 ## 0.5.3
 
 - No changes. Released with `galley` 0.5.3, which records each frame's hotspots, and its

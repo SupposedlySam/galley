@@ -4,7 +4,7 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
-## 0.5.4 (unreleased)
+## 0.5.4
 
 - The preview is in the page's address, so it can be copied as a link: `?preview=<frame
   key>&round=<n>`, kept as the preview moves and removed when it closes. A link opens the

@@ -4,7 +4,7 @@ A design-review canvas for Flutter apps. Every screen × state × device of an a
 a **frame**. Reviewers pin marks to widgets, the marks are answered, and the reviewers verify
 the answers. Rounds stack, and nothing is erased.
 
-**Status: 0.5.3, the local loop, its canvas, and a server on zonai.** Galley renders and records a round of
+**Status: 0.5.4, the local loop, its canvas, and a server on zonai.** Galley renders and records a round of
 frames from inside an app's own `flutter test`, and `galley_cli` keeps rounds and marks in a local
 galley: pack, mark, pull, answer, verify, with every mark carried into the next round. `galley
 serve` serves that galley on this machine, with the canvas, where its owner marks the round in a
@@ -32,7 +32,7 @@ dev_dependencies:
     git:
       url: https://github.com/SupposedlySam/galley
       path: packages/galley
-      ref: v0.5.3
+      ref: v0.5.4
 ```
 
 Write one host in `test/`. It is the app's only Galley code:
@@ -110,7 +110,7 @@ dev_dependencies:
     git:
       url: https://github.com/SupposedlySam/galley
       path: packages/galley_cli
-      ref: v0.5.3
+      ref: v0.5.4
 ```
 
 Add `.galley/` to `.gitignore`. Otherwise the earlier rounds make every later round look as if
@@ -153,7 +153,8 @@ the round is clicked through as the app. A tap goes where it went when the round
 The panel switches the screen's own state and variant, and the settings that stay on through
 every tap: device, platform, text size, theme and language. A combination that was not rendered
 is shown with the nearest frame, and a banner says what differs. `C` comments from the preview,
-and "Board" or `Esc` goes back to the board at the frame shown (DESIGN D21). Frames do not
+and "Board" or `Esc` goes back to the board at the frame shown (DESIGN D21). The preview is in the page's
+address (`?preview=<frame key>&round=<n>`), so a copied link opens the same frame. Frames do not
 scroll in the preview yet.
 
 The canvas is a build

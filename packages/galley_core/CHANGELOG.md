@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.4
+
+- No changes. Released with `galley` 0.5.4, which taps a button merged into a card where the
+  button is, and `galley_cli` 0.5.4, whose canvas links to a frame's preview.
+
 ## 0.5.3
 
 - `Hotspot` and the sealed `Lead` (`LeadsTo`, `ChangesHere`, `StaysHere`, `LeadUnknown`), and

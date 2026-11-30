@@ -1,6 +1,6 @@
 name: galley_zonai
 description: "Galley's server: its tables, who may read and write each, and the hooks that judge every write through galley_server. A zonai project."
-version: 0.5.3
+version: 0.5.4
 repository: https://github.com/SupposedlySam/galley/tree/main/packages/galley_zonai
 issue_tracker: https://github.com/SupposedlySam/galley/issues
 publish_to: none
