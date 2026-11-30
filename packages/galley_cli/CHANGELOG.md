@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.13
+
+- A mark pinned again through `galley serve` is judged against the directory's rounds, listed
+  by `pull` where it was pinned, and carried from there by the next `pack` (DESIGN D24).
+- The canvas is pinned to 0.5.13's build: a comment off the board offers Pin again.
+
 ## 0.5.12
 
 - `pack` and `push` carry a mark on the screen after a tap to that tap's new screen when its

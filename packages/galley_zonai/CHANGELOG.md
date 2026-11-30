@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.13
+
+- Migration 0002 adds `events.place`, a text column, '' for the events written before it
+  (DESIGN D24). zonai 0.16.1 refuses a create that leaves it out, so every writer sends it,
+  as `eventRow` does.
+- The events hook gives the judge the newest finished round, so a repin is refused against the
+  running server.
+
 ## 0.5.12
 
 No change; released with 0.5.12.

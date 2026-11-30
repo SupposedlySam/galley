@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.13
+
+- A repin is judged (DESIGN D24): refused unless it is in the newest finished round, on a frame
+  that round has. One naming an older round is stale (409). The events row keeps its place as
+  JSON in a new `place` column, '' for every other event.
+- A push carries a mark from its newest pin unless a newer round placed it.
+
 ## 0.5.12
 
 - A push carries a mark on the screen after a tap to that tap's new screen when its line

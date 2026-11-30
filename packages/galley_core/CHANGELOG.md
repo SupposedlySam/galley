@@ -4,6 +4,16 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.13
+
+- A mark can be pinned again (DESIGN D24). `Repinned` is an event that records the round, the
+  frame, the anchor and the pin; it changes no status and is refused on a closed mark.
+  `Mark.lastRepin` and `Mark.pinNow` read it.
+- `repinTarget` builds one from a round as `raiseTarget` builds a new mark's pin, in the same
+  words; `repinRefusal` refuses one that is not in the newest finished round or names a frame it
+  lacks. `placedNow` places a mark from its newest pin unless a newer round placed it, and is
+  how every galley lists its marks. `PinnedAgain` is the placement it gives.
+
 ## 0.5.12
 
 - A mark on the screen after a tap follows the tap when an edit moves the tap's line

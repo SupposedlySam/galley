@@ -9,4 +9,4 @@
 /// so a release that bumps the pubspecs and forgets this fails its checks. Rejected: reading a
 /// pubspec at run time. A compiled server or bundle carries no pubspec, so it would answer
 /// "unknown" exactly where the answer is needed.
-const galleyVersion = '0.5.12';
+const galleyVersion = '0.5.13';
