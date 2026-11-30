@@ -172,6 +172,27 @@ void main() {
       );
     });
 
+    // A Galley server's front door refuses in zonai's envelope, and is what a canvas with no
+    // ?galley= reaches when a reviewer types the server's bare address.
+    test("is a refusal in the server's words when they are in an envelope", () async {
+      final (api, _) = serve({
+        '/api/galley': (
+          404,
+          {
+            'error': {'code': 'not_found', 'message': 'a galley here opens from its link'},
+          },
+        ),
+      });
+      await expectLater(
+        api.rounds(),
+        throwsA(
+          isA<Refused>()
+              .having((e) => e.kind, 'kind', RefusalKind.missing)
+              .having((e) => e.message, 'message', 'a galley here opens from its link'),
+        ),
+      );
+    });
+
     test('is still a refusal, naming the URL, when it says nothing', () async {
       final (api, _) = serve({
         '/api/marks': (503, {'busy': true}),

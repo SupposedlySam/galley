@@ -99,11 +99,14 @@ final class ServedGalley implements Galley {
       throw Refused.ofStatus(response.statusCode, '$url answered ${response.statusCode}, not JSON');
     }
     if (response.statusCode >= 200 && response.statusCode < 300) return json;
-    final error = json is Map<String, Object?> ? json['error'] : null;
-    throw Refused.ofStatus(
-      response.statusCode,
-      error is String ? error : '$url answered ${response.statusCode}',
-    );
+    // `galley serve` says `{"error": "<words>"}`; a Galley server's front door, refusing a
+    // canvas that reached it without `?galley=`, says them in zonai's envelope.
+    final words = switch (json) {
+      {'error': final String words} => words,
+      {'error': {'message': final String words}} => words,
+      _ => '$url answered ${response.statusCode}',
+    };
+    throw Refused.ofStatus(response.statusCode, words);
   }
 }
 

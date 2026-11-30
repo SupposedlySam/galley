@@ -103,12 +103,35 @@ void main() {
       ('POST', '/version'): '404',
       ('HEAD', '/version'): '404',
       ('GET', '/versions'): 'canvas',
+      // galley serve's API is not this server's: 404 in JSON, never the canvas's page, which a
+      // canvas with no ?galley= read as "answered 200, not JSON".
+      ('GET', '/api/galley'): '404',
+      ('GET', '/api'): '404',
+      ('POST', '/api/marks'): '404',
+      ('GET', '/apis'): 'canvas',
       ('POST', '/'): '404',
       ('PUT', '/galleys/ga1'): '404',
       ('DELETE', '/'): '404',
     };
     final seen = {for (final (m, path) in routes.keys) (m, path): await reached(m, path)};
     expect(seen, routes);
+  });
+
+  test('galley serve\'s API is refused in JSON, saying how a galley here opens', () async {
+    for (final path in ['/api/galley', '/api/rounds/1/files/index.json']) {
+      final answer = await door.answer(
+        FrontRequest(method: 'GET', path: path, headers: const {}, client: '203.0.113.7'),
+      );
+      expect(answer.status, 404, reason: path);
+      expect(answer.headers['content-type'], 'application/json', reason: path);
+      // Read twice: the door keeps one answer, and a body read once would be empty the second.
+      for (final _ in [1, 2]) {
+        final body = jsonDecode(await utf8.decodeStream(answer.body!)) as Map<String, Object?>;
+        final error = body['error'] as Map<String, Object?>;
+        expect(error['code'], 'not_found');
+        expect(error['message'], contains('?galley=<id>'));
+      }
+    }
   });
 
   test('the version is answered every time it is asked, not once', () async {

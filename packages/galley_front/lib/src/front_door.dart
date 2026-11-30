@@ -21,6 +21,8 @@ import 'zonai_passage.dart';
 /// - a file's: `/files/<sha256>` ([FrontFiles]);
 /// - the status of what a sign-in needs: `GET /status` ([FrontStatus]);
 /// - which release of Galley this is: `GET /version`, `{"galley": "<version>"}`;
+/// - `galley serve`'s API, `/api` and under it, which is not this server's: 404, saying how a
+///   galley here is opened ([notServe]);
 /// - the canvas's: any other `GET` or `HEAD` ([Canvas]).
 ///
 /// Anything else is 404. The routing is here, once, and not in the framework's routes, so
@@ -79,6 +81,25 @@ final class FrontDoor {
     headers: {'cache-control': 'no-store'},
   );
 
+  /// What a request for `galley serve`'s API is answered here.
+  ///
+  /// The canvas reads `galley serve`'s API at `/api` whenever its address has no
+  /// `?galley=<id>` (galley_web's `main.dart`), so a reviewer who types this server's bare
+  /// address asks for `/api/galley`. Observed on the first adopting app's server (0.5.4): the
+  /// door answered it with `index.html`, and the reviewer read "answered 200, not JSON", a
+  /// dead end. A refusal in JSON is shown in its own words instead, and these say what to do.
+  /// Rejected: the canvas probing which kind of server it is on (see `main.dart`), and this
+  /// door listing the galleys a reviewer belongs to, which needs a sign-in first and is not
+  /// built.
+  static final notServe = Answer.refusal(
+    404,
+    'not_found',
+    'This is a Galley server: a galley here opens from the link you were sent, which ends in '
+        '?galley=<id>. Ask the galley\'s owner for it.',
+  );
+
+  static const _api = '/api';
+
   /// What [request] is answered.
   Future<Answer> answer(FrontRequest request) async {
     final path = request.path;
@@ -89,6 +110,7 @@ final class FrontDoor {
     if (path == '/files') return Answer.notFound;
     if (path == '/status') return request.method == 'GET' ? status.answer() : Answer.notFound;
     if (path == '/version') return request.method == 'GET' ? _version : Answer.notFound;
+    if (path == _api || path.startsWith('$_api/')) return notServe;
     if (request.method == 'GET' || request.method == 'HEAD') return canvas.answer(request);
     return Answer.notFound;
   }
