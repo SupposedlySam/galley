@@ -4,7 +4,10 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
-## Unreleased
+## 0.5.0
+
+A minor release, with galley_server's (DESIGN D8). A host redeploys from a new `galley bundle`;
+its data carries over unchanged.
 
 - The hooks ask the judge with a typed `Write`, and answer its `Verdict`: `Rejected` as a 400,
   `Stale` as a 409 (DESIGN D19). A refusal names its field from the write (`mark.pin`), not

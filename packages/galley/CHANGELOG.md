@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.0
+
+- No changes. Released with `galley_zonai` 0.5.0, which lets only an owner make a galley
+  (DESIGN D8, D19).
+
 ## 0.4.0
 
 - No changes. Released with `galley_cli` 0.4.0, which moves Galley's server to zonai (DESIGN D8).

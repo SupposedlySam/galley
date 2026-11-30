@@ -4,7 +4,9 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
-## Unreleased
+## 0.5.0
+
+A minor release: the judge's API changed (DESIGN D8).
 
 - Breaking: `judge` takes a `Write` (`MarkWrite`, `EventWrite`, `RoundWrite`, `FileWrite`,
   `FinishWrite`, `MemberWrite`, `VisitWrite`) and answers a `Verdict` (`Allowed`, `Rejected`,
