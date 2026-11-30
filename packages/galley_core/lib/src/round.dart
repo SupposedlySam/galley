@@ -177,10 +177,9 @@ final class Unplaced extends Placement {
 }
 
 /// The mark's frame is not in the round: the screen, state or axis value was removed, or, for
-/// the screen after a tap, the tap is not in the round under the id it had (DESIGN D23: a
-/// tap's id is where its widget is built, so it moves when the app's source above it does).
-/// The mark and its history are kept, and it is placed again in any later round that has the
-/// frame (DESIGN D6).
+/// the screen after a tap, no tap on the screen it was tapped on could be the one it followed
+/// ([Round.carry], DESIGN D23). The mark and its history are kept, and it is placed again in
+/// any later round that has the frame (DESIGN D6).
 final class Retired extends Placement {
   /// Retired.
   const Retired();

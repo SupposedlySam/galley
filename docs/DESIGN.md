@@ -1490,15 +1490,44 @@ owner before it was built, and four notes of theirs are answered below.
   guide” changed nothing Galley could see." Before 0.5.11 each one said "this", which was
   correct only while the reviewer's cursor was still on it.
 
+### A mark on it follows its tap when the tap's line moves (0.5.12)
+
+A hotspot's id is where its widget is built (D21), so an edit above that line in the app's
+source gives the tap a new id and the screen after it a new key. Observed on the adopting app:
+its screen files are edited most days, so a mark on a sheet or a dialog would retire in most
+rounds. The owner approved the rule before it was built, and added its second case.
+
+- **A placement records the frame the mark is in and the tap it was last seen after**
+  (`Carried.frame`, `Carried.tap`). The mark itself keeps the frame it was raised on, which the
+  canvas compares against. A mark raised on a server does not record its tap: the tap is read
+  from the round it was raised on (`tapsOf`), so the server stores no new column. A mark that
+  is not found keeps the tap, so a later round can still find it.
+- **When its frame is not in the round**, the screen it was tapped on is looked through for a
+  tap at the same `Hotspot.site`: the id without its line and column, so the same file, key
+  and position among that widget's taps.
+  - exactly one with the same label: the mark moves to that tap's screen, and is re-anchored
+    there as any mark is (D6);
+  - otherwise exactly one at the site (the label changed too, or there is none): `Unplaced`,
+    "one tap could be it: “<label>”", for a reviewer to confirm;
+  - two or more: `Unplaced`, saying how many;
+  - none, or the screen it was tapped on is gone: `Retired`, as before.
+- **The canvas and the CLI show it where it is now**: the board pins it on its current frame,
+  and the comparison shows the frame it was raised on beside the frame it is in.
+- Rejected: placing the mark in every candidate's screen and taking the best match. Two taps
+  that open one sheet would make that a coin toss, reported as Exact.
+- Rejected: matching on the label alone, which two "Edit" buttons on one screen share.
+- Rejected: keying the screen by its image, which every visual change moves.
+- Rejected: storing the tap on the mark. A server stores a mark in columns, and that would be a
+  schema change for a value its round already holds.
+- Not done: confirming a "could be" in one click. A reviewer sees the reason on the mark and
+  can mark the new screen again; the canvas has no action that accepts the candidate.
+
 ### Not done
 - **Identical after-states from different taps are not merged** (the owner's note 4: only if
   keys stay stable). Two cards that open one sheet are two frames. Merging would key the frame
   by its pixels or by one of the taps, and either changes when the app does, so a mark on it
   would not be carried forward.
-- **Its key is stable only while the tap's id is.** A hotspot's id is where its widget is
-  built (D21), so an edit above that line in the app's source gives the tap a new id and the
-  screen after it a new key. A mark on the old one is then `Retired`, kept with its history,
-  and is not placed on the new one. Re-anchoring an after-frame to the same tap under its new
-  id is its own step: the core re-anchors widgets within a frame (D6), not frames.
+- **A mark follows its tap only on the screen it was tapped on** (above). A tap moved to
+  another screen, or a screen whose own key changed, leaves the mark `Retired`.
 - **A tap on a screen a tap changed** is not followed (above), and taps that lead to another
   screen get no after-frame: they land on a frame already.
