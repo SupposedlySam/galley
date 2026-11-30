@@ -1531,3 +1531,60 @@ rounds. The owner approved the rule before it was built, and added its second ca
   another screen, or a screen whose own key changed, leaves the mark `Retired`.
 - **A tap on a screen a tap changed** is not followed (above), and taps that lead to another
   screen get no after-frame: they land on a frame already.
+
+## D24 · A mark can be pinned again (2026-11-30)
+
+A mark whose widget a round cannot find is `Unplaced`, `Lost` or `Retired` (D6, D23). Before
+0.5.13 a reviewer could only say what it was about in a new mark, which starts a new thread and
+loses the one with the answers in it. The adopting app's owner agreed to the rules below before
+they were built, and asked for the case of a retired mark in particular.
+
+- **A pin is an event, `Repinned`, appended to the mark's history** (principle 2: nothing is
+  erased). It holds the round, the frame, the widget's anchor and the pin on it. It changes no
+  status: a pin answers nothing, so an open mark stays open and an answered one stays answered.
+  - Rejected: rewriting the mark's frame and anchor. The mark would no longer say what it was
+    raised on, and the compare (D16) shows exactly that.
+  - Rejected: withdrawing the mark and raising a new one. That splits the thread from its
+    answers.
+- **Any member may pin a mark again, but only while it is not closed.** On a verified or
+  withdrawn mark it is refused, in the words every refused event uses: "mark m1 is verified, and
+  cannot be pinned again now". Anyone may pin because the mark is the galley's: the person who
+  notices it is off the board is often not the person who raised it.
+- **It is taken in the newest finished round only, on a frame that round has, and snapped to its
+  tree** (`repinTarget`, `repinRefusal`). A mark is carried into the next round from its newest
+  placement, so a pin in an older round would be overtaken as soon as it was written.
+  - Each galley's `record` judges a repin against its own rounds. The server's judge calls one
+    that names an older round **stale** (409, "reload"), because the canvas showed a round that has
+    since been overtaken; anything else is invalid.
+  - A pin's anchor is snapped as a new mark's is (`_pinIn`, shared with `raiseTarget`), so the two are
+    refused for the same reasons in the same words.
+- **The mark is placed from its newest pin unless a newer round placed it** (`placedNow`). Every
+  galley lists its marks through it, so the canvas, `pull --json` and the next round's carry
+  start from the same place. Round numbers are compared, never times: the packer's clock and the
+  server's need not agree.
+  - Rejected: a new placement file for the round. A round's placements are written once, when it
+    is carried (D12), and a pin can come days later.
+- **On the server, the place is a text column of JSON, `events.place`** (migration 0002), empty
+  for every other event. The default fills the rows written before the migration. zonai 0.16.1
+  still refuses a create that leaves out a defaulted column, so every writer sends it.
+  - Rejected: four columns (round, frame, anchor, pin). Only one kind of event uses them, and
+    the anchor is a nested object either way.
+- **The canvas offers "Pin again" in the thread of a mark not drawn on the round shown and not
+  closed.** It puts the Comment tool in hand. A click on a frame places the pin as a comment is
+  placed, with the same choice of what is around the widget or inside it, and Enter pins it. Esc
+  drops the pin, and a second Esc stops. The thread says "pinned it again in round N".
+  - Rejected: a third tool in the toolbar for an act started from one comment, and rarely.
+
+This answers D23's "confirming a 'could be' in one click" only in part. A reviewer pins the mark
+on the candidate themself; nothing accepts the candidate for them.
+
+### Not done
+- **A pin can be overtaken by a push already under way.** A push computes the carry before it
+  writes the round. A pin that lands in between is in the history, and the new round places the
+  mark from where it was before the pin. The mark shows where the push left it, and the reviewer
+  pins it again.
+- **The compare draws older rounds at the newest pin's offset.** The pin is kept as the mark's
+  `pinNow`, not per round, so in a round placed before a pin the dot can sit off the widget's
+  centre by the difference between the two offsets. The widget's box is right.
+- **A mark drawn in the wrong place cannot be pinned again.** "Pin again" is offered only on a
+  mark the round shown does not draw; moving one that is drawn, from the compare, is not built.

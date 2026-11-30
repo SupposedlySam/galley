@@ -52,6 +52,9 @@ abstract interface class Galley {
   /// The galley gives the time: a history ordered by clocks the reviewers set is not an order
   /// (D13). A galley behind a server builds the event with its own clock to send it, and the
   /// mark it returns has the server's time.
+  ///
+  /// A [Repinned] is judged against this galley's own rounds ([repinRefusal]): only in the
+  /// newest finished round, on a frame it has (D24). [repinTarget] builds one.
   Future<Mark> record(String id, MarkEvent Function(DateTime at) event);
 
   /// Records that [by] opened round [n], and returns the round they had opened before it, to
