@@ -28,6 +28,21 @@ Linux, the canvas as `public/`, `run`, a `Dockerfile` and `bundle.json`. The can
 release's, or `--web <dir>`; with neither, `bundle` refuses, since a reviewer's link would open
 nothing.
 
+**Building for another platform asks GitHub's API, so it may need a token.** From a Mac, zonai
+looks up its own Linux build through `api.github.com` and does not use a local copy (zonai 0.16.1,
+`versions.dart`, `downloadBinary`). Without a token, that API allows 60 requests an hour per
+address, and a shared address runs out. The error then says `GitHub API rate limit reached; set
+GITHUB_TOKEN or GH_TOKEN` (seen on 2026-11-30). `bundle` passes its environment on to zonai, so:
+
+```sh
+GITHUB_TOKEN=$(gh auth token) dart run galley_cli:galley bundle ../galley-server
+```
+
+This is needed once for each Galley release, since the server build is cached after that. Galley
+does not read `gh auth token` for you. That would give your GitHub credential to a program you did
+not hand it to, and every other secret Galley uses is set on purpose (step 2's settings). Galley's own
+downloads, the canvas and zonai, use release URLs, not the API, and need no token.
+
 To carry the bundle to another machine from a Mac, pack it with
 `COPYFILE_DISABLE=1 tar --no-xattrs -czf galley.tgz -C ../galley-server .`. Without that, macOS's
 `tar` adds a `._` file beside each file, and zonai stops on the first start, reading
