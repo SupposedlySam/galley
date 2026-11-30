@@ -950,8 +950,9 @@ validator. Only where it runs, and who it mails, change.
 - **The Dockerfile's base is pinned by digest** (`debianDigest`, bundle.dart), as PocketBase
   and the canvas are pinned by hash: a tag moves, and a rebuilt server would run on another
   system. Added 2026-11-27, after 0.3.11 shipped the tag alone.
-- **Not built:** a bundle for arm64 checked by running it; a backup beyond the host's snapshots of the volume; and turning off the
-  dashboard at `/_/`, which a superuser's password guards.
+- **Not built:** a backup beyond the host's snapshots of the volume; and turning off the
+  dashboard at `/_/`, which a superuser's password guards. (The arm64 bundle, listed here
+  before, was run on 2026-11-29: D19.)
 
 ## D19 · The server is zonai, behind a Dart front door (2026-11-27, replaces D7's decision and the PocketBase parts of D15 and D18)
 
@@ -1069,7 +1070,8 @@ limits, a note is a request). What changes is how each is enforced:
   checked), the front door's executable, the canvas, a `run` script and a digest-pinned
   Dockerfile. `run` applies migrations, starts zonai on loopback and the front door on the
   public port, and stops when either one stops. Seen: the build for linux arm64 produces aarch64
-  ELF files throughout, zonai's bundled SQLite included. Not yet run on Linux.
+  ELF files throughout, zonai's bundled SQLite included. Run on Linux on 2026-11-29: the
+  `linux-x64` bundle on Fly, and 0.5.1's `linux-arm64` bundle in an arm64 Debian 12 VM.
 - **Rate limits are set, not defaulted.** Per table and operation (`TableRateLimits`), and OTP
   sends through `authenticatePolicy`. A push sends many rows per request (`POST /db/many` counts
   once), so the default 100 a minute is not what limits it. Seen: about six quick single writes
@@ -1120,9 +1122,12 @@ under a hash its manifest did not list, and no reader could ever read it: the by
 by the row's hash, and checked against the manifest's.
 
 ### Not built, and open
-- Running the `linux-arm64` bundle, and a sign-in, push and review on a hosted server. The
-  `linux-x64` bundle of 0.4.0 runs on Fly (2026-11-29, docs/HOSTING.md): it starts, answers
-  ready, serves the canvas, and limits sign-ins per client behind Fly's proxy.
+- A review on a hosted server. The `linux-x64` bundle of 0.4.0 runs on Fly (2026-11-29,
+  docs/HOSTING.md): it starts, answers ready, serves the canvas, and limits sign-ins per client
+  behind Fly's proxy. 0.5.1's `linux-arm64` bundle ran the same day in an arm64 Debian 12 VM
+  (qemu, not a host), with a debugging mail relay: a code was mailed and signed in with, a
+  galley made, a round of 20 files pushed and pulled, and a frame refused to a stranger (401).
+  No reviewer has marked a round on either.
 - zonai's fixed mail subject. zonai builds the code's mail with no subject of the project's
   (`parts/auth/otp.dart`, `SendOtpEmail`'s default, "Your confirmation code"), and no hook or
   setting changes it. Asked of zonai on 2026-11-29: a subject set in its config.

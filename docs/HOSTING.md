@@ -28,6 +28,11 @@ Linux, the canvas as `public/`, `run`, a `Dockerfile` and `bundle.json`. The can
 release's, or `--web <dir>`; with neither, `bundle` refuses, since a reviewer's link would open
 nothing.
 
+To carry the bundle to another machine from a Mac, pack it with
+`COPYFILE_DISABLE=1 tar --no-xattrs -czf galley.tgz -C ../galley-server .`. Without that, macOS's
+`tar` adds a `._` file beside each file, and zonai stops on the first start, reading
+`._0000_init.sql` as a migration (seen on 2026-11-29). `fly deploy` and `scp -r` add none.
+
 ## 2. Add a fly.toml
 
 Write this beside the bundle's Dockerfile, as `fly.toml`. `flyctl` reads `fly.toml` from the
@@ -175,7 +180,11 @@ Galley's clients make, and never a superuser's sign-in, whose token would pass e
   503 for the missing relay alone, `/` was the canvas, and the limit held against a forged
   header. 0.5.0's and then 0.5.1's replaced it there the same day: `/readyz` was ok, and
   `/version` answered `{"galley":"0.5.1"}`. A sign-in, a push and a review on it have not
-  been tried, since it has no relay yet. The `linux-arm64` bundle holds arm64 executables, and has not been run (DESIGN D19).
+  been tried, since it has no relay yet.
+- The `linux-arm64` bundle of 0.5.1 ran on 2026-11-29 in an arm64 Debian 12 VM (qemu, not a
+  host), with a debugging mail relay: `/readyz` ok, `/status` 200, `/version` 0.5.1, a code
+  mailed and signed in with, a galley made, a round of 20 files pushed and pulled, and a
+  frame refused to a stranger (401). It has not run on an arm64 host.
 - Backups are Fly's daily snapshots of the volume, and nothing else.
 - Only an owner in `GALLEY_OWNERS` makes a galley. An owner can still fill the disk: there
   is no quota on rounds (DESIGN D15).
