@@ -4,6 +4,18 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.9
+
+- **Places tried** (DESIGN D22): `Tried`, a place a reviewer tapped in the preview that Galley
+  had nowhere to go from, as a `TriedHotspot` (a hotspot whose tap the preview could not
+  follow) or a `TriedWidget` (a click on no hotspot, the app widget under it, from
+  `TriedWidget.at`). `withTried` keeps one place once per reviewer, screen and round, however
+  often it is tapped, and every galley keeps by it. `triedRefusal` and `maxTriedLength` refuse
+  a place on a frame its round lacks, or past its length, the same way locally and on a server.
+- `Galley.tried` and `Galley.tries`. Every implementation in the packages has them; an app
+  implements no `Galley`, so this is not breaking.
+- `Hotspot.described`, what a tap on a hotspot does in words, and `FrameKey.screenAxis`.
+
 ## 0.5.8
 
 No change but the version (`galleyVersion`); released with 0.5.8.

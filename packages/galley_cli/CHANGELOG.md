@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.9
+
+- **`galley tried`** lists the places reviewers tapped in the preview that it could not go to,
+  by round and screen, each once per reviewer (`--json` for the rows). The local galley keeps
+  them in its directory, and `galley serve` takes them at `POST /api/tried` and gives them at
+  `GET /api/tried`.
+- The canvas is pinned to 0.5.9's build: Galley's brand and favicon, and the places tried.
+
 ## 0.5.8
 
 - The canvas is pinned to 0.5.8's build, which draws a mark's pin whole, over every frame, at

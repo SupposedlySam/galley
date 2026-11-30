@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.9
+
+- **The `tries` table** (migration `0001_tries`), with a unique index on round, screen, place
+  and author, so a place is kept once per reviewer however often it is tapped. Its rules let
+  a member of the galley read every place tried in it and add their own, and its hook passes
+  each one to the judge. It is rate-limited as every table is.
+
 ## 0.5.8
 
 No change; released with 0.5.8.

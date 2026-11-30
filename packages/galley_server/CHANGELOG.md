@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.9
+
+- **Places tried** (DESIGN D22): `GalleyStore.tries` and `createTried`, the `tries` rows
+  (`triedRow`, `triedOfRow`), and `ServerGalley.tried` and `tries`. The judge takes a place on
+  a frame of a finished round, from a member, within `maxTriedLength`, whose `screen` and
+  `place` say what its frame and tap say. A place tried twice is a conflict, which
+  `ServerGalley` takes as kept only when it reads the place back.
+
 ## 0.5.8
 
 No change; released with 0.5.8.
