@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.8
+
+- The canvas is pinned to 0.5.8's build, which draws a mark's pin whole, over every frame, at
+  every zoom. Zoomed out to the overview, a pin overhangs its frame, and it was clipped to the
+  frame and covered by the next one: it showed as a half circle.
+
 ## 0.5.7
 
 - The canvas is pinned to 0.5.7's build, which signs in at a server's bare address and opens
