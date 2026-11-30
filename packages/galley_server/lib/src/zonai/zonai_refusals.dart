@@ -38,6 +38,16 @@ abstract final class ZonaiRefusals {
   static bool isSignInAgain(Refused refused) =>
       refused.kind == RefusalKind.environment && refused.message.endsWith(': $signInAgain');
 
+  /// What a client is told when the server limited it, or was too busy to answer.
+  static const busy = 'the server is busy; try again in a minute';
+
+  /// Whether [refused] is the server limiting the caller or too busy, as [ofStatus] reads a
+  /// 429 or a 503: what a front door answers its own caller as 429 again, so the caller waits
+  /// and asks again rather than failing. Read here, beside where it is made, as
+  /// [isSignInAgain] is.
+  static bool isBusy(Refused refused) =>
+      refused.kind == RefusalKind.environment && refused.message.endsWith(': $busy');
+
   /// The refusal [e] is, [what] naming what was asked.
   static Refused of(ServerException e, String what) =>
       ofStatus(e.statusCode, what, reason: _reason(e));
@@ -50,7 +60,7 @@ abstract final class ZonaiRefusals {
       401 => Refused.environment('$what: $signInAgain'),
       403 || 404 => Refused.missing(said),
       409 => Refused.conflict(said),
-      429 || 503 => Refused.environment('$what: the server is busy; try again in a minute'),
+      429 || 503 => Refused.environment('$what: $busy'),
       _ => Refused.environment(said),
     };
   }

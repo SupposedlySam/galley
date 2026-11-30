@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:galley_core/galley_core.dart' show Refused, RefusalKind;
 import 'package:galley_front/galley_front.dart';
+import 'package:galley_server/galley_server.dart' show ZonaiRefusals;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
@@ -131,6 +132,28 @@ void main() {
       access.mayRead('t1', _sha, client: '203.0.113.7'),
       throwsA(isA<Refused>().having((r) => r.kind, 'kind', RefusalKind.environment)),
     );
+  });
+
+  // The door asks on a caller's behalf: it answers them busy and they wait, so it waits for
+  // nothing itself. Waiting here too would hold one request for two windows.
+  test('a limit is busy at once, with no wait and no second try', () async {
+    for (final status in [429, 503]) {
+      sent.clear();
+      answer = (_) => http.Response(
+        jsonEncode({
+          'error': {'code': 'rate_limited', 'message': 'slow down'},
+        }),
+        status,
+        headers: {'content-type': 'application/json', 'retry-after': '1'},
+      );
+      final clock = Stopwatch()..start();
+      final refused = await access
+          .mayRead('t1', _sha, client: '203.0.113.7')
+          .then<Refused?>((_) => null, onError: (Object e) => e as Refused);
+      expect(refused != null && ZonaiRefusals.isBusy(refused), isTrue, reason: '$status');
+      expect(sent, hasLength(1), reason: '$status');
+      expect(clock.elapsed, lessThan(const Duration(milliseconds: 900)), reason: '$status');
+    }
   });
 }
 

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:galley_core/galley_core.dart';
 import 'package:zonai_client/gen/interfaces.dart' show DbDataSource;
 import 'package:zonai_client/zonai_client.dart';
@@ -83,6 +85,34 @@ final class ZonaiTables {
           ),
         ),
       );
+
+  /// The most rows one `createMany` carries. zonai counts a `createMany` as one create however
+  /// many rows it carries (unlike a batch, whose every step counts: zonai 0.16.1,
+  /// `BatchBodyRateLimit`), so a round of 1,000 files is 10 of the 120 creates a minute. zonai
+  /// sets no cap on one; this keeps each body to tens of kilobytes, is zonai's own cap on a
+  /// batch, and is what the front door lets through (galley_front's `ZonaiPassage`).
+  static const manyAtOnce = 100;
+
+  /// Creates each of [objects] in [table], [manyAtOnce] to a request. Each request lands whole
+  /// or not at all; a refusal stops the rest, and the requests before it stand. [what] names
+  /// the write in a refusal, with the first of the rows it was writing.
+  Future<void> createMany(
+    String table,
+    List<Map<String, Object?>> objects,
+    String what, {
+    required String Function(Map<String, Object?> object) naming,
+  }) async {
+    for (var start = 0; start < objects.length; start += manyAtOnce) {
+      final chunk = objects.sublist(start, min(start + manyAtOnce, objects.length));
+      await ZonaiRefusals.call(
+        '$what (${chunk.length} from ${naming(chunk.first)})',
+        () => _db.createMany(
+          authorization: _authorization,
+          body: CreateManyBody(table: table, objects: chunk),
+        ),
+      );
+    }
+  }
 
   /// Changes the one row of [table] that [where] matches by [updates], and answers it as
   /// stored.

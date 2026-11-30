@@ -73,7 +73,12 @@ final class ZonaiFileAccess implements FileAccess {
     String client,
     Future<bool> Function(ZonaiTables tables) question,
   ) async {
-    final connection = ZonaiConnection(_zonai, client: _From(_client, client));
+    // No wait for a limit here: the caller is answered busy, and waits (FrontFiles).
+    final connection = ZonaiConnection(
+      _zonai,
+      client: _From(_client, client),
+      longestWait: Duration.zero,
+    );
     try {
       return await question(connection.tables(token)) ? Access.granted : Access.denied;
     } on Refused catch (e) {

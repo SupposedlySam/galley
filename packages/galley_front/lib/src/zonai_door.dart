@@ -51,8 +51,8 @@ final class ZonaiDoor {
     if ((request.contentLength ?? 0) > maxBody) return _tooLarge;
     final body = await readUpTo(request.body, maxBody);
     if (body == null) return _tooLarge;
-    if (!ZonaiPassage.admitsSignIn(request.path, body)) {
-      return Answer.refusal(400, 'not_offered', 'Galley signs in only by a code it mails');
+    if (ZonaiPassage.refusing(request.path, body) case final why?) {
+      return Answer.refusal(400, 'not_offered', why);
     }
     final upstream =
         http.Request(request.method, _zonai.replace(path: request.path, query: _query(request)))

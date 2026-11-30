@@ -360,19 +360,23 @@ final class _MemoryStore implements GalleyStore {
   }
 
   @override
-  Future<void> addFile(String round, RoundFile file) async {
-    await _enter('addFile');
+  Future<void> addFiles(String round, List<RoundFile> files) async {
+    await _enter('addFiles');
     final r = _roundRow(round);
     _owns(r.galley);
     if (r.finished) throw Refused.invalid('round ${r.number} is finished');
-    if (!r.manifest.contains(file)) {
-      throw Refused.invalid('round ${r.number}\'s manifest does not list $file');
-    }
     final listed = _server.files[round]!;
-    if (listed.any((f) => f.path == file.path)) {
-      throw Refused.invalid('round ${r.number} has ${file.path} already');
+    // Every file checked before any is added, so a refusal adds none: as one request would.
+    final paths = {for (final f in listed) f.path};
+    for (final file in files) {
+      if (!r.manifest.contains(file)) {
+        throw Refused.invalid('round ${r.number}\'s manifest does not list $file');
+      }
+      if (!paths.add(file.path)) {
+        throw Refused.invalid('round ${r.number} has ${file.path} already');
+      }
     }
-    listed.add(file);
+    listed.addAll(files);
   }
 
   /// The rounds whose rows name the bytes [sha256], of those [user] may read: every round of

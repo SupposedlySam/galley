@@ -1,5 +1,6 @@
 import 'package:galley_core/galley_core.dart' show Refused, Sha256;
 import 'package:galley_server/judge.dart' show maxFileBytes;
+import 'package:galley_server/galley_server.dart' show RetryingClient, ZonaiRefusals;
 
 import 'blob_store.dart';
 import 'exchange.dart';
@@ -82,6 +83,7 @@ final class FrontFiles {
     try {
       access = await ask();
     } on Refused catch (e) {
+      if (ZonaiRefusals.isBusy(e)) return _busy;
       return Answer.refusal(502, 'zonai_refused', e.message);
     }
     return switch (access) {
@@ -92,4 +94,20 @@ final class FrontFiles {
   }
 
   static final _signIn = Answer.refusal(401, 'sign_in', 'sign in again');
+
+  /// What a caller is told when zonai limited the question asked for it, or was too busy: 429,
+  /// so the caller's client waits and asks again (galley_server's `RetryingClient`).
+  ///
+  /// Observed: the door answered a limited question 502, which no client sends again, so a
+  /// push whose uploads met the read limit stopped. `Retry-After` is the limit's whole window:
+  /// zonai's own number does not reach the door through zonai_client's exception, and a minute
+  /// is always enough. Rejected: no `Retry-After`, which a client reads as "back off a
+  /// quarter of a second", and spends its tries inside the window.
+  static final _busy = Answer.json(
+    429,
+    {
+      'error': {'code': 'busy', 'message': ZonaiRefusals.busy},
+    },
+    headers: {'retry-after': '${RetryingClient.window.inSeconds}'},
+  );
 }

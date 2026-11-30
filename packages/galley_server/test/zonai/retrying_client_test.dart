@@ -72,11 +72,36 @@ void main() {
       expect(waited, [const Duration(seconds: 2)]);
     });
 
+    test(
+      'waits out a whole window, the longest Retry-After zonai gives a minute\'s limit',
+      () async {
+        final client = over([
+          (429, {'retry-after': '60'}),
+          200,
+        ]);
+        expect((await client.get(Uri.parse('https://galley.test/db'))).statusCode, 200);
+        expect(waited, [const Duration(seconds: 60)]);
+      },
+    );
+
     test('is passed on when the Retry-After is longer than the longest waited', () async {
       final client = over([
-        (429, {'retry-after': '31'}),
+        (429, {'retry-after': '61'}),
         200,
       ]);
+      final response = await client.get(Uri.parse('https://galley.test/db'));
+      expect((response.statusCode, sent.length, waited.length), (429, 1, 0));
+    });
+
+    test('a longest wait of zero passes on every limit at once', () async {
+      final client = RetryingClient(
+        MockClient((request) async {
+          sent.add(request);
+          return http.Response('busy', 429, headers: {'retry-after': '1'});
+        }),
+        longest: Duration.zero,
+        wait: (d) async => waited.add(d),
+      );
       final response = await client.get(Uri.parse('https://galley.test/db'));
       expect((response.statusCode, sent.length, waited.length), (429, 1, 0));
     });

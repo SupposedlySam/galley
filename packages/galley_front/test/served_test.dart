@@ -176,7 +176,7 @@ void main() {
       galley = await asOwner.createGalley('Demo', alias: 'Owner');
       final file = RoundFile(path: 'index.json', sha256: sha, size: bytes.length);
       round = await asOwner.createRound(galley, number: 1, frames: const [], manifest: [file]);
-      await asOwner.addFile(round, file);
+      await asOwner.addFiles(round, [file]);
       await asOwner.invite(galley, raeEmail);
       rae = await signIn(raeEmail);
       asRae = client.as(rae);

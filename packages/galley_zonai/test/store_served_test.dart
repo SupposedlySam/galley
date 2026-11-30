@@ -143,7 +143,7 @@ void main() {
     test('is pushed, filed and hidden from reviewers until finished', () async {
       round1 = await asOwner.createRound(galley, number: 1, frames: [frame], manifest: manifest);
       expect(await asOwner.files(round1), isEmpty);
-      await asOwner.addFile(round1, manifest.single);
+      await asOwner.addFiles(round1, [manifest.single]);
       expect(await asOwner.files(round1), manifest);
 
       // Records hold lists, which are not equal by value: each field is its own expectation.
@@ -178,10 +178,35 @@ void main() {
 
     test('a second is pushed and finished: the one marks are raised on', () async {
       round2 = await asOwner.createRound(galley, number: 2, frames: [frame], manifest: manifest);
-      await asOwner.addFile(round2, manifest.single);
+      await asOwner.addFiles(round2, [manifest.single]);
       await asOwner.finishRound(round2, Placements(const []));
       await scopeCacheExpires();
       expect([for (final r in await asRae.rounds(galley)) r.number], [1, 2]);
+    });
+
+    // More rows than GalleyRateLimits' 120 creates a minute: a round of 467 files met that
+    // limit on 2026-11-29, written a row at a time. That zonai counts one createMany once is
+    // what this asks, with its rules and hooks for `files` taking a createMany as a create.
+    test('of more files than a minute\'s creates writes every row, with no wait', () async {
+      final many = [
+        for (var i = 0; i < 250; i++)
+          RoundFile(path: 'frames/${'$i'.padLeft(3, '0')}.png', sha256: sha, size: i + 1),
+      ];
+      final round3 = await asOwner.createRound(galley, number: 3, frames: [frame], manifest: many);
+      final clock = Stopwatch()..start();
+      await asOwner.addFiles(round3, many);
+      // RetryingClient waits out a 429 (at least a second); none came.
+      expect(clock.elapsed, lessThan(const Duration(seconds: 1)));
+      final listed = await asOwner.files(round3);
+      expect(listed, hasLength(250));
+      expect(listed, many);
+      await expectLater(
+        asOwner.addFiles(round3, [many.first]),
+        throwsA(isA<Refused>()),
+        reason: 'a row once',
+      );
+      expect(await asOwner.files(round3), hasLength(250));
+      expect([for (final r in await asRae.rounds(galley)) r.number], [1, 2], reason: 'unfinished');
     });
   });
 

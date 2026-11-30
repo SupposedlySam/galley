@@ -10,8 +10,13 @@ import 'package:zonai_schema/zonai_schema.dart';
 /// - **Reads, 600 a minute.** The canvas lists each table once on opening and again on each
 ///   change it is told of. Seen under zonai's default of 100: a burst of about ten lists was
 ///   refused.
-/// - **Creates, 120 a minute.** A push writes its rows in a few `POST /db/many`, and one of
-///   those counts once. A reviewer raising a mark every half second is still under it.
+/// - **Creates, 120 a minute.** A push writes its file rows a hundred to a `POST /db/many`
+///   (galley_server's `ZonaiTables.manyAtOnce`), and zonai counts each as one create, so a
+///   round of 1,000 files is 10. A reviewer raising a mark every half second is still under
+///   it. Seen on 2026-11-29, before 0.5.2: a push that wrote a row per request met this limit
+///   at about the 120th of 467 files. The bytes are the front door's, but each upload's check
+///   is reads here: one list of `files` for a `HEAD`, and a list of `files` and of `finishes`
+///   for a `PUT`.
 /// - **Updates, 30 a minute.** Only an owner revoking a reviewer updates a row.
 /// - **Deletes and custom operations** have no use, since no rule allows them; they are
 ///   limited as updates are, so a client that hammers one is stopped before its rules run.

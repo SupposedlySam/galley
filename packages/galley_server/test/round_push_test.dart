@@ -48,6 +48,66 @@ void main() {
     expect(await as(rae).rounds(), [1], reason: 'a reviewer sees it once it is finished');
   });
 
+  test('writes every file\'s row in one request, before any bytes', () async {
+    final content = roundFiles();
+    final calls = <String>[];
+    server.before = (member, _) async => calls.add(member);
+    await push(content);
+    final made = server.rounds.single;
+    expect(server.files[made.id]!.length, content.length, reason: 'a row for every file');
+    expect(content.length, greaterThan(1), reason: 'so one request is not one file');
+    expect(calls.where((c) => c == 'addFiles'), hasLength(1));
+    expect(calls.indexOf('addFiles'), lessThan(calls.indexOf('putBytes')));
+  });
+
+  test('a resumed push writes only the missing rows, and none when every row is there', () async {
+    final content = roundFiles();
+    final (:frames, files: _, round: _) = await pushable(content);
+    final store = server.as(owner);
+    final manifest = [
+      for (final MapEntry(:key, :value) in content.entries)
+        RoundFile(path: key, sha256: sha(value), size: value.length),
+    ];
+    final id = await store.createRound(
+      g,
+      number: 1,
+      frames: [for (final f in frames) '$f'],
+      manifest: manifest,
+    );
+    await store.addFiles(id, manifest);
+    final calls = <String>[];
+    server.before = (member, _) async => calls.add(member);
+    final (pushed, uploaded) = await push(content);
+    expect(pushed.resumed, isTrue);
+    expect(calls, isNot(contains('addFiles')), reason: 'every row was written already');
+    expect(calls.where((c) => c == 'putBytes'), hasLength(content.length));
+    expect(uploaded, unorderedEquals(content.keys), reason: 'their bytes were sent');
+    expect(server.rounds.single.finished, isTrue);
+  });
+
+  test('addFiles refuses the whole list when one file is not in the manifest', () async {
+    final content = roundFiles();
+    final store = server.as(owner);
+    final manifest = [
+      for (final MapEntry(:key, :value) in content.entries)
+        RoundFile(path: key, sha256: sha(value), size: value.length),
+    ];
+    final id = await store.createRound(g, number: 1, frames: ['$home'], manifest: manifest);
+    final stray = RoundFile(path: 'stray.png', sha256: sha([1]), size: 1);
+    await expectLater(
+      store.addFiles(id, [manifest.first, stray]),
+      throwsA(isA<Refused>().having((r) => r.kind, 'kind', RefusalKind.invalid)),
+    );
+    expect(server.files[id], isEmpty, reason: 'not even the file that was listed');
+    await expectLater(
+      store.addFiles(id, [manifest.first, manifest.first]),
+      throwsA(isA<Refused>().having((r) => r.message, 'message', contains('already'))),
+    );
+    expect(server.files[id], isEmpty);
+    await store.addFiles(id, manifest);
+    expect(server.files[id]!.toSet(), manifest.toSet());
+  });
+
   test('a second push stores only the bytes that changed, and carries every mark', () async {
     await push(roundFiles());
     final m = (await as(
@@ -88,7 +148,7 @@ void main() {
       manifest: manifest,
     );
     final first = manifest.firstWhere((f) => f.path == 'index.json');
-    await store.addFile(id, first);
+    await store.addFiles(id, [first]);
     await store.putBytes(first.sha256, Uint8List.fromList(content['index.json']!));
 
     final (pushed, uploaded) = await push(content);
@@ -176,7 +236,7 @@ void main() {
         RoundFile(path: key, sha256: sha(value), size: value.length),
     ];
     final id = await store.createRound(g, number: 1, frames: ['$home'], manifest: manifest);
-    await store.addFile(id, manifest.firstWhere((f) => f.path == 'frames/0.png'));
+    await store.addFiles(id, [manifest.firstWhere((f) => f.path == 'frames/0.png')]);
     // Listed by the owner's unfinished round: the owner stores them; another owner still not.
     expect(
       await refused(() => server.as(stranger).putBytes(name, Uint8List.fromList(png))),
@@ -196,7 +256,7 @@ void main() {
       [(true, true), (false, false), (false, false)],
     );
     for (final f in manifest.where((f) => f.path != 'frames/0.png')) {
-      await store.addFile(id, f);
+      await store.addFiles(id, [f]);
       await store.putBytes(f.sha256, Uint8List.fromList(content[f.path]!));
     }
     await store.finishRound(id, Placements(const []));

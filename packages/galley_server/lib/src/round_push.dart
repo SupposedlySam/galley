@@ -88,18 +88,28 @@ final class RoundPush {
     final store = galley.store;
 
     final listed = {for (final f in await store.files(id)) f.path};
+    // Every row before any bytes, and all of them at once (GalleyStore.addFiles says why).
+    final rows = {
+      for (final f in files)
+        if (!listed.contains(f.path)) f.path,
+    };
+    if (rows.isNotEmpty) {
+      await store.addFiles(id, [
+        for (final f in files)
+          if (rows.contains(f.path)) f.entry,
+      ]);
+    }
     var next = 0;
     Future<void> worker() async {
       while (next < files.length) {
         final f = files[next++];
-        // The row before the bytes: the server stores bytes only for an unfinished round of
-        // its owner's that lists them (docs/DESIGN.md D19), so nobody can store bytes no round
-        // of theirs names. A row whose bytes are not stored yet is seen by its owner alone, and
-        // the round is finished only after every file's bytes are. Rejected: the bytes first,
-        // so that a round never lists bytes that are not stored; the server would then store
-        // bytes for any owner, named by any hash, for any galley or none.
-        final row = !listed.contains(f.path);
-        if (row) await store.addFile(id, f.entry);
+        // The row was written before the bytes: the server stores bytes only for an unfinished
+        // round of its owner's that lists them (docs/DESIGN.md D19), so nobody can store bytes
+        // no round of theirs names. A row whose bytes are not stored yet is seen by its owner
+        // alone, and the round is finished only after every file's bytes are. Rejected: the
+        // bytes first, so that a round never lists bytes that are not stored; the server would
+        // then store bytes for any owner, named by any hash, for any galley or none.
+        final row = rows.contains(f.path);
         // Bytes are named by their SHA-256, so bytes already stored are these bytes: a frame
         // that did not change since the last round is not read or sent again. Asked of every
         // file, listed or not, as an earlier push may have listed one and stopped before its

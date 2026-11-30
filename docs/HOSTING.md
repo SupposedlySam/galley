@@ -132,7 +132,7 @@ dart run galley_cli:galley push
 dart run galley_cli:galley invite reviewer@example.com
 ```
 
-`/version` says which release of Galley is running (`{"galley": "0.5.1"}`), and the bundle's
+`/version` says which release of Galley is running (`{"galley": "0.5.2"}`), and the bundle's
 `bundle.json` says the same of the bundle. `/status` names each part a sign-in needs, zonai and
 the relay, with what is wrong with it, and answers 503 when anything is. zonai answers a code
 sent even when the relay refused it, so this is where a dead relay shows. The code arrives by
@@ -161,6 +161,10 @@ Seen on 2026-11-29: the proxy replaced it. The 11th code was 429, and codes aske
 naming `203.0.113.9` and then `198.51.100.7`, were each 429 at once.
 
 ## Updating
+
+Update the server before the app's `galley_cli`: a push of 0.5.2 or later writes a round's
+file rows in a way a server older than 0.5.2 refuses (`nothing is here`). An older push works
+against a newer server.
 
 Write a new bundle into a new directory with the new release, copy `fly.toml` in, and run
 `fly deploy --ha=false --remote-only` from there. The data is on the volume and stays. zonai

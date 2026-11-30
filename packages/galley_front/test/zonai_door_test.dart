@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:galley_front/galley_front.dart';
-import 'package:galley_server/galley_server.dart' show SignIn;
+import 'package:galley_server/galley_server.dart' show SignIn, ZonaiTables;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
@@ -60,6 +60,7 @@ void main() {
         ('GET', '/db/list', null),
         ('POST', '/db', {'table': 'marks'}),
         ('POST', '/db/batch', {'operations': <Object?>[]}),
+        ('POST', '/db/many', _fileRows(ZonaiTables.manyAtOnce)),
         ('PATCH', '/db', {'table': 'marks'}),
       ];
       for (final (method, path, body) in galleys) {
@@ -82,7 +83,6 @@ void main() {
         ('POST', '/auth/anonymous'),
         ('POST', '/auth/sign-in'),
         ('POST', '/auth/admin'),
-        ('POST', '/db/many'),
         ('PATCH', '/db/many'),
         ('DELETE', '/db'),
         ('GET', '/db/stream'),
@@ -97,6 +97,33 @@ void main() {
         expect(status, 404, reason: '$method $path');
       }
       expect(sent, isEmpty);
+    });
+
+    // zonai counts a createMany as one create however many rows it carries: open to every
+    // table, a reviewer could write a thousand marks in one of a minute's creates.
+    test('a many-row write passes only as a push\'s file rows, a hundred at most', () async {
+      final refused = [
+        {'table': 'marks', 'objects': <Object?>[]},
+        {'table': 'galleys', 'objects': <Object?>[]},
+        {'objects': <Object?>[]},
+        {'table': 'files'},
+        {'table': 'files', 'objects': 'many'},
+        _fileRows(ZonaiTables.manyAtOnce + 1),
+        'not json',
+        '["files"]',
+      ];
+      for (final body in refused) {
+        final (status, text, _) = await ask('POST', '/db/many', body: body);
+        expect(
+          (status, (jsonDecode(text) as Map)['error']['code']),
+          (400, 'not_offered'),
+          reason: '$body',
+        );
+      }
+      expect(sent, isEmpty);
+      // The control: the same route, with the rows a push sends.
+      final (status, _, _) = await ask('POST', '/db/many', body: _fileRows(1));
+      expect((status, sent.single.url.path), (200, '/db/many'));
     });
 
     test('only the codes Galley signs in with pass, never a superuser\'s', () async {
@@ -267,3 +294,11 @@ void main() {
 const _json = {'content-type': 'application/json'};
 const _sendOtp = {'type': 'sendOtp', 'table': 'users', 'email': 'a@x.test'};
 const _verifyOtp = {'type': 'verifyOtp', 'email': 'a@x.test', 'code': '123456'};
+
+/// A push's file rows, [count] of them, as ZonaiTables sends them.
+Map<String, Object?> _fileRows(int count) => {
+  'table': 'files',
+  'objects': [
+    for (var i = 0; i < count; i++) {'round': 'r1', 'galley': 'g1', 'path': 'f$i.png'},
+  ],
+};

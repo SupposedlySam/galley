@@ -28,8 +28,16 @@ final class ZonaiConnection implements GalleyConnection {
   ///
   /// [url] is the server's root, with a path when it is served under one, ending in `/` or
   /// not: zonai's API and the files are both under it.
-  factory ZonaiConnection(Uri url, {http.Client? client}) {
-    final retrying = RetryingClient(client ?? http.Client());
+  ///
+  /// A rate limit is waited out for up to [longestWait] ([RetryingClient.longest]). Zero for a
+  /// connection made on someone else's behalf, the front door's: it answers them busy at once
+  /// and they wait, so one request is never held by two waits stacked.
+  factory ZonaiConnection(
+    Uri url, {
+    http.Client? client,
+    Duration longestWait = RetryingClient.window,
+  }) {
+    final retrying = RetryingClient(client ?? http.Client(), longest: longestWait);
     final root = url.replace(path: url.path.replaceFirst(RegExp(r'/+$'), ''));
     return ZonaiConnection._(
       url,

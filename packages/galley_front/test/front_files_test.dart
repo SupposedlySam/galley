@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:galley_core/galley_core.dart' show Refused;
 import 'package:galley_front/galley_front.dart';
+import 'package:galley_server/galley_server.dart' show ZonaiRefusals;
 import 'package:galley_server/judge.dart' show maxFileBytes;
 import 'package:test/test.dart';
 
@@ -189,6 +190,21 @@ void main() {
     access.fails = const Refused.environment('listing files: the server could not be reached');
     final (status, body, _) = await send('GET');
     expect((status, code(body)), (502, 'zonai_refused'));
+  });
+
+  // A push's client waits out a 429's Retry-After and goes on; a 502 stops it. Seen on
+  // 2026-11-29, when a limited file check stopped a push of 467 files.
+  test('zonai busy is 429, with the whole window to wait, for a read and for a write', () async {
+    access.fails = const Refused.environment('listing files: ${ZonaiRefusals.busy}');
+    for (final method in ['GET', 'HEAD', 'PUT']) {
+      final (status, body, answer) = await send(method, body: method == 'PUT' ? bytes : null);
+      expect((status, answer.headers['retry-after']), (429, '60'), reason: method);
+      if (method != 'HEAD') expect(code(body), 'busy', reason: method);
+    }
+    // Only busy is: a refusal that merely mentions it, mid-message, is still zonai's.
+    access.fails = const Refused.environment('${ZonaiRefusals.busy}, it said: then it hung up');
+    final (status, _, answer) = await send('GET');
+    expect((status, answer.headers['retry-after']), (502, null));
   });
 
   test('any other method is 405', () async {

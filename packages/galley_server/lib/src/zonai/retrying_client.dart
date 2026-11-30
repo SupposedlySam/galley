@@ -16,7 +16,10 @@ import 'package:http/http.dart' as http;
 ///   land it twice; its failure is passed on, and the user acts again on what they read.
 ///
 /// A `Retry-After` in seconds is waited for, unless it is longer than [longest], when the
-/// answer is passed on as it is: a wait of minutes is the user's to choose. The HTTP-date form
+/// answer is passed on as it is: a wait of minutes is the user's to choose. By default
+/// [longest] is [window], so any one limit of Galley's is waited out. Observed (2026-11-29):
+/// at 30 seconds, a push that met the create limit early in its minute was told to wait
+/// longer than that, and stopped "busy" when one more wait would have finished it. The HTTP-date form
 /// is not read (no parser in package:http that also runs on the web), and is waited for as if
 /// absent.
 ///
@@ -30,7 +33,7 @@ final class RetryingClient extends http.BaseClient {
   RetryingClient(
     this._inner, {
     this.attempts = 3,
-    this.longest = const Duration(seconds: 30),
+    this.longest = window,
     Duration Function(int attempt)? backoff,
     Future<void> Function(Duration)? wait,
   }) : _backoff = backoff ?? ((n) => Duration(milliseconds: 250 * (1 << (n - 1)))),
@@ -39,6 +42,10 @@ final class RetryingClient extends http.BaseClient {
   }
 
   final http.Client _inner;
+
+  /// The window of every rate limit of Galley's (galley_zonai's `GalleyRateLimits`). zonai's
+  /// `Retry-After` is the seconds until the window resets, rounded up, so it is never longer.
+  static const window = Duration(minutes: 1);
 
   /// How many times a request is sent at most.
   final int attempts;

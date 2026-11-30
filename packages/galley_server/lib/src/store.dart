@@ -70,8 +70,16 @@ abstract interface class GalleyStore {
   /// The files round [round] has rows for.
   Future<List<RoundFile>> files(String round);
 
-  /// Adds [file]'s row to round [round]: that it is part of the round, not its bytes.
-  Future<void> addFile(String round, RoundFile file);
+  /// Adds a row to round [round] for each of [files]: that it is part of the round, not its
+  /// bytes. Refused when one is not in the round's manifest or has a row already, and none of
+  /// them added; a server's store adds them in requests of a hundred, and refuses each request
+  /// whole, so the requests before a refusal stand (galley_server's `ZonaiTables.createMany`).
+  ///
+  /// All of them at once, not one at a time. Observed on the first adopter's server
+  /// (2026-11-29): a round of 467 files, written a row per request, met the server's limit of
+  /// 120 creates a minute (galley_zonai's `GalleyRateLimits`) at about the 120th, and its push
+  /// took three `--resume`s to finish. A store sends them in as few requests as it can.
+  Future<void> addFiles(String round, List<RoundFile> files);
 
   /// Whether the bytes named [sha256] are stored, so a frame that did not change between
   /// rounds is uploaded once. False too when no row the user may read names them: to them,
@@ -79,7 +87,7 @@ abstract interface class GalleyStore {
   Future<bool> hasBytes(String sha256);
 
   /// Stores [bytes], which hash to [sha256], for an unfinished round of the user's own whose
-  /// row ([addFile]) names them, and refuses them otherwise. Sending them again does nothing
+  /// row ([addFiles]) names them, and refuses them otherwise. Sending them again does nothing
   /// more.
   Future<void> putBytes(String sha256, Uint8List bytes);
 

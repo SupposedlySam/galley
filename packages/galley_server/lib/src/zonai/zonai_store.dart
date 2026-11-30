@@ -158,13 +158,19 @@ final class ZonaiStore implements GalleyStore {
       ZonaiTables.read('files', row, RoundFile.fromJson),
   ];
 
+  /// A refusal partway leaves the rows before it, which a resumed push sees and does not
+  /// write again (RoundPush).
   @override
-  Future<void> addFile(String round, RoundFile file) async {
-    await _tables.create('files', {
-      'round': round,
-      'galley': await _galleyOf(round),
-      ...file.toJson(),
-    }, 'adding ${file.path}');
+  Future<void> addFiles(String round, List<RoundFile> files) async {
+    final galley = await _galleyOf(round);
+    await _tables.createMany(
+      'files',
+      [
+        for (final file in files) {'round': round, 'galley': galley, ...file.toJson()},
+      ],
+      'adding files',
+      naming: (row) => row['path']! as String,
+    );
   }
 
   @override

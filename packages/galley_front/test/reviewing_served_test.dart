@@ -164,7 +164,7 @@ void main() {
       manifest: manifest,
     );
     for (final f in manifest) {
-      await store.addFile(id, f);
+      await store.addFiles(id, [f]);
     }
     await expectLater(store.finishRound(id, Placements(const [])), throwsA(isA<Refused>()));
     expect(await g.owner.rounds(), [1], reason: 'round 2 was not finished');
