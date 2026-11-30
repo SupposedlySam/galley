@@ -47,6 +47,14 @@ abstract class GalleyHost {
   /// packages too, such as `['lib', 'packages/ui']`.
   List<String> get sourceRoots => const ['lib'];
 
+  /// Whether a kept round captures the screen after each tap that changes it in place, as a
+  /// frame of its own (DESIGN D23): a dialog, a sheet, a panel opened. On by default.
+  ///
+  /// Each costs a frame for every frame with such a tap: two renders and the tap. Measured on
+  /// the first adopting app: 114 after-states on 155 frames. An app whose rounds that makes too
+  /// slow turns it off, and its canvas then says of each such tap that it was not captured.
+  bool get captureAfterTaps => true;
+
   /// The app, mounted on fakes in [frame]'s scenario, opening at [frame]'s uri.
   ///
   /// Called once per render, and every frame renders twice (DESIGN D4). So build fresh fakes on

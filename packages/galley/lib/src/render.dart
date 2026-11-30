@@ -88,10 +88,17 @@ final class FrameRenderer {
 
   /// Renders [frame] in [tester]'s view, which the axes have already set up.
   ///
+  /// With [tapping], the id of one of the frame's targets, it renders the screen after that
+  /// tap instead (DESIGN D23): the frame opened as for itself, the target found again by its
+  /// id, tapped in its middle as [follow] taps it, and settled again before the capture, as
+  /// the frame itself is. Settled, because a tap that opens a panel animates it open, and a
+  /// capture mid-animation is a frame that renders differently twice.
+  ///
   /// It never throws for something the app did. A throw from `mount`, a build error, an
-  /// `arrive` that fails: each becomes an error in the outcome, and the frame becomes an error
-  /// card. It does throw for Galley's own misuse, such as creation tracking being off.
-  Future<RenderOutcome> render(WidgetTester tester, GalleyFrame frame) =>
+  /// `arrive` that fails, a tap not there or one that throws: each becomes an error in the
+  /// outcome, and the frame becomes an error card. It does throw for Galley's own misuse, such
+  /// as creation tracking being off.
+  Future<RenderOutcome> render(WidgetTester tester, GalleyFrame frame, {String? tapping}) =>
       _scoped(tester, (scope) async {
         final errors = scope.errors;
         final placeholder = scope.placeholder;
@@ -99,6 +106,9 @@ final class FrameRenderer {
         var frozen = false;
         try {
           frozen = await _open(tester, frame, scope.tickers);
+          if (tapping != null && errors.isEmpty) {
+            frozen = await _tap(tester, tapping, scope.tickers) || frozen;
+          }
         } on Object catch (e, stack) {
           errors.add('$e\n${_firstFrames(stack)}');
         }
@@ -259,6 +269,17 @@ final class FrameRenderer {
       uninstall();
       scope.tickers.dispose();
     }
+  }
+
+  /// Taps the target [id] of the screen open, and settles. Returns whether it had to freeze.
+  /// Throws when the target is not there, and what the tap threw.
+  Future<bool> _tap(WidgetTester tester, String id, ValueNotifier<bool> tickers) async {
+    final target = finder.find(tester).where((t) => t.id == id).firstOrNull;
+    if (target == null) {
+      throw StateError('the tap $id, which this frame shows the screen after, was not there');
+    }
+    await tester.tapAt(target.middle);
+    return _settle(tester, tickers);
   }
 
   /// Mounts [frame], settles, arrives and settles again. Returns whether it had to freeze.

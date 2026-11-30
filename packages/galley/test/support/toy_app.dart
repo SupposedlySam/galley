@@ -269,3 +269,41 @@ class _RevealBelowScreenState extends State<RevealBelowScreen> {
     ),
   );
 }
+
+/// A button that opens a panel as an animation, as the first adopting app's reveals do: what a
+/// tap changes the screen to is only there once the animation has run.
+class OpeningScreen extends StatefulWidget {
+  const OpeningScreen({super.key});
+
+  @override
+  State<OpeningScreen> createState() => _OpeningScreenState();
+}
+
+class _OpeningScreenState extends State<OpeningScreen> {
+  var _open = false;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Column(
+        children: [
+          TextButton(onPressed: () => setState(() => _open = true), child: const Text('Open')),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 600),
+            height: _open ? 200 : 0,
+            width: double.infinity,
+            child: const OpenedPanel(),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// What [OpeningScreen] opens.
+class OpenedPanel extends StatelessWidget {
+  const OpenedPanel({super.key});
+
+  @override
+  Widget build(BuildContext context) => const ColoredBox(color: Color(0xFF3366CC));
+}

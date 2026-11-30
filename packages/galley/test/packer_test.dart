@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:galley/src/explore.dart';
 import 'package:galley/src/packer.dart';
 import 'package:galley_core/galley_core.dart';
 
@@ -45,10 +46,11 @@ void main() {
   test('every planned frame has a record, and the index lists exactly those', () {
     final index = _index(out);
     final listed = index.frames;
-    // 4 subjects on 2 devices, the other axes single-valued: 4 essential frames plus pairwise
-    // cover of subject × device adds the 4 on the small phone. 8 in all.
-    expect(index.planned, 8);
-    expect(listed, hasLength(8));
+    // 5 subjects on 2 devices, the other axes single-valued: 5 essential frames plus pairwise
+    // cover of subject × device adds the 5 on the small phone. And the screen after the one
+    // tap that changes a screen in place, on each device of that screen (DESIGN D23): 12 in all.
+    expect(index.planned, 12);
+    expect(listed, hasLength(12));
     expect(index.missing, 0);
     final onDisk = Directory('${out.path}/records').listSync().map((f) => f.uri.pathSegments.last);
     expect(onDisk.map((f) => 'records/$f'), unorderedEquals(listed));
@@ -84,20 +86,29 @@ void main() {
       'have different ones', () {
     final records = [for (final p in _listed(out)) record(p)];
     final withImage = records.where((r) => r.image != null).toList();
-    expect(withImage, hasLength(8), reason: 'the population looked at');
+    expect(withImage, hasLength(12), reason: 'the population looked at');
     expect(withImage.map((r) => r.pixels), everyElement(matches(RegExp(r'^[0-9a-f]{64}$'))));
     expect(
       withImage.map((r) => r.pixels).toSet(),
-      hasLength(8),
-      reason: 'four screens on two devices: no two frames have the same pixels',
+      hasLength(12),
+      reason: 'five screens and one after-state on two devices: no two have the same pixels',
     );
   });
 
   test('a kept round records what each frame offers to tap, and an error frame records none', () {
     final records = [for (final p in _listed(out)) record(p)];
-    expect(records, hasLength(8), reason: 'the population looked at');
+    expect(records, hasLength(12), reason: 'the population looked at');
     for (final r in records) {
       switch (r.uri.path) {
+        case '/opening' when r.after == null:
+          // The one button, which opens a panel in place: captured as a frame of its own.
+          final open = r.hotspots!.single;
+          expect(open.label, 'Open', reason: '${r.key}');
+          expect((open.leads as ChangesHere).after, HotspotExplorer.afterOf(open.id));
+        case '/opening':
+          // The screen after it: its button is there still, and not followed, saying so.
+          final open = r.hotspots!.single;
+          expect((open.leads as LeadUnknown).reason, startsWith('not followed: '));
         case '/home':
           // The one button, found on both devices with one id, and followed: it does nothing.
           final go = r.hotspots!.single;
@@ -115,7 +126,37 @@ void main() {
       }
     }
     final ids = {for (final r in records) ...?r.hotspots?.map((h) => h.id)};
-    expect(ids, hasLength(1), reason: 'one button, one id across its devices');
+    expect(ids, hasLength(2), reason: 'two buttons, one id each across their devices');
+  });
+
+  test('the screen after a tap that changes it in place is a frame of its own, on each device '
+      'of the frame tapped, settled (DESIGN D23)', () {
+    final records = {for (final p in _listed(out)) record(p).key: record(p)};
+    final afters = [
+      for (final r in records.values)
+        if (r.after != null) r,
+    ];
+    expect(afters, hasLength(2), reason: 'one tap, on each of two devices');
+    for (final a in afters) {
+      final before = records[a.before]!;
+      expect(before.after, isNull, reason: '${a.key}');
+      // Keyed by the tap, on the frame it was tapped on: every other axis is the frame's.
+      final tap = before.hotspots!.single;
+      expect(a.after!.id, tap.id);
+      expect(a.key, before.key.withValue(FrameKey.afterAxis, (tap.leads as ChangesHere).after!));
+      expect(a.device.name, before.device.name);
+      expect(a.status, FrameStatus.rendered, reason: '${a.key}: ${a.errors}');
+      expect((a.landing as LandedAt).uri, Uri.parse('/opening'));
+      expect(a.pixels, isNot(before.pixels));
+      final tree = FrameTree.fromJson(
+        jsonDecode(File('${out.path}/${a.tree}').readAsStringSync()),
+        a.tree!,
+      );
+      final panel = tree.nodes.singleWhere((n) => n.type == 'OpenedPanel');
+      expect(panel.rect.height, 200, reason: 'captured opened, not mid-animation');
+    }
+    // No other frame has one: a tap that leads away, or changes nothing, is not captured.
+    expect(records.keys.where((k) => k[FrameKey.afterAxis] != null), hasLength(2));
   });
 
   test('an image frame names its placeholder', () {
@@ -167,7 +208,7 @@ void main() {
 
   test('the child run says where the round went', () {
     final stdout = run.stdout as String;
-    expect(stdout, contains('Galley: wrote 8 of 8 planned frames (4 errors) to ${out.path}'));
+    expect(stdout, contains('Galley: wrote 12 of 12 planned frames (4 errors) to ${out.path}'));
   });
 
   group('summary', () {

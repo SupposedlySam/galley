@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:galley_core/galley_core.dart';
 
@@ -18,9 +21,28 @@ import 'render.dart';
 /// **At most [limit] per frame.** A long list of tappable rows costs one mount each. The rest
 /// are recorded as [LeadUnknown] saying so, never left out: a reviewer must see that the
 /// preview stops there, not that the rows do nothing.
+///
+/// **A change in place names where it is captured** (DESIGN D23), with [afterStates]: each
+/// [ChangesHere] is [ChangesHere.captured] with [afterOf] its id, and the packer renders that
+/// frame. Without, it is a [ChangesHere] not captured, which the canvas says.
 final class HotspotExplorer {
-  /// An explorer that follows targets with [renderer], at most [limit] per frame.
-  HotspotExplorer(this.renderer, {this.limit = defaultLimit});
+  /// An explorer that follows targets with [renderer], at most [limit] per frame, naming
+  /// after-states when [afterStates].
+  HotspotExplorer(this.renderer, {this.limit = defaultLimit, this.afterStates = true});
+
+  /// Whether a change in place names the frame it is captured in.
+  final bool afterStates;
+
+  /// The [FrameKey.afterAxis] value of the frames that show the screen after a tap on the
+  /// target [id]: the first 16 hex digits of the SHA-256 of [id].
+  ///
+  /// Of the id, so it is the same on every frame of the screen and in every round the id is,
+  /// and a mark on an after-state carries forward as any mark does. Hashed, because an id is a
+  /// source location (`lib/home.dart:40:12#0`) whose `:`, `/` and `#` a key cannot hold.
+  /// Rejected: escaping those characters, whose result can collide with another path spelt
+  /// with the escape, and runs to a hundred characters in every file name of the round.
+  /// Sixty-four bits: two of a screen's taps sharing one is not a chance worth a check.
+  static String afterOf(String id) => '${sha256.convert(utf8.encode(id))}'.substring(0, 16);
 
   /// Forty: a screen's buttons, tabs and the first rows of a list.
   static const defaultLimit = 40;
@@ -60,6 +82,7 @@ final class HotspotExplorer {
         if (down.isNotEmpty) {
           lead = LeadUnknown('${_reached(lead)}taking the app down after threw: ${down.first}');
         }
+        if (lead is ChangesHere && afterStates) lead = ChangesHere.captured(afterOf(target.id));
         _leads[cached] = lead;
       }
       hotspots.add(target.leading(lead));

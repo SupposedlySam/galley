@@ -38,6 +38,9 @@ void galley(GalleyHost host) {
   // Taps cost a mount each, so they are explored only for a round that is kept.
   HotspotExplorer? explorer;
   late RoundProvenance provenance;
+  // After-states captured (DESIGN D23): planned once their tap is found, so counted in the
+  // manifest's `planned` with the frames, which a manifest refuses to be fewer than.
+  var afterStates = 0;
 
   setUpAll(() async {
     // Before anything is written (see readProvenance).
@@ -53,7 +56,7 @@ void galley(GalleyHost host) {
       recorder: TreeRecorder(packageRoot: cwd, sourceRoots: host.sourceRoots),
       fonts: fonts,
     );
-    if (out != null) explorer = HotspotExplorer(renderer);
+    if (out != null) explorer = HotspotExplorer(renderer, afterStates: host.captureAfterTaps);
     if (out != null) {
       for (final d in ['frames', 'trees', 'records']) {
         Directory('${out.path}/$d').createSync(recursive: true);
@@ -65,17 +68,48 @@ void galley(GalleyHost host) {
     testWidgets('$frame', (tester) async {
       final device = builtIn.deviceOf(frame.key);
       final undo = builtIn.apply(tester, frame.key);
-      final FrameRecord record;
+      final made = <FrameRecord>[];
       try {
-        record = await _renderTwice(tester, renderer, explorer, frame, device, out);
+        final record = await _renderTwice(
+          tester,
+          renderer,
+          frame,
+          device,
+          out,
+          hotspotsOf: explorer == null
+              ? null
+              : (targets) => explorer!.explore(tester, frame, targets),
+        );
+        made.add(record);
+        // Each tap that changed the screen in place, captured as a frame of its own (DESIGN
+        // D23), in the same test: its tap is known only once the frame is explored.
+        for (final tap in [...?record.hotspots]) {
+          if (tap.leads case ChangesHere(:final after?)) {
+            made.add(
+              await _renderTwice(
+                tester,
+                renderer,
+                frame,
+                device,
+                out,
+                after: (tap: tap, value: after),
+                hotspotsOf: (targets) async => [for (final t in targets) t.leading(_notFollowed)],
+              ),
+            );
+          }
+        }
       } finally {
         undo();
       }
-      records.add(record);
+      records.addAll(made);
+      afterStates += made.length - 1;
       if (out != null) {
-        _writeJson('${out.path}/records/${fileName(frame.key)}.json', record.toJson());
+        for (final r in made) {
+          _writeJson('${out.path}/records/${fileName(r.key)}.json', r.toJson());
+        }
       }
-      if (record.status == FrameStatus.error) fail(headline(record));
+      final errors = made.where((r) => r.status == FrameStatus.error);
+      if (errors.isNotEmpty) fail(errors.map(headline).join('\n'));
     });
   }
 
@@ -85,7 +119,7 @@ void galley(GalleyHost host) {
     print(
       summary(
         out: out,
-        planned: frames.length,
+        planned: frames.length + afterStates,
         rendered: records.length,
         errors: records.where((r) => r.status == FrameStatus.error).length,
       ),
@@ -96,7 +130,7 @@ void galley(GalleyHost host) {
       '${out.path}/index.json',
       RoundManifest(
         frames: [for (final r in records) 'records/${fileName(r.key)}.json'],
-        planned: frames.length,
+        planned: frames.length + afterStates,
       ).toJson(),
     );
   });
@@ -105,17 +139,30 @@ void galley(GalleyHost host) {
 void _writeJson(String path, JsonMap json) =>
     File(path).writeAsStringSync(const JsonEncoder.withIndent('  ').convert(json));
 
+/// What an after-state's own hotspots lead to: not followed. Said, never left empty.
+const _notFollowed = LeadUnknown(
+  'not followed: Galley follows the taps of a screen as the app opens it, not of what a tap '
+  'changed it to',
+);
+
+/// [frame] rendered twice and compared (DESIGN D4), with its hotspots from [hotspotsOf] when a
+/// round is kept. With [after], the screen after that tap (DESIGN D23), keyed with its
+/// [FrameKey.afterAxis] value: rendered twice too, so an after-state that differs between runs is an error with
+/// the widget named, not noise in the review.
 Future<FrameRecord> _renderTwice(
   WidgetTester tester,
   FrameRenderer renderer,
-  HotspotExplorer? explorer,
   GalleyFrame frame,
   DeviceProfile device,
-  Directory? out,
-) async {
-  final first = await renderer.render(tester, frame);
+  Directory? out, {
+  required Future<List<Hotspot>> Function(List<TapTarget> targets)? hotspotsOf,
+  ({Hotspot tap, String value})? after,
+}) async {
+  final tapping = after?.tap.id;
+  final key = after == null ? frame.key : frame.key.withValue(FrameKey.afterAxis, after.value);
+  final first = await renderer.render(tester, frame, tapping: tapping);
   final firstDown = await FrameRenderer.unmount(tester);
-  final second = await renderer.render(tester, frame);
+  final second = await renderer.render(tester, frame, tapping: tapping);
   final secondDown = await FrameRenderer.unmount(tester);
 
   final errors = [
@@ -127,11 +174,11 @@ Future<FrameRecord> _renderTwice(
   if (mismatch != null) errors.add(mismatch);
 
   // An error frame records none: its targets may be the error's.
-  final hotspots = errors.isEmpty && explorer != null && first.targets != null
-      ? await explorer.explore(tester, frame, first.targets!)
+  final hotspots = errors.isEmpty && hotspotsOf != null && first.targets != null
+      ? await hotspotsOf(first.targets!)
       : null;
 
-  final name = fileName(frame.key);
+  final name = fileName(key);
   String? image, tree;
   if (out != null && first.pixels != null) {
     image = 'frames/$name.png';
@@ -142,7 +189,7 @@ Future<FrameRecord> _renderTwice(
     File('${out.path}/$tree').writeAsStringSync(jsonEncode(first.tree!.toJson()));
   }
   return FrameRecord(
-    key: frame.key,
+    key: key,
     scenario: frame.scenario.name,
     uri: frame.uri,
     landing: first.landing,
@@ -158,6 +205,7 @@ Future<FrameRecord> _renderTwice(
     pixels: image == null ? null : first.pixels!.digest,
     tree: tree,
     hotspots: hotspots,
+    after: after?.tap,
   );
 }
 

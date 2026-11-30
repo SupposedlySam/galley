@@ -228,6 +228,77 @@ void main() {
     });
   });
 
+  group('FrameRenderer.render, after a tap (DESIGN D23)', () {
+    testWidgets('captures the screen as the tap changed it, at the frame\'s own uri', (
+      tester,
+    ) async {
+      final frame = toyFrame('/taps');
+      final renderer = rendererOf(tapHost());
+      final before = await onFrame(tester, frame, () => renderer.render(tester, frame));
+      await FrameRenderer.unmount(tester);
+      final count = before.targets!.firstWhere((t) => t.label == 'Count 0');
+
+      final after = await onFrame(
+        tester,
+        frame,
+        () => renderer.render(tester, frame, tapping: count.id),
+      );
+      expect(after.errors, isEmpty);
+      expect((after.landing as LandedAt).uri, Uri.parse('/taps'));
+      // The population after the tap: the same four, the one tapped now saying so.
+      expect([for (final t in after.targets!) t.label], ['Next', 'Count 1', 'Idle', 'Throw']);
+      expect(after.pixels!.digest, isNot(before.pixels!.digest));
+      await FrameRenderer.unmount(tester);
+    });
+
+    testWidgets('captures it settled: an animation the tap starts has run', (tester) async {
+      final frame = toyFrame('/opening');
+      final renderer = rendererOf(ToyHost(screens: {'/opening': (_) => const OpeningScreen()}));
+      final before = await onFrame(tester, frame, () => renderer.render(tester, frame));
+      await FrameRenderer.unmount(tester);
+      final open = before.targets!.single;
+
+      final after = await onFrame(
+        tester,
+        frame,
+        () => renderer.render(tester, frame, tapping: open.id),
+      );
+      expect(after.errors, isEmpty);
+      expect(after.frozen, isFalse);
+      final panel = after.tree!.nodes.singleWhere((n) => n.type == 'OpenedPanel');
+      expect(panel.rect.height, 200, reason: 'opened all the way, not caught mid-animation');
+      expect(after.pixels!.digest, isNot(before.pixels!.digest), reason: 'and drawn');
+      await FrameRenderer.unmount(tester);
+    });
+
+    testWidgets('a tap that is not there, or throws, is an error saying so', (tester) async {
+      final frame = toyFrame('/taps');
+      final renderer = rendererOf(tapHost());
+      final before = await onFrame(tester, frame, () => renderer.render(tester, frame));
+      await FrameRenderer.unmount(tester);
+      final thrower = before.targets!.firstWhere((t) => t.label == 'Throw');
+
+      final missing = await onFrame(
+        tester,
+        frame,
+        () => renderer.render(tester, frame, tapping: 'lib/nowhere.dart:1:1#0'),
+      );
+      expect(missing.errors.single, contains('lib/nowhere.dart:1:1#0'));
+      expect(missing.errors.single, contains('was not there'));
+      expect(missing.targets, isNull, reason: 'an erring render explores nothing');
+      await FrameRenderer.unmount(tester);
+
+      final threw = await onFrame(
+        tester,
+        frame,
+        () => renderer.render(tester, frame, tapping: thrower.id),
+      );
+      expect(threw.errors, isNotEmpty);
+      expect(threw.errors.join(), contains('boom'));
+      await FrameRenderer.unmount(tester);
+    });
+  });
+
   group('FrameRenderer.unmount', () {
     testWidgets('returns what taking the app down threw, and nothing for an app that goes '
         'quietly', (tester) async {
@@ -290,6 +361,42 @@ void main() {
       await explore(toyFrame('/taps', platform: 'iOS'));
       // The render, and each of the four taps again.
       expect(host.mounts - afterTablet, 5);
+    });
+
+    testWidgets('a change in place names the frame it is captured in, unless the host turned '
+        'that off', (tester) async {
+      final frame = toyFrame('/taps');
+      Future<List<Hotspot>> explore({required bool after}) => onFrame(tester, frame, () async {
+        final renderer = rendererOf(tapHost());
+        final targets = (await renderer.render(tester, frame)).targets!;
+        await FrameRenderer.unmount(tester);
+        return HotspotExplorer(renderer, afterStates: after).explore(tester, frame, targets);
+      });
+      final on = await explore(after: true);
+      final count = on.firstWhere((h) => h.label == 'Count 0');
+      expect((count.leads as ChangesHere).after, HotspotExplorer.afterOf(count.id));
+      // Only a change in place: the others lead as they did.
+      expect(
+        [for (final h in on) h.leads.runtimeType],
+        [LeadsTo, ChangesHere, StaysHere, LeadUnknown],
+      );
+      final off = await explore(after: false);
+      expect((off.firstWhere((h) => h.label == 'Count 0').leads as ChangesHere).after, isNull);
+    });
+
+    test('a tap\'s after value is its id\'s, the same every round, and a key can hold it', () {
+      const ids = [
+        'lib/a.dart:1:2#0',
+        'lib/a.dart:1:2#1',
+        'packages/ui/lib/b.dart:30:4[<\'k\'>]#0',
+      ];
+      final values = [for (final id in ids) HotspotExplorer.afterOf(id)];
+      expect(values.toSet(), hasLength(3));
+      expect(values, everyElement(matches(RegExp(r'^[0-9a-f]{16}$'))));
+      expect(values.every(FrameKey.isValidId), isTrue);
+      expect(HotspotExplorer.afterOf(ids.first), values.first);
+      // Pinned: a value that changed between releases would retire every mark on an after-state.
+      expect(values.first, '4a6f8c26b4964616');
     });
 
     testWidgets('targets past the limit are recorded as not explored, never left out', (
