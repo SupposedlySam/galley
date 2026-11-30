@@ -257,6 +257,8 @@ final class _Push extends _LinkedCommand {
     linked.mustOwn('pushes a round');
     final pending = Directory(_pending);
     final rendered = File('${pending.path}/index.json').existsSync();
+    // The galley test's exit, when this push rendered the round; a resumed push did not.
+    int? exit;
     if (_args.flag('resume')) {
       if (!rendered) throw Refused.missing('there is no render kept in ${pending.path} to push');
     } else {
@@ -273,7 +275,7 @@ final class _Push extends _LinkedCommand {
       (await linked.galley.marks()).whole;
       // A render with no index.json never finished, so no push began from it: it is replaced.
       if (pending.existsSync()) pending.deleteSync(recursive: true);
-      final exit = await c
+      exit = await c
           .renderer(
             app: app,
             test: _args.option('test')!,
@@ -285,12 +287,6 @@ final class _Push extends _LinkedCommand {
         throw Refused.environment(
           'the render did not finish: the galley test exited $exit and wrote no index.json. '
           'What it did write is in ${pending.path}, and the next push replaces it.',
-        );
-      }
-      if (exit != 0) {
-        c.out.writeln(
-          'The galley test exited $exit: each error frame failed its test. The round is '
-          'pushed with those frames as errors.',
         );
       }
     }
@@ -320,6 +316,9 @@ final class _Push extends _LinkedCommand {
       ..writeln(_Pack._placementCounts(pushed.carried));
     for (final p in pushed.carried) {
       c.out.writeln('  ${p.mark.id}  ${p.placement.name}  ${p.mark.frame}');
+    }
+    if (exit != null) {
+      if (_Pack._exitNote(exit, errors, done: 'pushed') case final note?) c.out.writeln(note);
     }
     return 0;
   }

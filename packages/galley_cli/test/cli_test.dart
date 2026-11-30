@@ -254,8 +254,24 @@ void main() {
     );
     expect('$out', contains('1 errors'));
     expect('$out', contains('1 unplaced'));
-    expect('$out', contains('The galley test exited 1'));
+    expect('$out', contains('The galley test exited 1: each error frame failed its test.'));
     expect(placed(await pull()), ['m1 unplaced']);
+  });
+
+  test('a round whose test failed with no error frame says a test failed that the round does '
+      'not record', () async {
+    fake.exitCode = 1;
+    expect(await galley(['pack']), 0, reason: '$err');
+    expect('$out', contains('0 errors.'));
+    expect('$out', contains('The galley test exited 1, and no frame is an error'));
+    expect('$out', contains('The round is kept as it was recorded.'));
+    expect('$out', isNot(contains('each error frame failed its test')));
+
+    out.clear();
+    fake.exitCode = 0;
+    expect(await galley(['pack']), 0, reason: '$err');
+    expect('$out', contains('Round 2:'), reason: 'the population looked at');
+    expect('$out', isNot(contains('The galley test exited')));
   });
 
   test(

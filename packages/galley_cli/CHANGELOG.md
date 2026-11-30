@@ -11,6 +11,9 @@ patch (DESIGN D8).
   preview on its frame. A link made in an earlier round opens the same frame in the latest one
   and says so. A frame the round does not have, or a link that cannot be read, stays on the
   board and says why (DESIGN D21).
+- `pack` and `push` no longer say "each error frame failed its test" of a round with no error
+  frame. When the galley test fails and no frame is an error, they say a test failed that the
+  round does not record, and that its output says which.
 
 ## 0.5.3
 

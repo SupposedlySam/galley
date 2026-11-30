@@ -276,6 +276,21 @@ void main() {
     expect('${owner.out}', allOf(contains('$kept  exact'), contains('$damaged  exact')));
   });
 
+  test('a push whose test failed with no error frame says a test failed that the round does '
+      'not record', () async {
+    server.user('failer@example.com');
+    final rendering = _Rendering()..exit = 1;
+    final owner = machine('failer', renderer: rendering);
+    expect(await owner.run(['login', url, '--email', 'failer@example.com']), 0);
+    expect(await owner.run(['link', url, '--create', 'Failed', '--alias', 'F']), 0);
+    expect(await owner.run(['push']), 0, reason: '${owner.err}');
+    final out = '${owner.out}';
+    expect(out, contains('2 of 2 planned frames, 0 errors.'));
+    expect(out, contains('The galley test exited 1, and no frame is an error'));
+    expect(out, contains('The round is pushed as it was recorded.'));
+    expect(out, isNot(contains('each error frame failed its test')));
+  });
+
   test('a push that stopped keeps its render, and --resume sends it without rendering '
       'again', () async {
     server.user('resumer@example.com');
@@ -332,10 +347,13 @@ void main() {
 final class _Rendering implements RoundRenderer {
   var renders = 0;
 
+  /// What the galley test exits with.
+  var exit = 0;
+
   @override
   Future<int> render(String outDir) async {
     renders++;
     writeRoundAt(outDir);
-    return 0;
+    return exit;
   }
 }

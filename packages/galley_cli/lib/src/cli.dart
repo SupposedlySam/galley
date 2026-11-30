@@ -328,14 +328,26 @@ final class _Pack extends _GalleyCommand {
     for (final p in carried) {
       c.out.writeln('  ${p.mark.id}  ${p.placement.name}  ${p.mark.frame}');
     }
-    if (exit != 0) {
-      c.out.writeln(
-        'The galley test exited $exit: each error frame failed its test. The round is kept, '
-        'with those frames as errors.',
-      );
-    }
+    if (_exitNote(exit, errors, done: 'kept') case final note?) c.out.writeln(note);
     return 0;
   }
+
+  /// What a galley test that exited [exit] says beside a round of [errors] error frames, or
+  /// null when it passed. [done] is what became of the round: kept, or pushed.
+  ///
+  /// Each error frame fails its own test, so a failed run with error frames is accounted for.
+  /// One without any is not: a test failed that wrote no error record (the round's setup or
+  /// teardown, or an error the packer did not catch). It used to read "each error frame failed
+  /// its test" under "0 errors", which the first adopting app read as a contradiction, and it
+  /// was one: a frame whose screen threw as it was taken down (packer 0.5.4 records that).
+  static String? _exitNote(int exit, int errors, {required String done}) => exit == 0
+      ? null
+      : errors > 0
+      ? 'The galley test exited $exit: each error frame failed its test. The round is $done, '
+            'with those frames as errors.'
+      : 'The galley test exited $exit, and no frame is an error: a test failed that the round '
+            'does not record, such as its setup or teardown. The test\'s output above says '
+            'which. The round is $done as it was recorded.';
 
   static String _provenance(Recorded<RoundProvenance> recorded) => switch (recorded) {
     Unrecorded(:final reason) => 'Provenance unknown: $reason.',
