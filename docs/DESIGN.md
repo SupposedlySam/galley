@@ -1247,9 +1247,12 @@ halves: capture records what a tap does, and the canvas plays it back.
 - **Each target is tapped in a fresh mount of its frame**, and the router says where the tap
   went (`FrameRenderer.follow`). It is recorded as a sealed `Lead`:
   - `LeadsTo(uri)`: the router moved;
-  - `ChangesHere`: the router stayed, and the pixels changed (a dialog, a sheet, or the screen's
-    own state);
-  - `StaysHere`: nothing drawn changed;
+  - `ChangesHere`: the router stayed, and the pixels or the app's recorded widgets changed (a
+    dialog, a sheet, or the screen's own state). The widgets since 0.5.6: a row at the foot of
+    the view that opens a part below it changes no pixel in view, and read "stays here"
+    (observed on an adopting app). The recorded widgets include those laid out past the view;
+    a part opened further than the scroll view lays out is still missed;
+  - `StaysHere`: nothing drawn changed, and no recorded widget;
   - `LeadUnknown(reason)`: the tap threw, the frame did not open again, the target was past
     the limit, or the app threw as it was taken down after the tap (since 0.5.4; the reason
     keeps where the tap went).

@@ -241,3 +241,31 @@ class MergedCardScreen extends StatelessWidget {
     ),
   );
 }
+
+/// A button at the foot of the view that opens a part below it, out of view: what the first
+/// adopting app's "Change the roast" row does.
+class RevealBelowScreen extends StatefulWidget {
+  const RevealBelowScreen({super.key});
+
+  @override
+  State<RevealBelowScreen> createState() => _RevealBelowScreenState();
+}
+
+class _RevealBelowScreenState extends State<RevealBelowScreen> {
+  var _open = false;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: LayoutBuilder(
+      builder: (context, view) => ListView(
+        // No safe-area padding, so the button is where the spacer puts it: at the view's foot.
+        padding: EdgeInsets.zero,
+        children: [
+          SizedBox(height: view.maxHeight - 48),
+          TextButton(onPressed: () => setState(() => _open = !_open), child: const Text('More')),
+          if (_open) const SizedBox(height: 100, child: Text('The part below')),
+        ],
+      ),
+    ),
+  );
+}

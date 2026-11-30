@@ -189,6 +189,30 @@ void main() {
       expect(rect.height, greaterThan(100));
     });
 
+    // Observed on an adopting app: a row at the foot of the view opened a part below it, out of
+    // view, and the tap read "stays here" because no pixel in view changed.
+    testWidgets('a tap that changes only what is out of view changes here', (tester) async {
+      final frame = toyFrame('/reveal');
+      final renderer = rendererOf(ToyHost(screens: {'/reveal': (_) => const RevealBelowScreen()}));
+      final target = (await onFrame(
+        tester,
+        frame,
+        () => renderer.render(tester, frame),
+      )).targets!.single;
+      expect(target.label, 'More');
+      await FrameRenderer.unmount(tester);
+
+      final lead = await onFrame(tester, frame, () async {
+        final lead = await renderer.follow(tester, frame, target);
+        // The precondition: the part it opened is laid out, and not in view.
+        final view = tester.getRect(find.byType(ListView));
+        final opened = tester.getRect(find.text('The part below', skipOffstage: false));
+        expect(opened.overlaps(view), isFalse);
+        return lead;
+      });
+      expect(lead, isA<ChangesHere>());
+    });
+
     testWidgets('a target not there when the frame opens again is unknown, saying so', (
       tester,
     ) async {

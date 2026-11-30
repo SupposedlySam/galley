@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
@@ -170,8 +171,15 @@ final class FrameRenderer {
   /// the app did. A tap that throws, a frame that does not open again, a target that is not
   /// there the second time: each is a [LeadUnknown] saying so.
   ///
-  /// The router says where the tap went. When it stays put, the pixels say whether anything
-  /// changed in place (a dialog, a sheet, the screen's own state). Rejected: reading the
+  /// The router says where the tap went. When it stays put, the pixels and the app's widgets
+  /// say whether anything changed in place (a dialog, a sheet, the screen's own state). The
+  /// widgets too, since 0.5.6: a row at the foot of an adopting app's view opened a part below
+  /// it, out of view, and read "stays here" because no pixel in view changed. The recorded
+  /// widgets include those laid out past the view, so the part shows there. Measured on that
+  /// app's 182 taps: that one lead changed, and every "stays here" else (a tab already
+  /// current, a chip already chosen) stayed. Rejected: dropping a target mostly out of view,
+  /// which hides a row a reviewer can see, and is still wrong for one fully in view whose
+  /// change is below it. Rejected: reading the
   /// `Navigator`'s routes, which a page pushed outside the router changes and a dialog does
   /// too, so a dialog would read as another screen.
   Future<Lead> follow(WidgetTester tester, GalleyFrame frame, TapTarget target) =>
@@ -189,6 +197,7 @@ final class FrameRenderer {
         final again = finder.find(tester).where((t) => t.id == target.id).firstOrNull;
         if (again == null) return const LeadUnknown('it was not there when the frame opened again');
         final pixels = (await FramePixels.capture(tester)).digest;
+        final widgets = _shape(recorder.record(tester));
         try {
           await tester.tapAt(again.middle);
           await _settle(tester, scope.tickers);
@@ -200,11 +209,15 @@ final class FrameRenderer {
           LandingUnknown(:final reason) => LeadUnknown(reason),
           final LandedAt after when !after.isAt((before as LandedAt).uri) => LeadsTo(after.uri),
           LandedAt() =>
-            (await FramePixels.capture(tester)).digest == pixels
+            (await FramePixels.capture(tester)).digest == pixels &&
+                    _shape(recorder.record(tester)) == widgets
                 ? const StaysHere()
                 : const ChangesHere(),
         };
       });
+
+  /// [tree] as one string, to tell whether a tap changed the app's widgets.
+  static String _shape(FrameTree tree) => jsonEncode([for (final n in tree.nodes) n.toJson()]);
 
   /// Takes the app down and forgets its images, so the next render starts where the last did.
   ///
