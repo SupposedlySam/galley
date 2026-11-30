@@ -54,13 +54,25 @@ final class HotspotExplorer {
       var lead = _leads[cached];
       if (lead == null) {
         lead = await renderer.follow(tester, frame, target);
-        await FrameRenderer.unmount(tester);
+        final down = await FrameRenderer.unmount(tester);
+        // Where the tap went is not known to be a place the app can be left: a reviewer who
+        // follows it would land on a screen that throws as it goes. Said, with where it went.
+        if (down.isNotEmpty) {
+          lead = LeadUnknown('${_reached(lead)}taking the app down after threw: ${down.first}');
+        }
         _leads[cached] = lead;
       }
       hotspots.add(target.leading(lead));
     }
     return hotspots;
   }
+
+  static String _reached(Lead lead) => switch (lead) {
+    LeadsTo(:final uri) => 'it went to $uri, and ',
+    ChangesHere() => 'it changed the screen, and ',
+    StaysHere() => 'it changed nothing, and ',
+    LeadUnknown(:final reason) => '$reason; and ',
+  };
 
   /// What a tap is explored once for: [key] without the axes a tap is assumed not to depend on.
   static FrameKey screenOf(FrameKey key) => FrameKey({

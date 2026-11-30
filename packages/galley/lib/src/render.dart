@@ -207,11 +207,27 @@ final class FrameRenderer {
       });
 
   /// Takes the app down and forgets its images, so the next render starts where the last did.
-  static Future<void> unmount(WidgetTester tester) async {
-    await tester.pumpWidget(const SizedBox.shrink());
+  ///
+  /// Returns what taking it down threw: a `dispose` that throws is reported by Flutter while it
+  /// finalizes the tree, which is after the render's scope has put flutter_test's handler back.
+  /// Left there, it failed the frame's test after its record was written as rendered, so a
+  /// round said "0 errors" while its test exited 1. Collected here instead, it is the caller's
+  /// to record: the packer makes it the frame's error, the explorer the tap's unknown.
+  static Future<List<String>> unmount(WidgetTester tester) async {
+    final errors = <String>[];
+    final previousOnError = FlutterError.onError;
+    FlutterError.onError = (details) => errors.add(_describe(details));
+    try {
+      await tester.pumpWidget(const SizedBox.shrink());
+    } on Object catch (e, stack) {
+      errors.add('$e\n${_firstFrames(stack)}');
+    } finally {
+      FlutterError.onError = previousOnError;
+    }
     PaintingBinding.instance.imageCache
       ..clear()
       ..clearLiveImages();
+    return errors;
   }
 
   /// Runs [body] with Flutter's errors collected instead of failing the test, network images

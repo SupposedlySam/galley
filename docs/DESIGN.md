@@ -1240,8 +1240,9 @@ halves: capture records what a tap does, and the canvas plays it back.
   - `ChangesHere`: the router stayed, and the pixels changed (a dialog, a sheet, or the screen's
     own state);
   - `StaysHere`: nothing drawn changed;
-  - `LeadUnknown(reason)`: the tap threw, the frame did not open again, or the target was past
-    the limit.
+  - `LeadUnknown(reason)`: the tap threw, the frame did not open again, the target was past
+    the limit, or the app threw as it was taken down after the tap (since 0.5.4; the reason
+    keeps where the tap went).
 
   It is never a nullable uri. "Went nowhere" and "not found out" are different records
   (principle 1).
@@ -1253,6 +1254,14 @@ halves: capture records what a tap does, and the canvas plays it back.
   screen, because page transitions and adaptive widgets differ by platform.
 - **At most 40 targets per frame are followed.** The rest are kept as `LeadUnknown` saying so,
   so a reviewer sees where the preview stops, and does not read it as rows that do nothing.
+- **What the app throws as it is taken down is recorded, not left to fail the test** (since
+  0.5.4). A `dispose` that throws is reported by Flutter while it finalizes the tree, after a
+  render's scope has put flutter_test's handler back, so it failed the frame's test after its
+  record was written as rendered: the first adopting app's round said "0 errors" while its test
+  exited 1. `FrameRenderer.unmount` collects those errors and returns them. A frame's own
+  takedown makes the frame an error ("taking the frame down threw: …"), and a takedown after a
+  tap makes the tap `LeadUnknown`. Rejected: dropping them so the pack passes. A screen that
+  throws as it goes is a defect a reviewer should see, and it is one in the app as well.
 - **`FrameRecord.hotspots` is null for a round packed before 0.5.3.** The preview says so, and
   does not show an empty frame as one with nothing to tap.
 

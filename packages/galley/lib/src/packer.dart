@@ -114,11 +114,15 @@ Future<FrameRecord> _renderTwice(
   Directory? out,
 ) async {
   final first = await renderer.render(tester, frame);
-  await FrameRenderer.unmount(tester);
+  final firstDown = await FrameRenderer.unmount(tester);
   final second = await renderer.render(tester, frame);
-  await FrameRenderer.unmount(tester);
+  final secondDown = await FrameRenderer.unmount(tester);
 
-  final errors = [...first.errors];
+  final errors = [
+    ...first.errors,
+    // Once, though both takedowns usually throw the same: the frame's screen throws as it goes.
+    for (final e in {...firstDown, ...secondDown}) 'taking the frame down threw: $e',
+  ];
   final mismatch = mismatchOf(first, second, device.pixelRatio);
   if (mismatch != null) errors.add(mismatch);
 

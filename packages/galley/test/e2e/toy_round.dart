@@ -12,6 +12,7 @@ class ToyRoundHost extends GalleyHost {
   List<GalleyScenario> get scenarios => [
     GalleyScenario('base', screens: [Uri.parse('/home'), Uri.parse('/img')]),
     GalleyScenario('drifty', screens: [Uri.parse('/drift')]),
+    GalleyScenario('leaving', screens: [Uri.parse('/leaving')]),
   ];
 
   @override
@@ -29,6 +30,7 @@ class ToyRoundHost extends GalleyHost {
     screens: {
       '/img': (_) => Image.network('https://example.invalid/bean.jpg', width: 80, height: 80),
       '/drift': (_) => const DriftingLabel(),
+      '/leaving': (_) => const ThrowsOnLeaving(),
     },
   );
 }

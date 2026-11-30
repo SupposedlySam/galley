@@ -149,7 +149,44 @@ void main() {
     });
   });
 
+  group('FrameRenderer.unmount', () {
+    testWidgets('returns what taking the app down threw, and nothing for an app that goes '
+        'quietly', (tester) async {
+      final renderer = rendererOf(ToyHost(screens: {'/leaving': (_) => const ThrowsOnLeaving()}));
+      final quiet = toyFrame('/taps');
+      await onFrame(tester, quiet, () => renderer.render(tester, quiet));
+      expect(await FrameRenderer.unmount(tester), isEmpty);
+
+      final leaving = toyFrame('/leaving');
+      final rendered = await onFrame(tester, leaving, () => renderer.render(tester, leaving));
+      expect(rendered.errors, isEmpty, reason: 'it renders; it throws only as it goes');
+      final down = await FrameRenderer.unmount(tester);
+      expect(down.single, contains('gone on leaving'));
+      // Taken down all the same: the next render starts from nothing.
+      expect(find.byType(ThrowsOnLeaving), findsNothing);
+    });
+  });
+
   group('HotspotExplorer', () {
+    testWidgets('a tap to a screen that throws as it goes is unknown, saying where it went', (
+      tester,
+    ) async {
+      final renderer = rendererOf(
+        ToyHost(
+          screens: {'/door': (_) => const DoorScreen(), '/leaving': (_) => const ThrowsOnLeaving()},
+        ),
+      );
+      final frame = toyFrame('/door');
+      final hotspots = await onFrame(tester, frame, () async {
+        final targets = (await renderer.render(tester, frame)).targets!;
+        expect(await FrameRenderer.unmount(tester), isEmpty);
+        return HotspotExplorer(renderer).explore(tester, frame, targets);
+      });
+      final reason = (hotspots.single.leads as LeadUnknown).reason;
+      expect(reason, startsWith('it went to /leaving, and taking the app down after threw: '));
+      expect(reason, contains('gone on leaving'));
+    });
+
     testWidgets('a tap is followed once per screen, and again on another platform', (tester) async {
       final host = tapHost();
       final renderer = rendererOf(host);

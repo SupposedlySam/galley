@@ -9,6 +9,10 @@ patch (DESIGN D8).
 - A frame whose two renders find different things to tap (one only in one render, or a label
   or a place that changed) is an error naming the target, as a pixel difference is (DESIGN
   D21).
+- A frame whose screen throws as it is taken down (a `dispose` that throws) is an error saying
+  so, and a tap whose destination throws that way is unknown, saying where it went. Before,
+  Flutter reported it after the frame's record was written as rendered: its test failed, and
+  the round counted 0 errors (DESIGN D21).
 
 ## 0.5.3
 

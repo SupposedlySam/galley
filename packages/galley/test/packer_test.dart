@@ -45,10 +45,10 @@ void main() {
   test('every planned frame has a record, and the index lists exactly those', () {
     final index = _index(out);
     final listed = index.frames;
-    // 3 subjects on 2 devices, the other axes single-valued: 3 essential frames plus pairwise
-    // cover of subject × device adds the 3 on the small phone. 6 in all.
-    expect(index.planned, 6);
-    expect(listed, hasLength(6));
+    // 4 subjects on 2 devices, the other axes single-valued: 4 essential frames plus pairwise
+    // cover of subject × device adds the 4 on the small phone. 8 in all.
+    expect(index.planned, 8);
+    expect(listed, hasLength(8));
     expect(index.missing, 0);
     final onDisk = Directory('${out.path}/records').listSync().map((f) => f.uri.pathSegments.last);
     expect(onDisk.map((f) => 'records/$f'), unorderedEquals(listed));
@@ -84,18 +84,18 @@ void main() {
       'have different ones', () {
     final records = [for (final p in _listed(out)) record(p)];
     final withImage = records.where((r) => r.image != null).toList();
-    expect(withImage, hasLength(6), reason: 'the population looked at');
+    expect(withImage, hasLength(8), reason: 'the population looked at');
     expect(withImage.map((r) => r.pixels), everyElement(matches(RegExp(r'^[0-9a-f]{64}$'))));
     expect(
       withImage.map((r) => r.pixels).toSet(),
-      hasLength(6),
-      reason: 'three screens on two devices: no two frames have the same pixels',
+      hasLength(8),
+      reason: 'four screens on two devices: no two frames have the same pixels',
     );
   });
 
   test('a kept round records what each frame offers to tap, and an error frame records none', () {
     final records = [for (final p in _listed(out)) record(p)];
-    expect(records, hasLength(6), reason: 'the population looked at');
+    expect(records, hasLength(8), reason: 'the population looked at');
     for (final r in records) {
       switch (r.uri.path) {
         case '/home':
@@ -108,7 +108,7 @@ void main() {
           // Recorded, and nothing to tap: empty, not null.
           expect(r.hotspots, isEmpty, reason: '${r.key}');
           expect(r.hotspots, isNotNull);
-        case '/drift':
+        case '/drift' || '/leaving':
           expect(r.hotspots, isNull, reason: '${r.key}');
         default:
           fail('a frame of ${r.uri}, which the toy round does not show');
@@ -136,17 +136,38 @@ void main() {
     }
   });
 
-  test('the child run fails, and its failures are the drifting frames and only those', () {
+  test('a frame that throws as it is taken down is an error saying so', () {
+    // Flutter reports a throwing dispose while it finalizes the tree, outside the render. Before
+    // 0.5.4 that failed the frame's test after its record was written as rendered: the round
+    // counted 0 errors and its test exited 1.
+    final leaving = _listed(out).where((p) => p.contains('screen=leaving')).toList();
+    expect(leaving, hasLength(2));
+    for (final p in leaving) {
+      final r = record(p);
+      expect(r.status, FrameStatus.error, reason: p);
+      expect(r.errors.single, startsWith('taking the frame down threw: '));
+      expect(r.errors.single, contains('gone on leaving'));
+      expect(r.image, isNotNull, reason: 'it rendered: the reviewer sees what it drew');
+    }
+  });
+
+  test('the child run fails, and its failures are the error frames and only those', () {
     expect(run.exitCode, isNot(0));
     final stdout = run.stdout as String;
     final headlines = RegExp(r'Galley frame\s+(\S+)\s+is an error').allMatches(stdout).toList();
-    expect(headlines, hasLength(2), reason: stdout);
-    expect(headlines.every((m) => m.group(1)!.contains('screen=drift')), isTrue);
+    expect(headlines, hasLength(4), reason: stdout);
+    expect(
+      headlines.map((m) => RegExp(r'screen=(\w+)').firstMatch(m.group(1)!)!.group(1)),
+      unorderedEquals(['drift', 'drift', 'leaving', 'leaving']),
+    );
+    // Every failed test is a frame the summary counts: none failed outside a record.
+    final failed = RegExp(r'^\d\d:\d\d \+\d+ -(\d+): Some tests failed', multiLine: true);
+    expect(failed.firstMatch(stdout)?.group(1), '4', reason: stdout);
   });
 
   test('the child run says where the round went', () {
     final stdout = run.stdout as String;
-    expect(stdout, contains('Galley: wrote 6 of 6 planned frames (2 errors) to ${out.path}'));
+    expect(stdout, contains('Galley: wrote 8 of 8 planned frames (4 errors) to ${out.path}'));
   });
 
   group('summary', () {

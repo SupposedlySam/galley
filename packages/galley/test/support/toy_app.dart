@@ -173,3 +173,39 @@ class RowsScreen extends StatelessWidget {
     ),
   );
 }
+
+/// A screen that throws as it is taken down, as one whose `dispose` touches something already
+/// gone does. Flutter reports it while it finalizes the tree, after the frame has rendered.
+class ThrowsOnLeaving extends StatefulWidget {
+  const ThrowsOnLeaving({super.key});
+
+  @override
+  State<ThrowsOnLeaving> createState() => _ThrowsOnLeavingState();
+}
+
+class _ThrowsOnLeavingState extends State<ThrowsOnLeaving> {
+  @override
+  void dispose() {
+    super.dispose();
+    throw StateError('gone on leaving');
+  }
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(body: Center(child: Text('leaving throws')));
+}
+
+/// A screen with one button, to [ThrowsOnLeaving] at `/leaving`.
+class DoorScreen extends StatelessWidget {
+  const DoorScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: ElevatedButton(
+        onPressed: () =>
+            (Router.of(context).routerDelegate as ToyDelegate).go(Uri.parse('/leaving')),
+        child: const Text('Leave'),
+      ),
+    ),
+  );
+}
