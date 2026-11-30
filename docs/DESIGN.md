@@ -769,7 +769,23 @@ packages/galley_server/   what speaks the server's language. Depends on galley_c
   The server would have to answer it with the canvas's page, and the canvas would have to tell
   its own root from the path. Rejected too: guessing the mode from what answers. `serve` and
   the server both answer under `/api`, and a canvas that probed would read an outage of one
-  as the other; `?galley=` says it.
+  as the other; `?galley=` says it, and since 0.5.7 so does the page: the front door serves
+  the canvas's `index.html` with a `<meta name="galley-server">` in its head
+  (`serverPageName`, galley_front's `Canvas.marked`). It is put there as the page is served,
+  not in the build, since the same build is `serve`'s canvas, and is pinned by its hash.
+- **At the server's bare address, the canvas signs in first** (since 0.5.7). A reviewer who
+  types the address, with no `?galley=`, gives their email and the mailed code, then the
+  server says which galleys they stand in (`ServerAccount.places`): each seat with its
+  standing, then each open invite. One is opened as its link would open it, and its id is
+  written into the address, so a reload or a copied link is that galley's. Several are listed
+  to choose from. None is told to ask a galley's owner to invite them. A galley is named only
+  where the user may read it, a seat whose access stands (the server's scope on `galleys`),
+  so an invited or revoked one is listed by where they stand instead. Rejected: listing a
+  single galley, a choice of one; leaving the revoked out, who would then be told they are
+  in no galley; and reading names as the server, since a galley is shown only to its
+  members. Before 0.5.7, the bare address was `serve`'s canvas, and the front door answered
+  its `/api` with a refusal saying to ask for the link, which it still does for an older
+  canvas.
 - **A reviewer signs in on the canvas** by the code the server mails, then the canvas asks
   where they stand in the galley (`ServerAccount.standingIn`). It opens the galley for a member,
   asks an invited user for the alias to join as, and tells a revoked user or a stranger why

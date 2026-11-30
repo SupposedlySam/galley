@@ -252,6 +252,15 @@ final class _MemoryStore implements GalleyStore {
   }
 
   @override
+  Future<Map<String, String>> galleyNames(List<String> galleys) async {
+    await _enter('galleyNames');
+    return {
+      for (final g in galleys)
+        if (_server._reads(g, _user)) g: _server.galleys[g]!,
+    };
+  }
+
+  @override
   Future<void> invite(String galley, String email) async {
     await _enter('invite');
     _owns(galley);

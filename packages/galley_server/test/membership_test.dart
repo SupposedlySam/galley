@@ -41,6 +41,44 @@ void main() {
     expect(await of(other), 'outside');
   });
 
+  test('the galleys a user stands in: each seat with its standing, a name only where they may '
+      'read it, then each invite; and none for a stranger', () async {
+    final owner = server.user('owner@x.test');
+    final kept = await account(owner).create('Kept', alias: 'O');
+    final lost = await account(owner).create('Lost', alias: 'O');
+    final asked = await account(owner).create('Asked', alias: 'O');
+    final unasked = await account(owner).create('Unasked', alias: 'O');
+    final user = server.user('placed@x.test');
+    for (final g in [kept, lost, asked]) {
+      await GalleyMembers(server.as(owner), galleyId: g).invite('placed@x.test');
+    }
+    await account(user).join(kept, alias: 'K');
+    await account(user).join(lost, alias: 'L');
+    await GalleyMembers(server.as(owner), galleyId: lost).setRevoked('L');
+
+    String of(GalleyPlace p) => switch (p.standing) {
+      Joined(:final member) => '${p.galley} ${p.name} joined ${member.alias}',
+      RevokedFrom(:final member) => '${p.galley} ${p.name} revoked ${member.alias}',
+      InvitedTo() => '${p.galley} ${p.name} invited',
+      Outside() => '${p.galley} ${p.name} outside',
+    };
+    // A revoked member, and one only invited, may not read the galley, so its name is not
+    // theirs to be shown; the galley the owner never invited them to is not among them.
+    expect((await account(user).places()).map(of), [
+      '$kept Kept joined K',
+      '$lost null revoked L',
+      '$asked null invited',
+    ]);
+    // The owner's own: every galley, each by name.
+    expect((await account(owner).places()).map(of), [
+      '$kept Kept joined O',
+      '$lost Lost joined O',
+      '$asked Asked joined O',
+      '$unasked Unasked joined O',
+    ]);
+    expect(await account(server.user('stranger@x.test')).places(), isEmpty);
+  });
+
   test('a galley is made with its owner, who invites a reviewer, who joins it by the invite, '
       'once', () async {
     final owner = server.user('maker@x.test');

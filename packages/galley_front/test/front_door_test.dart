@@ -72,7 +72,7 @@ void main() {
     if (access.asked.length > f) return 'files';
     if (body.contains('"zonai":null')) return 'status';
     if (body == '{"galley":"$galleyVersion"}') return 'version';
-    if (body == 'canvas') return 'canvas';
+    if (body == Canvas.marked('canvas')) return 'canvas';
     return '${answer.status}';
   }
 

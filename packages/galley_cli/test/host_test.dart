@@ -182,8 +182,10 @@ void main() {
           return (r.statusCode, await utf8.decodeStream(r));
         }
 
-        expect(await page('/'), (200, '<html>canvas</html>'));
-        expect(await page('/?galley=g1'), (200, '<html>canvas</html>'));
+        // The front door marks the canvas's page as a server's, so it signs in there.
+        const marked = '<meta name="$serverPageName" content="sign-in"><html>canvas</html>';
+        expect(await page('/'), (200, marked));
+        expect(await page('/?galley=g1'), (200, marked));
         expect(await page('/main.dart.js'), (200, '// the canvas'));
         expect((await page('/readyz')).$1, 200);
         expect(Directory('${server.data}/public').listSync(), isEmpty, reason: 'not copied');

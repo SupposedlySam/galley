@@ -1,20 +1,17 @@
+import 'package:galley_server/galley_server.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
-import 'page_address.dart';
 import 'server_entry.dart';
 
 /// The canvas of a galley on a server: the way in, then the galley.
 class ServerCanvasApp extends StatefulWidget {
-  /// The app over [entry], at [address].
-  const ServerCanvasApp({super.key, required this.entry, required this.address});
+  /// The app over [entry].
+  const ServerCanvasApp({super.key, required this.entry});
 
-  /// The steps in.
+  /// The steps in. Its address is the canvas's too: signing in is done on the page, so a link
+  /// to a preview is still in the address when the galley is shown.
   final ServerEntry entry;
-
-  /// The page's address, for the canvas once signed in: signing in is done on the page, so a
-  /// link to a preview is still in the address when the galley is shown.
-  final PageAddress address;
 
   @override
   State<ServerCanvasApp> createState() => _ServerCanvasAppState();
@@ -37,7 +34,7 @@ class _ServerCanvasAppState extends State<ServerCanvasApp> {
           Entered(:final canvas) => CanvasPage(
             key: ObjectKey(canvas),
             model: canvas,
-            address: widget.address,
+            address: widget.entry.address,
           ),
           final step => Center(
             child: ConstrainedBox(
@@ -116,6 +113,16 @@ class _StepForm extends StatelessWidget {
             ),
             TextButton(onPressed: entry.signOut, child: const Text('Sign out')),
           ],
+          Choosing(:final places) => [
+            Text(
+              'You are in ${places.length} galleys here. Choose one; its address is its link.',
+              style: text.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            for (final place in places) _PlaceTile(place, onTap: () => entry.choose(place)),
+            const SizedBox(height: 12),
+            TextButton(onPressed: entry.signOut, child: const Text('Sign out')),
+          ],
           Barred(:final message) => [
             SelectableText(message),
             const SizedBox(height: 16),
@@ -127,6 +134,37 @@ class _StepForm extends StatelessWidget {
           ],
         },
       ],
+    );
+  }
+}
+
+/// A galley the user stands in, named where they may read its name, and where they stand.
+class _PlaceTile extends StatelessWidget {
+  const _PlaceTile(this.place, {required this.onTap});
+
+  final GalleyPlace place;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    // An unnamed galley is said to be so, never shown as a blank row: the server names a
+    // galley only to a member whose access stands.
+    final (title, subtitle) = switch (place.standing) {
+      Joined(:final member) => (
+        place.name ?? 'A galley the server did not name (${place.galley})',
+        member.role == MemberRole.owner
+            ? 'Yours: you sign as ${member.alias}'
+            : 'You sign as ${member.alias}',
+      ),
+      RevokedFrom(:final member) => (
+        'A galley you signed in as ${member.alias}',
+        'Its owner revoked your access; what you wrote is kept',
+      ),
+      InvitedTo() => ('A galley you are invited to', 'Its name shows once you join'),
+      Outside() => ('A galley you are not in (${place.galley})', 'Ask its owner to invite you'),
+    };
+    return Card(
+      child: ListTile(title: Text(title), subtitle: Text(subtitle), onTap: onTap),
     );
   }
 }

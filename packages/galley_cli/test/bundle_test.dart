@@ -114,7 +114,11 @@ void main() {
     }
 
     var (server, said) = await start();
-    expect(await page('/'), (200, '<html>canvas</html>'));
+    // The hosted front door marks the canvas's page as a server's, so it signs in there.
+    expect(await page('/'), (
+      200,
+      '<meta name="$serverPageName" content="sign-in"><html>canvas</html>',
+    ));
 
     final zonai = ZonaiConnection(url);
     addTearDown(zonai.close);

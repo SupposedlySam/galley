@@ -39,6 +39,11 @@ abstract interface class GalleyStore {
   /// The galleys the user's email has an open invite to, by id.
   Future<List<String>> invites();
 
+  /// The names of those of [galleys] the user may read, by id: the ones they hold a seat in
+  /// whose access stands. Any other is left out, as the server leaves it out of what it
+  /// answers; it is not named as nothing.
+  Future<Map<String, String>> galleyNames(List<String> galleys);
+
   /// Invites [email], in the form [SignIn.emailOf] makes, to [galley].
   Future<void> invite(String galley, String email);
 

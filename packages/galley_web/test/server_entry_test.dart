@@ -12,9 +12,9 @@ import 'support.dart';
 const _rae = Session(userId: 'u-rae', email: 'rae@example.com', token: 't1');
 const _renewed = Session(userId: 'u-rae', email: 'rae@example.com', token: 't2');
 
-Member _member({bool revoked = false}) => Member(
-  id: 'm1',
-  galley: 'g1',
+Member _member({bool revoked = false, String galley = 'g1'}) => Member(
+  id: 'm-$galley',
+  galley: galley,
   user: 'u-rae',
   alias: 'Rae',
   role: MemberRole.reviewer,
@@ -26,9 +26,12 @@ final class _FakeDoor implements Door {
   Standing standing_ = Joined(_member());
   Refused? refreshRefused;
   Refused? standingRefused;
+  Refused? placesRefused;
+  List<GalleyPlace> places_ = [];
   final requested = <String>[];
-  final joined = <String>[];
-  final galleys = <Session>[];
+  final joined = <(String, String)>[];
+  final galleys = <(Session, String)>[];
+  final asked = <String>[];
 
   @override
   Future<void> requestCode(String email) async => requested.add(email);
@@ -50,30 +53,42 @@ final class _FakeDoor implements Door {
   }
 
   @override
-  Future<Standing> standing(Session session) async {
+  Future<List<GalleyPlace>> places(Session session) async {
+    asked.add('places');
+    if (placesRefused case final e?) throw e;
+    return places_;
+  }
+
+  @override
+  Future<Standing> standing(Session session, String galley) async {
+    asked.add('standing $galley');
     if (standingRefused case final e?) throw e;
     return standing_;
   }
 
   @override
-  Future<Member> join(Session session, {required String alias}) async {
-    joined.add(alias);
-    standing_ = Joined(_member());
-    return _member();
+  Future<Member> join(Session session, String galley, {required String alias}) async {
+    joined.add((galley, alias));
+    standing_ = Joined(_member(galley: galley));
+    return _member(galley: galley);
   }
 
   @override
-  Galley galley(Session session) {
-    galleys.add(session);
+  Galley galley(Session session, String galley) {
+    galleys.add((session, galley));
     return FakeGalley(files: roundFiles([keyOf('home', pixel7)]));
   }
 }
 
 void main() {
   late _FakeDoor door;
-  setUp(() => door = _FakeDoor());
+  late MemoryPageAddress address;
+  setUp(() {
+    door = _FakeDoor();
+    address = MemoryPageAddress(Uri.parse('http://galley.test/?galley=g1'));
+  });
 
-  ServerEntry entryOf(SessionStore store) => ServerEntry(door, store);
+  ServerEntry entryOf(SessionStore store) => ServerEntry(door, store, address);
 
   group('a new visit', () {
     test('asks for an email, refuses one that is not, mails a code, and takes only the right '
@@ -101,7 +116,7 @@ void main() {
       final canvas = (entry.step as Entered).canvas;
       expect((canvas.signedIn?.alias, canvas.signedIn?.email), ('Rae', 'rae@example.com'));
       expect(canvas.reviewer, 'Rae');
-      expect(door.galleys, [_rae]);
+      expect(door.galleys, [(_rae, 'g1')]);
       // The server signs with the alias; a typed name could only be refused.
       expect(() => canvas.reviewer = 'Someone', throwsStateError);
       expect(canvas.reviewer, 'Rae');
@@ -129,7 +144,7 @@ void main() {
       expect(door.joined, isEmpty);
 
       await entry.join(' Rae ');
-      expect(door.joined, ['Rae']);
+      expect(door.joined, [('g1', 'Rae')]);
       expect(entry.step, isA<Entered>());
     });
   });
@@ -141,7 +156,7 @@ void main() {
       await entry.start();
       expect(store.read()?.token, _renewed.token);
       expect(entry.step, isA<Entered>());
-      expect(door.galleys, [_renewed]);
+      expect(door.galleys, [(_renewed, 'g1')]);
       expect(door.requested, isEmpty);
     });
 
@@ -212,6 +227,110 @@ void main() {
     });
   });
 
+  group('the bare address', () {
+    GalleyPlace joined(String galley, String name) =>
+        GalleyPlace(galley, name, Joined(_member(galley: galley)));
+    setUp(() => address = MemoryPageAddress(Uri.parse('http://galley.test/')));
+
+    test('signs in, and the one galley the user is in opens as its link would', () async {
+      door.places_ = [joined('g7', 'Brew')];
+      final entry = entryOf(MemorySessionStore());
+      await entry.start();
+      expect(entry.step, isA<AskingEmail>());
+      await entry.sendCode('rae@example.com');
+      await entry.signIn('246810');
+      expect(entry.step, isA<Entered>());
+      expect(address.uri, Uri.parse('http://galley.test/?galley=g7'));
+      expect(address.replaced, hasLength(1));
+      // Its standing is the one the server listed: not asked again.
+      expect(door.asked, ['places']);
+      expect(door.galleys, [(_rae, 'g7')]);
+    });
+
+    test('the one galley a user is only invited to asks their alias, and joins that one', () async {
+      door
+        ..places_ = [const GalleyPlace('g7', null, InvitedTo())]
+        ..standing_ = const InvitedTo();
+      final entry = entryOf(MemorySessionStore(_rae));
+      await entry.start();
+      expect(entry.step, isA<AskingAlias>());
+      expect(address.uri.queryParameters, {'galley': 'g7'});
+      await entry.join('Rae');
+      expect(door.joined, [('g7', 'Rae')]);
+      expect(entry.step, isA<Entered>());
+      expect(door.galleys.single.$2, 'g7');
+    });
+
+    test('the one galley a user was revoked from says so, as its link would', () async {
+      door.places_ = [GalleyPlace('g7', null, RevokedFrom(_member(revoked: true, galley: 'g7')))];
+      final entry = entryOf(MemorySessionStore(_rae));
+      await entry.start();
+      expect(entry.step, isA<Barred>().having((s) => s.message, 'message', contains('revoked')));
+      expect(address.uri.queryParameters, {'galley': 'g7'});
+      expect(door.galleys, isEmpty);
+    });
+
+    test('several are listed as the server listed them, and the one chosen opens, its id in '
+        'the address', () async {
+      final places = [
+        joined('g7', 'Brew'),
+        const GalleyPlace('g8', null, InvitedTo()),
+        joined('g9', 'Roast'),
+      ];
+      door.places_ = places;
+      final entry = entryOf(MemorySessionStore(_rae));
+      await entry.start();
+      expect(entry.step, isA<Choosing>().having((s) => s.places, 'places', places));
+      expect(address.replaced, isEmpty, reason: 'nothing is chosen until the user chooses');
+      expect(door.galleys, isEmpty);
+
+      await entry.choose(places[2]);
+      expect(entry.step, isA<Entered>());
+      expect(address.uri, Uri.parse('http://galley.test/?galley=g9'));
+      expect(door.galleys, [(_renewed, 'g9')]);
+      // Only one listed may be chosen, and only while choosing.
+      expect(() => entry.choose(places[0]), throwsStateError);
+    });
+
+    test('a galley chosen keeps what else the address says', () async {
+      address = MemoryPageAddress(Uri.parse('http://galley.test/?preview=a&round=2'));
+      door.places_ = [joined('g7', 'Brew')];
+      await entryOf(MemorySessionStore(_rae)).start();
+      expect(address.uri.queryParameters, {'preview': 'a', 'round': '2', 'galley': 'g7'});
+    });
+
+    test('a user in none is told to ask a galley\'s owner, and asks no galley', () async {
+      final entry = entryOf(MemorySessionStore(_rae));
+      await entry.start();
+      expect(
+        entry.step,
+        isA<Barred>().having(
+          (s) => s.message,
+          'message',
+          allOf(contains('rae@example.com'), contains('not in a galley'), contains('owner')),
+        ),
+      );
+      expect(address.replaced, isEmpty);
+      expect(door.asked, ['places']);
+      expect(door.galleys, isEmpty);
+    });
+
+    test('when the server does not list them, says so, and lists them on a retry', () async {
+      door
+        ..placesRefused = const Refused.environment('connection refused')
+        ..places_ = [joined('g7', 'Brew'), joined('g9', 'Roast')];
+      final entry = entryOf(MemorySessionStore(_rae));
+      await entry.start();
+      expect(
+        entry.step,
+        isA<Barred>().having((s) => s.message, 'message', contains('connection refused')),
+      );
+      door.placesRefused = null;
+      await entry.retry();
+      expect(entry.step, isA<Choosing>());
+    });
+  });
+
   group('the page', () {
     testWidgets('asks for the email, then the code, and the canvas names the member with a way '
         'out', (tester) async {
@@ -220,12 +339,7 @@ void main() {
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final store = MemorySessionStore();
-      await tester.pumpWidget(
-        ServerCanvasApp(
-          entry: entryOf(store),
-          address: MemoryPageAddress(Uri.parse('http://galley.test/?galley=g1')),
-        ),
-      );
+      await tester.pumpWidget(ServerCanvasApp(entry: entryOf(store)));
       await tester.pump();
       expect(find.text('Mail me a code'), findsOneWidget);
 
@@ -251,6 +365,44 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.read(), isNull);
       expect(find.text('Mail me a code'), findsOneWidget);
+    });
+
+    testWidgets('at the bare address lists each galley, saying where the user stands, and opens '
+        'the one tapped', (tester) async {
+      tester.view
+        ..physicalSize = const Size(1600, 1000)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      address = MemoryPageAddress(Uri.parse('http://galley.test/'));
+      door.places_ = [
+        GalleyPlace('g7', 'Brew', Joined(_member(galley: 'g7'))),
+        const GalleyPlace('g8', null, InvitedTo()),
+        GalleyPlace('g9', null, RevokedFrom(_member(galley: 'g9', revoked: true))),
+        GalleyPlace('g6', null, Joined(_member(galley: 'g6'))),
+      ];
+      await tester.pumpWidget(ServerCanvasApp(entry: entryOf(MemorySessionStore(_rae))));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(ListTile), findsNWidgets(4));
+      for (final (title, subtitle) in [
+        ('Brew', 'You sign as Rae'),
+        ('A galley you are invited to', 'Its name shows once you join'),
+        ('A galley you signed in as Rae', 'Its owner revoked your access; what you wrote is kept'),
+        ('A galley the server did not name (g6)', 'You sign as Rae'),
+      ]) {
+        expect(find.widgetWithText(ListTile, title), findsOneWidget, reason: title);
+        expect(
+          find.descendant(of: find.widgetWithText(ListTile, title), matching: find.text(subtitle)),
+          findsOneWidget,
+          reason: subtitle,
+        );
+      }
+
+      await tester.tap(find.text('Brew'));
+      await tester.pump();
+      await tester.pump();
+      expect(address.uri.queryParameters, {'galley': 'g7'});
+      expect(find.text('Round 1 · 1 frame · 0 comments'), findsOneWidget);
     });
   });
 }

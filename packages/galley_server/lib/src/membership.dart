@@ -139,6 +139,31 @@ final class ServerAccount {
     return (await invites()).contains(galleyId) ? const InvitedTo() : const Outside();
   }
 
+  /// Every galley the user stands in, with where they stand: each of their seats in the order
+  /// they took them, then each galley they are invited to and have not joined. A galley they
+  /// are outside of is not among them; none at all is a user in no galley, not an unknown.
+  ///
+  /// What the canvas at a server's bare address signs a user in to: one is opened as its link
+  /// would open it, and several are listed to choose from (galley_web's `ServerEntry`). Here,
+  /// once, beside [standingIn], so the two cannot disagree on what a standing is.
+  ///
+  /// A name is given only where the user may read it: a seat whose access stands. A revoked
+  /// member may not read the galley, and an invited one may not until they join (the server's
+  /// rule, `GalleysRowRules`), so theirs is null and says so. Rejected: reading the names as
+  /// the server, to show them; a galley is shown only to its members (DESIGN D15).
+  Future<List<GalleyPlace>> places() async {
+    final (seats, invited) = await (memberships(), invites()).wait;
+    final names = await store.galleyNames([
+      for (final m in seats)
+        if (!m.revoked) m.galley,
+    ]);
+    return [
+      for (final m in seats)
+        GalleyPlace(m.galley, names[m.galley], m.revoked ? RevokedFrom(m) : Joined(m)),
+      for (final g in invited) GalleyPlace(g, null, const InvitedTo()),
+    ];
+  }
+
   /// The user's own memberships, revoked ones too, so a revoked member is told so rather than
   /// shown nothing.
   Future<List<Member>> memberships() => store.memberships();
@@ -146,6 +171,23 @@ final class ServerAccount {
   /// The galleys the user has an open invite to, by id. Their names are not readable until
   /// the user joins: a galley is shown only to its members.
   Future<List<String>> invites() => store.invites();
+}
+
+/// A galley a user stands in ([ServerAccount.places]).
+final class GalleyPlace {
+  /// Galley [galley], named [name] where the user may read it, where they stand [standing].
+  const GalleyPlace(this.galley, this.name, this.standing);
+
+  /// The galley's record id.
+  final String galley;
+
+  /// Its name, or null where the user may not read it: revoked, or not joined yet. Null too
+  /// for a seat whose access stands when the server did not answer its galley, which zonai's
+  /// cache of who may read what can do for a moment after a join.
+  final String? name;
+
+  /// Where they stand: never [Outside].
+  final Standing standing;
 }
 
 /// Where a user stands in a galley ([ServerAccount.standingIn]). Each way in says what it

@@ -2,8 +2,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:galley_front/galley_front.dart';
+import 'package:galley_server/galley_server.dart' show serverPageName;
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+
+/// The canvas's page as it is built, and as a Galley server answers it: marked as its own.
+const asBuilt = '<html><head><title>Galley</title></head><body>canvas</body></html>';
+const page =
+    '<html><head><title>Galley</title>'
+    '<meta name="$serverPageName" content="sign-in"></head><body>canvas</body></html>';
 
 void main() {
   late Directory volume;
@@ -17,7 +24,7 @@ void main() {
     void write(String path, String text) => File(p.join(built, path))
       ..createSync(recursive: true)
       ..writeAsStringSync(text);
-    write('index.html', '<html>canvas</html>');
+    write('index.html', asBuilt);
     write('main.dart.js', 'main();');
     write('assets/fonts/MaterialIcons.otf', 'font');
     write('docs/index.html', '<html>docs</html>');
@@ -51,7 +58,7 @@ void main() {
     });
 
     test('the root, and a directory, are their index.html', () async {
-      expect((await get('/')).$2, '<html>canvas</html>');
+      expect((await get('/')).$2, page);
       expect((await get('/docs')).$2, '<html>docs</html>');
       expect((await get('/docs/')).$2, '<html>docs</html>');
       expect((await get('/')).$3.headers['content-type'], 'text/html; charset=utf-8');
@@ -68,11 +75,39 @@ void main() {
     });
   });
 
+  group('the canvas\'s page', () {
+    test('says a Galley server served it, so the canvas signs in at the bare address', () async {
+      final (status, text, answer) = await get('/');
+      expect((status, text), (200, page));
+      // Its length is the marked page's, not the file's.
+      expect(answer.length, utf8.encode(page).length);
+      expect(answer.headers, {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-cache',
+        'x-content-type-options': 'nosniff',
+      });
+      final (_, _, head) = await get('/', method: 'HEAD');
+      expect(head.length, utf8.encode(page).length);
+      expect(head.body, isNull);
+    });
+
+    test('is marked even when built with no head, and only the canvas\'s own page is', () async {
+      File(p.join(built, 'index.html')).writeAsStringSync('<html>canvas</html>');
+      expect(
+        (await get('/')).$2,
+        '<meta name="$serverPageName" content="sign-in"><html>canvas</html>',
+      );
+      // Another page in the build is a file like any other, served as it is.
+      expect((await get('/docs/')).$2, '<html>docs</html>');
+      expect((await get('/main.dart.js')).$2, 'main();');
+    });
+  });
+
   group('a path that names no file', () {
     test('with no extension is a route of the canvas, answered its page', () async {
       for (final route in ['/galleys/ga1', '/galleys/ga1/rounds/r2', '/sign-in']) {
         final (status, text, _) = await get(route);
-        expect((status, text), (200, '<html>canvas</html>'), reason: route);
+        expect((status, text), (200, page), reason: route);
       }
     });
 

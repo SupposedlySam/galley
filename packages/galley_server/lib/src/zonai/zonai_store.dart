@@ -70,6 +70,18 @@ final class ZonaiStore implements GalleyStore {
     ];
   }
 
+  /// One list of `galleys`, asked by id. The server's scope answers only the galleys the user
+  /// holds a seat in whose access stands (galley_zonai's `GalleysRowRules`), so a galley asked
+  /// for and not answered is one they may not read. None asked for is no request.
+  @override
+  Future<Map<String, String>> galleyNames(List<String> galleys) async {
+    if (galleys.isEmpty) return const {};
+    return {
+      for (final row in await _tables.list('galleys', In('id', galleys)))
+        ZonaiTables.string(row, 'galleys', 'id'): ZonaiTables.string(row, 'galleys', 'name'),
+    };
+  }
+
   @override
   Future<void> invite(String galley, String email) async {
     await _tables.create('invites', {'galley': galley, 'email': email}, 'inviting $email');

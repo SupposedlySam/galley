@@ -186,7 +186,9 @@ dart run galley_cli:galley members                 # or: revoke <alias> [--resto
 
 `link` and `invite` print the galley's canvas, `<url>/?galley=<id>`. A reviewer opens it, signs
 in with the email they were invited by and the code mailed to it, and says the alias to sign
-their marks with; the browser keeps the sign-in. One who would rather use the CLI runs `login`,
+their marks with; the browser keeps the sign-in. The server's bare address, `<url>/`, signs in
+the same way, then opens the one galley the reviewer is in, or lists them when there are
+several. One who would rather use the CLI runs `login`,
 then `link <url> --galley <id> --alias <name>`. While `.galley/` is linked, `mark`, `pull`,
 `answer`, `verify`, `reopen` and `withdraw` act on the server as your alias there: `--by` is
 refused and `GALLEY_BY` ignored. `pack` and `serve` are refused, and `serve` names the canvas

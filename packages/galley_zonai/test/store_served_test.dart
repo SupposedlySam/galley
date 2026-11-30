@@ -296,16 +296,35 @@ void main() {
         reason: 'not by its holder',
       );
     });
+
+    test('names its galley to its holder while their access stands, and no other', () async {
+      final other = await asOwner.createGalley('Other', alias: 'Owner');
+      await scopeCacheExpires();
+      // The population: the owner is named both, so the store does ask, and is answered.
+      expect(await asOwner.galleyNames([galley, other]), {galley: 'Brew', other: 'Other'});
+      expect(await asRae.galleyNames([galley, other]), {galley: 'Brew'});
+      expect(await asRae.galleyNames([]), isEmpty);
+      await asOwner.setRevoked(raeSeat.id, revoked: true);
+      await scopeCacheExpires();
+      expect(await asRae.galleyNames([galley, other]), isEmpty);
+      await asOwner.setRevoked(raeSeat.id, revoked: false);
+      await scopeCacheExpires();
+      expect(await asRae.galleyNames([galley]), {galley: 'Brew'});
+    });
   });
 
   group('a session', () {
     test('is renewed for a new token, and the old one is no longer taken', () async {
+      // What the old token read, so the new one is held to the same seats, whichever galleys
+      // the tests before made.
+      final seats = [for (final m in await asOwner.memberships()) m.galley];
+      expect(seats, contains(galley));
       final fresh = await zonai.auth.refresh(owner);
       expect(
         (fresh.userId, fresh.email, fresh.token == owner.token),
         (owner.userId, owner.email, false),
       );
-      expect([for (final m in await zonai.as(fresh).memberships()) m.galley], [galley]);
+      expect([for (final m in await zonai.as(fresh).memberships()) m.galley], seats);
       await expectLater(
         asOwner.memberships(),
         throwsA(refused(RefusalKind.environment, contains(ZonaiRefusals.signInAgain))),

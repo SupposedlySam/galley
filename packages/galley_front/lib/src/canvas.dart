@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:galley_server/galley_server.dart' show serverPageName;
 
 import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
@@ -14,6 +17,9 @@ import 'exchange.dart';
 ///   to a galley), and is answered `index.html`, so a reload lands where it was. A missing
 ///   path with an extension is a file that is not there, and is 404: answering it the page
 ///   would hand a script the HTML of `index.html` for its source.
+/// - The canvas's own page, `index.html` at the root, is answered marked as a Galley server's
+///   ([marked]), so the canvas at the bare address signs in rather than reading `galley
+///   serve`'s API. Every other file is answered as it is.
 /// - Every answer is `no-cache`: the canvas is replaced whole on a deploy, and its file names
 ///   do not change with their content, so a cached file could pair an old script with a new
 ///   page. Not done: validators (an `ETag`), so each load fetches the canvas again.
@@ -24,21 +30,52 @@ final class Canvas {
   /// Where it is built.
   final String root;
 
+  /// What the page says to mark it a Galley server's.
+  static const mark = '<meta name="$serverPageName" content="sign-in">';
+
+  /// [page], the canvas's built `index.html`, with [mark] last in its head; or first, when it
+  /// has no head, where a browser reads a `<meta>` into the head it makes.
+  ///
+  /// Marked here, as it is served, rather than in the build: the same build is the canvas of
+  /// `galley serve`, which must not be marked, and is pinned by its hash (galley_cli's
+  /// `canvas.dart`), which a build changed for the server would no longer match.
+  static String marked(String page) {
+    final head = page.indexOf('</head>');
+    return head < 0 ? '$mark$page' : '${page.substring(0, head)}$mark${page.substring(head)}';
+  }
+
   /// What a `GET` or `HEAD` of [path] is answered.
   Future<Answer> answer(FrontRequest request) async {
     final file = await _file(request.path);
     if (file == null) return Answer.notFound;
     final type = lookupMimeType(file.path) ?? 'application/octet-stream';
+    final headers = {
+      'content-type': type.startsWith('text/') ? '$type; charset=utf-8' : type,
+      'cache-control': 'no-cache',
+      'x-content-type-options': 'nosniff',
+    };
+    if (await _isPage(file)) {
+      final page = utf8.encode(marked(await file.readAsString()));
+      return request.method == 'HEAD'
+          ? Answer(200, headers: headers, length: page.length)
+          : Answer.bytes(200, page, headers: headers);
+    }
     return Answer(
       200,
-      headers: {
-        'content-type': type.startsWith('text/') ? '$type; charset=utf-8' : type,
-        'cache-control': 'no-cache',
-        'x-content-type-options': 'nosniff',
-      },
+      headers: headers,
       body: request.method == 'HEAD' ? null : file.openRead(),
       length: await file.length(),
     );
+  }
+
+  /// Whether [file], resolved as [_inside] resolves it, is the canvas's page.
+  Future<bool> _isPage(File file) async {
+    final page = File(p.join(root, 'index.html'));
+    try {
+      return file.path == await page.resolveSymbolicLinks();
+    } on FileSystemException {
+      return false;
+    }
   }
 
   Future<File?> _file(String path) async {

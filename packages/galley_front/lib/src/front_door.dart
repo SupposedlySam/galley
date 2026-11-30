@@ -88,9 +88,10 @@ final class FrontDoor {
   /// address asks for `/api/galley`. Observed on the first adopting app's server (0.5.4): the
   /// door answered it with `index.html`, and the reviewer read "answered 200, not JSON", a
   /// dead end. A refusal in JSON is shown in its own words instead, and these say what to do.
-  /// Rejected: the canvas probing which kind of server it is on (see `main.dart`), and this
-  /// door listing the galleys a reviewer belongs to, which needs a sign-in first and is not
-  /// built.
+  /// Rejected: the canvas probing which kind of server it is on (see `main.dart`). Since
+  /// 0.5.7 the page says it ([Canvas.marked]), and the canvas at the bare address signs in and
+  /// finds the reviewer's galleys itself, so this answers a canvas older than that, or a
+  /// request typed by hand.
   static final notServe = Answer.refusal(
     404,
     'not_found',

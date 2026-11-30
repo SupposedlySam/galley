@@ -34,3 +34,15 @@ Uri serverOf(Uri page) {
     path: path.substring(0, path.lastIndexOf('/') + 1),
   );
 }
+
+/// The name of the `<meta>` by which the canvas's page says a Galley server served it
+/// (galley_front's `Canvas` puts it there), so the canvas at the server's bare address signs
+/// in and finds the user's galleys, where the same canvas from `galley serve` reads the API
+/// on this machine.
+///
+/// Said by the server, in the page, before the canvas runs: nothing is asked of the network
+/// to find it out, so an outage of one server is never read as the other kind. A page with
+/// no such `<meta>` is `galley serve`'s, or an older server's, which the canvas reads as it
+/// always has. Rejected: probing `/api`, and a link parameter of its own, which the bare
+/// address a reviewer types would not carry.
+const serverPageName = 'galley-server';

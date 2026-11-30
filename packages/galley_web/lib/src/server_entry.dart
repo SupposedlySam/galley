@@ -3,11 +3,17 @@ import 'package:galley_server/galley_server.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'canvas_model.dart';
+import 'page_address.dart';
 import 'session_store.dart';
 
 // The way into a galley on a server (docs/DESIGN.md D15): sign in by a mailed code, be a
 // member of the galley, then the canvas. Who may read what is the server's rule; this only
 // asks, and says what it answered.
+//
+// The galley is the one the page's address names (`?galley=<id>`). At the server's bare
+// address, which names none, the user signs in first and the server says which galleys they
+// stand in: one is opened as its link would open it, its id written into the address; several
+// are listed to choose from; none is told to ask a galley's owner.
 
 /// What the entry asks the server, through galley_server. An interface so the entry's steps
 /// are tested without one; [ServerDoor] is the real one, and galley_server's parts of it are
@@ -22,26 +28,26 @@ abstract interface class Door {
   /// See [SignIn.refresh].
   Future<Session> refresh(Session session);
 
+  /// See [ServerAccount.places].
+  Future<List<GalleyPlace>> places(Session session);
+
   /// See [ServerAccount.standingIn].
-  Future<Standing> standing(Session session);
+  Future<Standing> standing(Session session, String galley);
 
   /// See [ServerAccount.join].
-  Future<Member> join(Session session, {required String alias});
+  Future<Member> join(Session session, String galley, {required String alias});
 
-  /// The galley, read as [session]'s user.
-  Galley galley(Session session);
+  /// [galley], read as [session]'s user.
+  Galley galley(Session session, String galley);
 }
 
-/// The [Door] of galley [galleyId] on the server [connection] reaches.
+/// The [Door] of the server [connection] reaches.
 final class ServerDoor implements Door {
-  /// [galleyId] through [connection].
-  ServerDoor(this.connection, this.galleyId);
+  /// The server through [connection].
+  ServerDoor(this.connection);
 
   /// The server.
   final GalleyConnection connection;
-
-  /// The galley's record id.
-  final String galleyId;
 
   SignIn get _signIn => SignIn(connection.auth);
 
@@ -55,15 +61,20 @@ final class ServerDoor implements Door {
   Future<Session> refresh(Session session) => _signIn.refresh(session);
 
   @override
-  Future<Standing> standing(Session session) =>
-      ServerAccount(connection.as(session)).standingIn(galleyId);
+  Future<List<GalleyPlace>> places(Session session) =>
+      ServerAccount(connection.as(session)).places();
 
   @override
-  Future<Member> join(Session session, {required String alias}) =>
-      ServerAccount(connection.as(session)).join(galleyId, alias: alias);
+  Future<Standing> standing(Session session, String galley) =>
+      ServerAccount(connection.as(session)).standingIn(galley);
 
   @override
-  Galley galley(Session session) => ServerGalley(connection.as(session), galleyId: galleyId);
+  Future<Member> join(Session session, String galley, {required String alias}) =>
+      ServerAccount(connection.as(session)).join(galley, alias: alias);
+
+  @override
+  Galley galley(Session session, String galley) =>
+      ServerGalley(connection.as(session), galleyId: galley);
 }
 
 /// Where the entry is.
@@ -110,6 +121,15 @@ final class AskingAlias extends EntryStep {
   final String? why;
 }
 
+/// Signed in at the bare address, in several galleys: [places] to choose one from.
+final class Choosing extends EntryStep {
+  /// Choosing among [places].
+  const Choosing(this.places);
+
+  /// Each galley the user stands in, as the server listed them.
+  final List<GalleyPlace> places;
+}
+
 /// Signed in, and not let in: [message] says why.
 final class Barred extends EntryStep {
   /// Barred because of [message].
@@ -130,14 +150,19 @@ final class Entered extends EntryStep {
 
 /// The steps into a galley on a server, from a kept sign-in or a new one, to its canvas.
 final class ServerEntry extends ChangeNotifier {
-  /// The entry through [door], keeping the sign-in in [store].
-  ServerEntry(this.door, this.store, {this.now});
+  /// The entry through [door] to the galley [address] names, or to the user's galleys when
+  /// it names none, keeping the sign-in in [store].
+  ServerEntry(this.door, this.store, this.address, {this.now});
 
   /// What it asks.
   final Door door;
 
   /// Where the sign-in is kept between visits.
   final SessionStore store;
+
+  /// The page's address: the galley it names is the one entered, and a galley chosen at the
+  /// bare address is written into it, so a reload or a copied link opens that galley again.
+  final PageAddress address;
 
   /// The clock of the canvas it opens; the system's when null.
   final DateTime Function()? now;
@@ -201,15 +226,28 @@ final class ServerEntry extends ChangeNotifier {
     await _open(session);
   });
 
+  /// Opens [place], one of those [Choosing] lists, as its link would open it.
+  Future<void> choose(GalleyPlace place) => _run(() async {
+    final session = _session;
+    final choosing = _step;
+    if (session == null || choosing is! Choosing || !choosing.places.contains(place)) {
+      throw StateError('no galley is being chosen');
+    }
+    _enter(session, place);
+  });
+
   /// Joins the galley as [alias], by the open invite.
   Future<void> join(String alias) => _run(() async {
     final session = _session;
     final asking = _step;
-    if (session == null || asking is! AskingAlias) throw StateError('no invite is being taken');
+    final galley = galleyOf(address.uri);
+    if (session == null || asking is! AskingAlias || galley == null) {
+      throw StateError('no invite is being taken');
+    }
     final name = alias.trim();
     if (name.isEmpty) return _go(AskingAlias(asking.email, 'Say what to sign your marks with.'));
     try {
-      await door.join(session, alias: name);
+      await door.join(session, galley, alias: name);
     } on Refused catch (e) {
       return _go(AskingAlias(asking.email, e.message));
     }
@@ -232,11 +270,15 @@ final class ServerEntry extends ChangeNotifier {
     null => start(),
   };
 
+  /// Into the galley the address names, as [session]'s user, or to the galleys they stand in
+  /// when it names none.
   Future<void> _open(Session session) async {
     _session = session;
+    final galley = galleyOf(address.uri);
+    if (galley == null) return _find(session);
     final Standing standing;
     try {
-      standing = await door.standing(session);
+      standing = await door.standing(session, galley);
     } on Refused catch (e) {
       return _go(
         Barred(
@@ -245,10 +287,56 @@ final class ServerEntry extends ChangeNotifier {
         ),
       );
     }
+    _land(session, galley, standing);
+  }
+
+  /// At the bare address: the galleys [session]'s user stands in, entered when there is one.
+  ///
+  /// One is entered whatever the standing, so a revoked member, or one only invited, is told
+  /// or asked there what its link would tell or ask them. Rejected: listing a single galley,
+  /// a choice of one; and leaving out the revoked, who would then be told they are in no
+  /// galley, which is not so.
+  Future<void> _find(Session session) async {
+    final List<GalleyPlace> places;
+    try {
+      places = await door.places(session);
+    } on Refused catch (e) {
+      return _go(
+        Barred('The server did not say which galleys ${session.email} is in: ${e.message}'),
+      );
+    }
+    switch (places) {
+      case []:
+        _go(
+          Barred(
+            '${session.email} is not in a galley on this server, and has no invite to one. '
+            'Ask the galley\'s owner to invite you, or for its link, which ends in '
+            '?$galleyParameter=<id>.',
+          ),
+        );
+      case [final only]:
+        _enter(session, only);
+      case _:
+        _go(Choosing(places));
+    }
+  }
+
+  /// Into [place], its id written into the address as its link would have it, where the
+  /// server said the user stands when it listed it.
+  void _enter(Session session, GalleyPlace place) {
+    final page = address.uri;
+    address.replace(
+      page.replace(queryParameters: {...page.queryParametersAll, galleyParameter: place.galley}),
+    );
+    _land(session, place.galley, place.standing);
+  }
+
+  /// Where [standing] in [galley] leads.
+  void _land(Session session, String galley, Standing standing) {
     _go(switch (standing) {
       Joined(:final member) => Entered(
         CanvasModel.signedIn(
-          door.galley(session),
+          door.galley(session, galley),
           SignedIn(email: session.email, alias: member.alias, signOut: signOut),
           now: now,
         ),

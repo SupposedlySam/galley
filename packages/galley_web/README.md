@@ -23,6 +23,9 @@ DESIGN D15). It sees the galley only through core's `Galley` interface: `ServedG
   reviewing as that alias, which the panel shows with a way to sign out. A revoked reviewer,
   or someone neither a member nor invited, is told so. The sign-in is kept in the browser's
   `localStorage` and renewed on each visit (`lib/src/server_entry.dart`).
+- **At a server's bare address**, which the server's page marks as its own, the reviewer signs
+  in the same way, and then the one galley they are in opens, its id written into the address;
+  several are listed to choose from, and someone in none is told to ask a galley's owner.
 
 It loads nothing from outside the machine that serves it: CanvasKit and Roboto are in the
 build, and the engine's font fallback points at the canvas's own server (`web/
