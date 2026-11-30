@@ -173,8 +173,9 @@ Galley's clients make, and never a superuser's sign-in, whose token would pass e
 
 - The `linux-x64` bundle of 0.4.0 runs on Fly (2026-11-29): `/readyz` was ok, `/status` was
   503 for the missing relay alone, `/` was the canvas, and the limit held against a forged
-  header. 0.5.0's replaced it there the same day, and `/readyz` was ok. A sign-in, a push
-  and a review on it have not been tried, since it has no relay yet. The `linux-arm64` bundle holds arm64 executables, and has not been run (DESIGN D19).
+  header. 0.5.0's and then 0.5.1's replaced it there the same day: `/readyz` was ok, and
+  `/version` answered `{"galley":"0.5.1"}`. A sign-in, a push and a review on it have not
+  been tried, since it has no relay yet. The `linux-arm64` bundle holds arm64 executables, and has not been run (DESIGN D19).
 - Backups are Fly's daily snapshots of the volume, and nothing else.
 - Only an owner in `GALLEY_OWNERS` makes a galley. An owner can still fill the disk: there
   is no quota on rounds (DESIGN D15).
