@@ -4,6 +4,15 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.12
+
+- `pack` and `push` carry a mark on the screen after a tap to that tap's new screen when its
+  line moved (DESIGN D23), and list each mark in the frame it is in now.
+- The canvas is pinned to 0.5.12's build: a mark is drawn, named and compared in the frame it
+  is in now.
+- A test that a push whose galley test ran nothing is refused with exit 1 and begins no round.
+  The behaviour is not new.
+
 ## 0.5.11
 
 - The canvas is pinned to 0.5.11's build. In the preview, a tap that changes the screen in

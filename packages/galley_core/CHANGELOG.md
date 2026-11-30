@@ -4,6 +4,20 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.12
+
+- A mark on the screen after a tap follows the tap when an edit moves the tap's line
+  (DESIGN D23). `Round.carry` looks through the screen it was tapped on for a tap at the same
+  `Hotspot.site` (the id without its line and column): one with the same label moves the mark,
+  one without is `Unplaced("one tap could be it: …")`, and more than one is `Unplaced`
+  with the count. None is `Retired`, as before.
+- `Carried.frame`, the frame a mark is in this round (the raised frame when not recorded), and
+  `Carried.tap`, the tap it was last seen after. Both are optional in the JSON, so a placement
+  or work item written before 0.5.12 reads as before.
+- `tapsOf` reads the tap of a mark that does not record it from the round it was raised on;
+  `carry` and `carryAll` take it as `tap` and `tapOf`. Work items say `frame` and `tap`, and
+  take the image from the frame the mark is in now.
+
 ## 0.5.11
 
 - The after axis (`FrameKey.afterAxis`): a frame captured after a tap that changes the screen

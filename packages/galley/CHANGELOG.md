@@ -4,6 +4,10 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.12
+
+No change; released with 0.5.12.
+
 ## 0.5.11
 
 - After-states (DESIGN D23): for every tap that changes the screen in place (a dialog, a sheet,

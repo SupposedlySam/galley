@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.12
+
+- A push carries a mark on the screen after a tap to that tap's new screen when its line
+  moved (DESIGN D23), reading the tap from the round the mark was raised on. No schema change.
+
 ## 0.5.11
 
 No change; released with 0.5.11.
