@@ -19,7 +19,7 @@ Hosting costs money and mails real people: both are the owner's to decide.
 ## 1. Write the bundle
 
 ```sh
-dart run galley_cli:galley bundle ../galley-server     # linux_amd64; --platform linux_arm64
+dart run galley_cli:galley bundle ../galley-server     # linux-x64; or --platform linux-arm64
 ```
 
 The directory must be new or empty. It holds zonai's release build of Galley's tables, rules
@@ -127,11 +127,11 @@ dart run galley_cli:galley invite reviewer@example.com
 ```
 
 `/version` says which release of Galley is running (`{"galley": "0.5.1"}`), and the bundle's
-`bundle.json` says the same of the bundle. `/status` names each part a sign-in needs, zonai and the relay, with what is wrong with it,
-and answers 503 when anything is. zonai answers a code sent even when the relay refused it, so
-this is where a dead relay shows. The code arrives by mail. If none does, `fly logs` says why
-the relay refused it. `link` and
-`invite` print the canvas's link for reviewers.
+`bundle.json` says the same of the bundle. `/status` names each part a sign-in needs, zonai and
+the relay, with what is wrong with it, and answers 503 when anything is. zonai answers a code
+sent even when the relay refused it, so this is where a dead relay shows. The code arrives by
+mail. If none does, `fly logs` says why the relay refused it. `link` and `invite` print the
+canvas's link for reviewers.
 
 Check that the client header cannot be forged. Ask for codes for an address nobody invited,
 naming another client, and see that the server limits you anyway. No mail is sent: the address
@@ -158,9 +158,9 @@ naming `203.0.113.9` and then `198.51.100.7`, were each 429 at once.
 
 Write a new bundle into a new directory with the new release, copy `fly.toml` in, and run
 `fly deploy --ha=false --remote-only` from there. The data is on the volume and stays. zonai
-applies the new bundle's migrations when it starts. `curl https://my-galley.fly.dev/version` names the
-new release once the machine runs it. A server older than 0.5.1 has no `/version`: its
-canvas answers that path instead.
+applies the new bundle's migrations when it starts. `curl https://my-galley.fly.dev/version`
+names the new release once the machine runs it. A server older than 0.5.1 has no `/version`:
+its canvas answers that path instead.
 
 ## No dashboard
 
@@ -173,8 +173,8 @@ Galley's clients make, and never a superuser's sign-in, whose token would pass e
 
 - The `linux-x64` bundle of 0.4.0 runs on Fly (2026-11-29): `/readyz` was ok, `/status` was
   503 for the missing relay alone, `/` was the canvas, and the limit held against a forged
-  header. 0.5.0's replaced it there the same day, and `/readyz` was ok. A sign-in, a push and a review on it have not been tried, since it has no relay
-  yet. The `linux-arm64` bundle holds arm64 executables, and has not been run (DESIGN D19).
+  header. 0.5.0's replaced it there the same day, and `/readyz` was ok. A sign-in, a push
+  and a review on it have not been tried, since it has no relay yet. The `linux-arm64` bundle holds arm64 executables, and has not been run (DESIGN D19).
 - Backups are Fly's daily snapshots of the volume, and nothing else.
 - Only an owner in `GALLEY_OWNERS` makes a galley. An owner can still fill the disk: there
   is no quota on rounds (DESIGN D15).

@@ -57,7 +57,7 @@ A galley can live on a Galley server instead (DESIGN D15). Its commands:
 
 ```sh
 dart run galley_cli:galley host [--port 8090] [--data <dir>] [--owner you@example.com] [--web <dir>]
-dart run galley_cli:galley bundle <dir> [--platform linux_amd64|linux_arm64] [--web <dir>]
+dart run galley_cli:galley bundle <dir> [--platform linux-x64|linux-arm64] [--web <dir>]
 dart run galley_cli:galley login <url> --email you@example.com
 dart run galley_cli:galley link <url> (--create '<name>' | --galley <id>) [--alias <name>]
 dart run galley_cli:galley push [--resume]

@@ -15,5 +15,5 @@ cannot tell you that a page stopped making sense; a reader can.
 | `packages/galley_cli/README.md` | 2026-11-26 | 0.3.8 | |
 | `packages/galley_web/README.md` | 2026-11-26 | written then | |
 | `docs/RELEASING.md` | 2026-11-26 | written then | |
-| `docs/HOSTING.md` | 2026-11-29 | rewritten for 0.4.0 | zonai's bundle; not yet run on a Linux host |
+| `docs/HOSTING.md` | 2026-11-29 | 0.5.1 | `/version` added; the platform names in step 1 were stale (`linux_amd64`) |
 | `packages/galley_server/README.md` | 2026-11-29 | rewritten for 0.4.0 | |

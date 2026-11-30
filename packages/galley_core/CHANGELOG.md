@@ -4,7 +4,7 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
-## Unreleased
+## 0.5.1
 
 - `galleyVersion`, the release every package shares, kept equal to each `pubspec.yaml` by a
   test (DESIGN D8).

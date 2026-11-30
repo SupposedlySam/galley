@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.1
+
+- No changes. Released with `galley_front` 0.5.1, which says which release is running
+  (`GET /version`).
+
 ## 0.5.0
 
 A minor release: the judge's API changed (DESIGN D8).
