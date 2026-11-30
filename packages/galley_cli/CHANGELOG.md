@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.4 (unreleased)
+
+- The preview is in the page's address, so it can be copied as a link: `?preview=<frame
+  key>&round=<n>`, kept as the preview moves and removed when it closes. A link opens the
+  preview on its frame. A link made in an earlier round opens the same frame in the latest one
+  and says so. A frame the round does not have, or a link that cannot be read, stays on the
+  board and says why (DESIGN D21).
+
 ## 0.5.3
 
 - The canvas has a **preview**: a round clicked through as the app, from a frame's play button,

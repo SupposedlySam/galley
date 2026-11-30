@@ -9,6 +9,7 @@ import 'package:galley_web/src/compare.dart';
 import 'package:galley_web/src/composer.dart';
 import 'package:galley_web/src/frame_tile.dart';
 import 'package:galley_web/src/marks.dart';
+import 'package:galley_web/src/page_address.dart';
 import 'package:galley_web/src/side_panel.dart';
 import 'package:galley_web/src/toolbar.dart';
 import 'package:galley_web/src/widget_choice.dart';
@@ -36,7 +37,9 @@ Future<CanvasModel> pumpCanvas(
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final model = CanvasModel(api, reviewer: reviewer, now: () => DateTime.utc(2026, 11, 26));
-  await tester.pumpWidget(GalleyCanvasApp(model: model));
+  await tester.pumpWidget(
+    GalleyCanvasApp(model: model, address: MemoryPageAddress(Uri.parse('http://galley.test/'))),
+  );
   await tester.pump();
   // The zoom readout follows a fit made during layout one frame late.
   await tester.pump();

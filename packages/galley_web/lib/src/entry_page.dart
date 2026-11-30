@@ -1,15 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
+import 'page_address.dart';
 import 'server_entry.dart';
 
 /// The canvas of a galley on a server: the way in, then the galley.
 class ServerCanvasApp extends StatefulWidget {
-  /// The app over [entry].
-  const ServerCanvasApp({super.key, required this.entry});
+  /// The app over [entry], at [address].
+  const ServerCanvasApp({super.key, required this.entry, required this.address});
 
   /// The steps in.
   final ServerEntry entry;
+
+  /// The page's address, for the canvas once signed in: signing in is done on the page, so a
+  /// link to a preview is still in the address when the galley is shown.
+  final PageAddress address;
 
   @override
   State<ServerCanvasApp> createState() => _ServerCanvasAppState();
@@ -29,7 +34,11 @@ class _ServerCanvasAppState extends State<ServerCanvasApp> {
         listenable: widget.entry,
         builder: (context, _) => switch (widget.entry.step) {
           // Keyed by the model, so a new sign-in is a new page that loads its own galley.
-          Entered(:final canvas) => CanvasPage(key: ObjectKey(canvas), model: canvas),
+          Entered(:final canvas) => CanvasPage(
+            key: ObjectKey(canvas),
+            model: canvas,
+            address: widget.address,
+          ),
           final step => Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),

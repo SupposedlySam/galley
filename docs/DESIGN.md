@@ -1261,6 +1261,23 @@ halves: capture records what a tap does, and the canvas plays it back.
   selected comment's frame, or else on the frame nearest the middle of the view. A comment's
   thread has a button that opens its frame. "Board" or `Esc` goes back, and the board is
   centred on the frame the preview was showing, not the one it opened on.
+- **The address is a link to what is shown** (since 0.5.4). The open preview is in the page's
+  query, as `preview=<frame key>&round=<n>`, kept in step as the preview moves and removed
+  when it closes. Every other parameter (`by`, `galley`) is kept. A link is followed once,
+  when the round is first shown, and is said when it cannot be followed as written:
+  - made in an earlier round: the same frame opens in the latest round, since a key names one
+    frame in every round (D5), and a snackbar says which round the link was made in;
+  - to a frame the round does not have, or not readable: the board, and a snackbar says why.
+    Opening the board in silence would read as a link to the board.
+
+  The address is replaced (`history.replaceState`, with the entry's state kept), not pushed.
+  Flutter's web engine owns the history: it tags its entry through `history.state`, steps
+  back past any entry it did not tag, and builds the addresses it writes from the live query,
+  so the canvas's query survives the engine's writes (the engine's `history.dart` and
+  `url_strategy.dart`, Flutter 3.50). Rejected: an entry per tap so the browser's back button
+  steps through the preview. The engine would step past those entries. The preview's own Back
+  does that. The page reads and writes the address through an interface (`PageAddress`), so it
+  is tested without a browser.
 - **Two tools, as on the board.** *Interact* (`V`) taps. *Comment* (`C`) pins a comment, using
   the same composer as the board (D20). The hotspot layer is left out while Comment is in hand,
   so a click lands on the frame. A pin is clickable over the hotspots.
@@ -1295,7 +1312,6 @@ halves: capture records what a tap does, and the canvas plays it back.
   how it is carried forward. That needs its own decision, and nothing here pretends to scroll.
 - **What a tap that changes the screen shows.** A dialog or a sheet is recorded as
   `ChangesHere`, and is not captured as a frame of its own.
-- **Deep links.** The preview is not in the page's URL, so it cannot be linked to.
 - **The determinism check compares what can be tapped, and not where a tap leads.** Since
   0.5.4, two renders whose targets differ (one only in one render, or a label or a place that
   changed) make the frame an error, as differing pixels do: the taps are followed on the first

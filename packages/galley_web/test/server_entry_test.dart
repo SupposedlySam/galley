@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:galley_core/galley_core.dart';
 import 'package:galley_server/galley_server.dart';
 import 'package:galley_web/src/entry_page.dart';
+import 'package:galley_web/src/page_address.dart';
 import 'package:galley_web/src/server_entry.dart';
 import 'package:galley_web/src/session_store.dart';
 import 'package:material_ui/material_ui.dart';
@@ -219,7 +220,12 @@ void main() {
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final store = MemorySessionStore();
-      await tester.pumpWidget(ServerCanvasApp(entry: entryOf(store)));
+      await tester.pumpWidget(
+        ServerCanvasApp(
+          entry: entryOf(store),
+          address: MemoryPageAddress(Uri.parse('http://galley.test/?galley=g1')),
+        ),
+      );
       await tester.pump();
       expect(find.text('Mail me a code'), findsOneWidget);
 

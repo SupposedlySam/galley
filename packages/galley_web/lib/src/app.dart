@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'board_view.dart';
 import 'canvas_model.dart';
 import 'canvas_view.dart';
+import 'page_address.dart';
 import 'preview.dart';
 import 'preview_model.dart';
 import 'side_panel.dart';
@@ -12,14 +13,17 @@ import 'toolbar.dart';
 
 /// The canvas: the latest round on a board, and a panel for comments and their threads.
 class GalleyCanvasApp extends StatelessWidget {
-  /// The canvas of [model].
-  const GalleyCanvasApp({super.key, required this.model});
+  /// The canvas of [model], at [address].
+  const GalleyCanvasApp({super.key, required this.model, required this.address});
 
   /// What it shows.
   final CanvasModel model;
 
+  /// The page's address, which a link to the preview is read from and kept in.
+  final PageAddress address;
+
   @override
-  Widget build(BuildContext context) => galleyApp(CanvasPage(model: model));
+  Widget build(BuildContext context) => galleyApp(CanvasPage(model: model, address: address));
 }
 
 /// The canvas's app around [home]: its title and theme, the same for a galley on this machine
@@ -48,11 +52,15 @@ const accent = Color(0xFF0D99FF);
 
 /// The toolbar over the board beside the panel, or why there is nothing to show.
 class CanvasPage extends StatefulWidget {
-  /// The page for [model].
-  const CanvasPage({super.key, required this.model});
+  /// The page for [model], at [address].
+  const CanvasPage({super.key, required this.model, required this.address});
 
   /// What it shows.
   final CanvasModel model;
+
+  /// The page's address. The preview open is kept in it, so the address is a link to what is
+  /// shown, and a link to a preview opens it (DESIGN D21).
+  final PageAddress address;
 
   @override
   State<CanvasPage> createState() => _CanvasPageState();
@@ -66,9 +74,14 @@ class _CanvasPageState extends State<CanvasPage> {
   /// The preview open (DESIGN D21), or null for the board.
   PreviewSession? _preview;
 
+  /// Whether the address's link has been followed: once, when the first round is shown. After
+  /// that the address follows the page.
+  bool _followed = false;
+
   @override
   void initState() {
     super.initState();
+    widget.model.addListener(_modelChanged);
     widget.model.load();
     // On the keyboard itself, not a Focus widget: once a field lets go of focus, the primary
     // focus is the route's scope, above any Focus this page could put round the board, so a
@@ -79,6 +92,7 @@ class _CanvasPageState extends State<CanvasPage> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_key);
+    widget.model.removeListener(_modelChanged);
     _preview?.dispose();
     _view.dispose();
     _transform.dispose();
@@ -95,8 +109,10 @@ class _CanvasPageState extends State<CanvasPage> {
         _preview?.dispose();
         // A comment half placed belongs to the frame it was placed on: moving drops it.
         _preview = PreviewSession(shown.n, shown.round.frames, frame)
-          ..addListener(_view.cancelDraft);
+          ..addListener(_view.cancelDraft)
+          ..addListener(_keepAddress);
       });
+      _keepAddress();
     }
   }
 
@@ -109,8 +125,63 @@ class _CanvasPageState extends State<CanvasPage> {
     _view.cancelDraft();
     setState(() => _preview = null);
     preview.dispose();
+    _keepAddress();
     // The board is built afresh, and fits itself as it is laid out: show the frame after that.
     WidgetsBinding.instance.addPostFrameCallback((_) => _board.currentState?.showFrame(at));
+  }
+
+  void _modelChanged() {
+    final state = widget.model.state;
+    // Loading: the address keeps the link until there is a round to follow it in.
+    if (state is! Shown) return;
+    if (!_followed) {
+      _followed = true;
+      _follow(state);
+    }
+    // A new round shown drops a preview of the last one (_previewOf), and the address with it.
+    _keepAddress();
+  }
+
+  /// Opens the preview the address links to, in [shown]; or says why it cannot.
+  ///
+  /// A frame key names the same frame in every round (DESIGN D5), so a link made in an earlier
+  /// round opens that frame in this one, and says so. A frame this round does not have stays
+  /// on the board, and says so: not opening it in silence, which would read as a link to the
+  /// board.
+  void _follow(Shown shown) {
+    final String? said;
+    switch (PreviewLink.of(widget.address.uri)) {
+      case NoPreviewLink():
+        said = null;
+      case UnreadableLink(:final reason):
+        said = 'This link\'s preview could not be read: $reason';
+      case LinkedFrame(:final round, :final frame):
+        if (!shown.round.frames.any((f) => f.record.key == frame)) {
+          said = 'This link is to a frame round ${shown.n} does not have: $frame';
+        } else {
+          _openPreview(frame);
+          said = round == shown.n
+              ? null
+              : 'This link was made in round $round. This is the same frame in round '
+                    '${shown.n}, the latest.';
+        }
+    }
+    if (said != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(said), duration: const Duration(seconds: 8)));
+    }
+  }
+
+  /// Puts the preview open, or none, in the page's address, keeping every other parameter.
+  void _keepAddress() {
+    if (widget.model.state case final Shown shown) {
+      final now = widget.address.uri;
+      final next = switch (_previewOf(shown)) {
+        final p? => PreviewLink.to(now, n: p.n, frame: p.current.record.key),
+        null => PreviewLink.without(now),
+      };
+      if (next != now) widget.address.replace(next);
+    }
   }
 
   /// The preview of [shown], when one is open on it. One opened on an earlier round is not:

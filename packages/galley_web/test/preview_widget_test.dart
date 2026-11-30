@@ -9,6 +9,7 @@ import 'package:galley_web/src/composer.dart';
 import 'package:galley_web/src/frame_tile.dart';
 import 'package:galley_web/src/hotspot_layer.dart';
 import 'package:galley_web/src/marks.dart';
+import 'package:galley_web/src/page_address.dart';
 import 'package:galley_web/src/preview.dart';
 import 'package:galley_web/src/side_panel.dart';
 import 'package:galley_web/src/toolbar.dart';
@@ -20,6 +21,9 @@ import 'support.dart';
 // commented on, over a round of two screens.
 
 /// home on both phones and both platforms; settings on the Pixel 7 alone, on both platforms.
+/// The page the canvas is at in these tests, before any preview.
+final page = Uri.parse('http://galley.test/?by=Owner');
+
 FrameKey home({DeviceProfile? on, String platform = 'android'}) =>
     keyOf('home', on ?? pixel7, more: {'platform': platform});
 FrameKey settings({String platform = 'android'}) =>
@@ -63,13 +67,16 @@ FakeGalley apiOf({bool withHotspots = true, List<Mark> marks = const []}) {
   return api;
 }
 
-Future<CanvasModel> pumpCanvas(WidgetTester tester, FakeGalley api) async {
+/// The canvas over [api], at [address] (a page with `?by=Owner` and nothing else unless said).
+Future<CanvasModel> pumpCanvas(WidgetTester tester, FakeGalley api, {PageAddress? address}) async {
   tester.view
     ..physicalSize = const Size(1600, 1000 + CanvasToolbar.height)
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final model = CanvasModel(api, reviewer: 'Owner', now: () => DateTime.utc(2026, 11, 30));
-  await tester.pumpWidget(GalleyCanvasApp(model: model));
+  await tester.pumpWidget(
+    GalleyCanvasApp(model: model, address: address ?? MemoryPageAddress(page)),
+  );
   await tester.pump();
   await tester.pump();
   expect(model.state, isA<Shown>(), reason: 'the canvas loaded');
@@ -414,5 +421,127 @@ void main() {
     expect((model.state as Shown).n, 2);
     expect(find.byType(PreviewView), findsNothing);
     expect(find.byType(BoardView), findsOneWidget);
+  });
+
+  group('the address', () {
+    /// The page linking to [key] in round [n], as the canvas writes it.
+    Uri linkTo(FrameKey key, {int n = 1}) => PreviewLink.to(page, n: n, frame: key);
+
+    /// What the snack bar says, or null.
+    String? said(WidgetTester tester) => switch (find.byType(SnackBar).evaluate()) {
+      final e when e.isEmpty => null,
+      final e => ((e.single.widget as SnackBar).content as Text).data,
+    };
+
+    testWidgets('follows the preview: opened, moved, varied, closed; keeping the rest', (
+      tester,
+    ) async {
+      final address = MemoryPageAddress(page);
+      await pumpCanvas(tester, apiOf(), address: address);
+      expect(address.replaced, isEmpty, reason: 'the board, as linked: nothing to write');
+
+      await preview(tester, home());
+      await tapHotspot(tester, 'go#0');
+      await choose(tester, 'platform', 'ios');
+      await tester.tap(find.byKey(const ValueKey('preview close')));
+      await tester.pump();
+
+      expect(address.replaced, [
+        linkTo(home()),
+        linkTo(settings()),
+        linkTo(settings(platform: 'ios')),
+        page,
+      ]);
+    });
+
+    testWidgets('a link opens the preview on its frame', (tester) async {
+      final address = MemoryPageAddress(linkTo(home(on: small, platform: 'ios')));
+      await pumpCanvas(tester, apiOf(), address: address);
+
+      expect(find.byType(PreviewView), findsOneWidget);
+      expect(shownKey(tester), home(on: small, platform: 'ios'));
+      expect(said(tester), isNull);
+      expect(address.replaced, isEmpty, reason: 'it already says what is shown');
+
+      // And clicks on from there, as one opened from the board does.
+      await tapHotspot(tester, 'go#0');
+      expect(address.uri, linkTo(settings(platform: 'ios')));
+    });
+
+    testWidgets('a link made in an earlier round opens the frame in this one, and says so', (
+      tester,
+    ) async {
+      final api = FakeGalley(roundsList: [1, 2], files: apiOf().files);
+      final address = MemoryPageAddress(linkTo(home(), n: 1));
+      await pumpCanvas(tester, api, address: address);
+
+      expect(shownKey(tester), home());
+      expect(
+        said(tester),
+        'This link was made in round 1. This is the same frame in round 2, '
+        'the latest.',
+      );
+      expect(address.uri, linkTo(home(), n: 2), reason: 'the address says what is shown');
+    });
+
+    testWidgets('a link to a frame the round does not have stays on the board, and says so', (
+      tester,
+    ) async {
+      final gone = keyOf('checkout', pixel7, more: {'platform': 'android'});
+      final address = MemoryPageAddress(linkTo(gone));
+      await pumpCanvas(tester, apiOf(), address: address);
+
+      expect(find.byType(PreviewView), findsNothing);
+      expect(find.byType(BoardView), findsOneWidget);
+      expect(said(tester), 'This link is to a frame round 1 does not have: $gone');
+      expect(address.uri, page);
+    });
+
+    testWidgets('a link it cannot read stays on the board, and says why', (tester) async {
+      final address = MemoryPageAddress(Uri.parse('$page&preview=home&round=1'));
+      await pumpCanvas(tester, apiOf(), address: address);
+
+      expect(find.byType(PreviewView), findsNothing);
+      expect(said(tester), startsWith("This link's preview could not be read: "));
+      expect(said(tester), contains('is not axis=value'));
+      expect(address.uri, page);
+    });
+
+    testWidgets('is followed once: a round read again does not reopen a preview closed', (
+      tester,
+    ) async {
+      final address = MemoryPageAddress(linkTo(home()));
+      final model = await pumpCanvas(tester, apiOf(), address: address);
+      await tester.tap(find.byKey(const ValueKey('preview close')));
+      await tester.pump();
+      expect(address.uri, page);
+
+      await model.load();
+      await tester.pump();
+      expect(find.byType(PreviewView), findsNothing);
+    });
+
+    testWidgets('drops the preview when a new round drops it', (tester) async {
+      final rounds = [1];
+      final api = FakeGalley(roundsList: rounds, files: apiOf().files);
+      final address = MemoryPageAddress(page);
+      final model = await pumpCanvas(tester, api, address: address);
+      await preview(tester, home());
+      expect(address.uri, linkTo(home()));
+
+      // Read again, while loading: the address keeps the preview until the round is shown.
+      final loading = model.load();
+      expect(model.state, isA<Loading>());
+      expect(address.uri, linkTo(home()));
+      await loading;
+      await tester.pump();
+      expect(address.uri, linkTo(home()), reason: 'the same round keeps the preview');
+
+      rounds.add(2);
+      await model.load();
+      await tester.pump();
+      expect(find.byType(PreviewView), findsNothing);
+      expect(address.uri, page);
+    });
   });
 }

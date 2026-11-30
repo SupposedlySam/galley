@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import 'src/app.dart';
+import 'src/browser_page_address.dart';
 import 'src/browser_session_store.dart';
 import 'src/canvas_model.dart';
 import 'src/entry_page.dart';
@@ -28,12 +29,14 @@ void main() {
               ServedGalley(client, Uri.base),
               reviewer: Uri.base.queryParameters['by'] ?? '',
             ),
+            address: const BrowserPageAddress(),
           )
         : ServerCanvasApp(
             entry: ServerEntry(
               ServerDoor(ZonaiConnection(serverOf(Uri.base), client: client), galley),
               const BrowserSessionStore(),
             ),
+            address: const BrowserPageAddress(),
           ),
   );
 }
