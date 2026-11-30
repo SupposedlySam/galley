@@ -291,6 +291,35 @@ void main() {
     expect(out, isNot(contains('each error frame failed its test')));
   });
 
+  // Asked by the first adopting app, after a push printed only the test runner's "No tests
+  // ran" (its process was killed while the test loaded, so nothing was decided). Pack had this
+  // case tested and push did not: a render with no round is refused with exit 1, and nothing
+  // is begun on the server.
+  test('a push whose test ran nothing is refused, begins no round, and the next push renders '
+      'again', () async {
+    server.user('empty@example.com');
+    final rendering = _Rendering()
+      ..exit = 79
+      ..writes = false;
+    final owner = machine('empty', renderer: rendering);
+    expect(await owner.run(['login', url, '--email', 'empty@example.com']), 0);
+    expect(await owner.run(['link', url, '--create', 'Empty', '--alias', 'E']), 0);
+    expect(await owner.run(['push']), 1);
+    expect(
+      '${owner.err}',
+      contains('the render did not finish: the galley test exited 79 and wrote no index.json'),
+    );
+    expect('${owner.out}', isNot(contains('Pushing')));
+    expect(server.rounds, isEmpty, reason: 'no round was begun for it');
+
+    rendering
+      ..exit = 0
+      ..writes = true;
+    expect(await owner.run(['push']), 0, reason: '${owner.err}');
+    expect(rendering.renders, 2);
+    expect(server.rounds.map((r) => (r.number, r.finished)), [(1, true)]);
+  });
+
   test('a push that stopped keeps its render, and --resume sends it without rendering '
       'again', () async {
     server.user('resumer@example.com');
@@ -350,10 +379,17 @@ final class _Rendering implements RoundRenderer {
   /// What the galley test exits with.
   var exit = 0;
 
+  /// Whether it writes a round; false for a test that ran nothing.
+  var writes = true;
+
   @override
   Future<int> render(String outDir) async {
     renders++;
-    writeRoundAt(outDir);
+    if (writes) {
+      writeRoundAt(outDir);
+    } else {
+      Directory(outDir).createSync(recursive: true);
+    }
     return exit;
   }
 }
