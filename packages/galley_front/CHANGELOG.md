@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.5
+
+- **A server's bare address says how a galley opens.** The canvas reads `galley serve`'s API at
+  `/api` whenever its address has no `?galley=<id>`, and the front door answered that with the
+  canvas's `index.html`, so a reviewer who typed the server's address read "answered 200, not
+  JSON". `/api` and every path under it are now a 404 in JSON, saying a galley here opens from
+  the link its owner sent. Not built: listing a signed-in reviewer's galleys at the bare address.
+
 ## 0.5.4
 
 - No changes. Released with `galley` 0.5.4 and `galley_cli` 0.5.4.
