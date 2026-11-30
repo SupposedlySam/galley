@@ -4,6 +4,10 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.6
+
+No change; released with 0.5.6.
+
 ## 0.5.5
 
 - **A server's bare address says how a galley opens.** The canvas reads `galley serve`'s API at

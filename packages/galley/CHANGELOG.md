@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.6
+
+- **A tap that changes only what is out of view reads "changes here"**, not "stays here". A
+  row at the foot of the view that opens a part below it changes no pixel in view; the
+  preview now compares the app's recorded widgets as well as the pixels (DESIGN D21).
+
 ## 0.5.5
 
 No change; released with 0.5.5.
