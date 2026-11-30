@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.4 (unreleased)
+
+- A frame whose two renders find different things to tap (one only in one render, or a label
+  or a place that changed) is an error naming the target, as a pixel difference is (DESIGN
+  D21).
+
 ## 0.5.3
 
 - A frame's record lists its **hotspots**: each place the app's semantics offer a tap, with its

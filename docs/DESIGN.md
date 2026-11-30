@@ -1296,8 +1296,11 @@ halves: capture records what a tap does, and the canvas plays it back.
 - **What a tap that changes the screen shows.** A dialog or a sheet is recorded as
   `ChangesHere`, and is not captured as a frame of its own.
 - **Deep links.** The preview is not in the page's URL, so it cannot be linked to.
-- **The determinism check does not compare hotspots.** Two renders that differ only in where a
-  tap leads pass it.
+- **The determinism check compares what can be tapped, and not where a tap leads.** Since
+  0.5.4, two renders whose targets differ (one only in one render, or a label or a place that
+  changed) make the frame an error, as differing pixels do: the taps are followed on the first
+  render's targets. Each tap is followed once, so a tap that leads to a different place each
+  time is not caught.
 - **A tap is assumed to lead to the same place on every device, text size, theme and
   language.** This is not checked. A button that leads elsewhere only in one language would show
   the first lead found.

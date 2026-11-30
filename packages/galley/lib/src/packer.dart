@@ -12,6 +12,7 @@ import 'fonts.dart';
 import 'frames.dart';
 import 'host.dart';
 import 'provenance_reader.dart';
+import 'hotspots.dart';
 import 'render.dart';
 
 /// Declares one test per frame of [host], and writes the round when `GALLEY_OUT` is set.
@@ -196,8 +197,26 @@ String? mismatchOf(RenderOutcome a, RenderOutcome b, double pixelRatio) {
       }
     }
   }
+  // What can be tapped comes from the semantics, not the widget tree, so a label or an action
+  // that changes between builds shows in neither of the comparisons above. A tap is followed on
+  // the first render's targets (DESIGN D21), so they must be the targets every render has.
+  // Not compared: where each tap leads, which is followed once (HotspotExplorer).
+  if ((a.targets, b.targets) case (final xa?, final xb?)) {
+    for (var i = 0; i < xa.length || i < xb.length; i++) {
+      if (i >= xa.length || i >= xb.length) {
+        final extra = i < xa.length ? xa[i] : xb[i];
+        return 'found different things to tap twice: only one render has ${_target(extra)}';
+      }
+      if (_target(xa[i]) != _target(xb[i])) {
+        return 'found different things to tap twice: ${_target(xa[i])} then ${_target(xb[i])}';
+      }
+    }
+  }
   return null;
 }
+
+String _target(TapTarget t) =>
+    '${t.id} at ${_rect(t.rect)}${t.label == null ? '' : ' "${t.label}"'}';
 
 /// The line printed at the end of a round: how many frames rendered, and where they went.
 ///

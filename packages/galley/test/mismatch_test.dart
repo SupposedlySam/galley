@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:galley/src/capture.dart';
+import 'package:galley/src/hotspots.dart';
 import 'package:galley/src/packer.dart';
 import 'package:galley/src/render.dart';
 import 'package:galley_core/galley_core.dart';
@@ -33,14 +34,19 @@ FrameTree _tree({String label = 'a'}) => FrameTree(
   ],
 );
 
-RenderOutcome _outcome(FramePixels pixels, FrameTree tree) => RenderOutcome(
-  errors: const [],
-  frozen: false,
-  landing: LandedAt(Uri.parse('/')),
-  findings: const [],
-  tree: tree,
-  pixels: pixels,
-);
+RenderOutcome _outcome(FramePixels pixels, FrameTree tree, {List<TapTarget>? targets}) =>
+    RenderOutcome(
+      errors: const [],
+      frozen: false,
+      landing: LandedAt(Uri.parse('/')),
+      findings: const [],
+      tree: tree,
+      pixels: pixels,
+      targets: targets,
+    );
+
+TapTarget _tap(String id, {double top = 0, String? label}) =>
+    TapTarget(id: id, rect: LogicalRect(0, top, 4, 2), label: label);
 
 void main() {
   group('digest', () {
@@ -104,5 +110,37 @@ void main() {
       mismatchOf(_outcome(_pixels(), _tree()), _outcome(big, _tree()), 1),
       contains('4×4 then 8×4'),
     );
+  });
+
+  group('what can be tapped', () {
+    RenderOutcome with_(List<TapTarget> targets) => _outcome(_pixels(), _tree(), targets: targets);
+
+    test('the same targets do not mismatch', () {
+      final targets = [_tap('a#0', label: 'Go'), _tap('a#1', top: 2)];
+      expect(mismatchOf(with_(targets), with_([...targets]), 1), isNull);
+    });
+
+    test('a target in one render only is a mismatch, naming it', () {
+      expect(
+        mismatchOf(with_([_tap('a#0')]), with_([_tap('a#0'), _tap('a#1', top: 2)]), 1),
+        'found different things to tap twice: only one render has a#1 at (0.0, 2.0) 4.0×2.0',
+      );
+    });
+
+    test('a label or a place that changes is a mismatch', () {
+      expect(
+        mismatchOf(with_([_tap('a#0', label: 'Go 1')]), with_([_tap('a#0', label: 'Go 2')]), 1),
+        contains('"Go 1" then a#0 at (0.0, 0.0) 4.0×2.0 "Go 2"'),
+      );
+      expect(
+        mismatchOf(with_([_tap('a#0')]), with_([_tap('a#0', top: 1)]), 1),
+        contains('then a#0 at (0.0, 1.0)'),
+      );
+    });
+
+    test('a render with no targets read is not compared', () {
+      // Targets are null when a render erred, and that render's errors already say so.
+      expect(mismatchOf(_outcome(_pixels(), _tree()), with_([_tap('a#0')]), 1), isNull);
+    });
   });
 }
