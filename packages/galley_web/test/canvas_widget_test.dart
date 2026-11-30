@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:galley_core/galley_core.dart';
@@ -60,8 +61,11 @@ BoardViewState boardOf(WidgetTester tester) => tester.state<BoardViewState>(find
 List<FrameTile> tiles(WidgetTester tester) =>
     tester.widgetList<FrameTile>(find.byType(FrameTile)).toList();
 
-/// What [finder] finds on the board's frames, not in the side panel.
-Finder onTiles(Finder finder) => find.descendant(of: find.byType(FrameTile), matching: finder);
+/// What [finder] finds on the board's frames and their pins, not in the side panel.
+Finder onTiles(Finder finder) => find.descendant(
+  of: find.byWidgetPredicate((w) => w is FrameTile || w is FramePins),
+  matching: finder,
+);
 
 /// Moves the view to [key] at full size, as "Show on board" does.
 Future<void> showFrame(WidgetTester tester, FrameKey key) async {
@@ -562,6 +566,37 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('filter resolved')));
       await tester.pump();
       expect(listed(tester), ['done']);
+    });
+
+    testWidgets('are drawn whole, over every frame, at the overview zoom', (tester) async {
+      // Fitted, a pin's 24 screen pixels are over a hundred of the frame's: the first adopter's
+      // pin at a frame's top-left corner showed as a half circle, cut by the frame's screen.
+      await pumpCanvas(tester, apiOf([buttonMark('a', _home)]));
+      expect(boardOf(tester).scale, lessThan(BoardViewState.thumbnailBelow));
+      final pin = onTiles(find.byType(PinDot));
+      expect(pin, findsOneWidget);
+
+      // Nothing between the pin and the board's zoom clips it.
+      final clips = <String>[];
+      for (RenderObject? r = tester.renderObject(pin); r is! RenderTransform; r = r.parent) {
+        if (r == null) fail('the pin is not on the board');
+        if (r is RenderClipRect ||
+            r is RenderClipRRect ||
+            r is RenderClipOval ||
+            r is RenderClipPath ||
+            (r is RenderStack && r.clipBehavior != Clip.none) ||
+            (r is RenderFlex && r.clipBehavior != Clip.none)) {
+          clips.add(r.runtimeType.toString());
+        }
+      }
+      expect(clips, isEmpty);
+
+      // And it is painted after every frame, so a neighbour drawn later cannot cover it.
+      final order = tester.allElements.toList();
+      final pinAt = order.indexOf(pin.evaluate().single);
+      final framesAt = [for (final e in find.byType(FrameTile).evaluate()) order.indexOf(e)];
+      expect(framesAt, hasLength(_keys.length));
+      expect(framesAt.every((f) => f < pinAt), isTrue, reason: 'frames at $framesAt, pin $pinAt');
     });
 
     testWidgets('of a closed comment is drawn while its thread is open', (tester) async {

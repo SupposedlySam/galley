@@ -33,6 +33,7 @@ class FrameTile extends StatefulWidget {
     required this.onOpen,
     this.onPreview,
     this.overlay,
+    this.pinsApart = false,
   });
 
   /// Which frame, and where.
@@ -65,6 +66,10 @@ class FrameTile extends StatefulWidget {
 
   /// Drawn over the screen, under the pins so they stay clickable: the preview's hotspots.
   final Widget? overlay;
+
+  /// Whether its pins are drawn apart from it, by whoever lays it out ([FramePins]). The board
+  /// does, after every frame, so a pin that overhangs this frame is not under the next one.
+  final bool pinsApart;
 
   @override
   State<FrameTile> createState() => _FrameTileState();
@@ -105,32 +110,51 @@ class _FrameTileState extends State<FrameTile> {
     return SizedBox(
       width: screen.width + 2 * Board.bezel,
       height: Board.tileLabel + screen.height + 2 * Board.bezel,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(height: Board.tileLabel, child: _caption(waiting, pins.length - waiting)),
-          // The rim is drawn inside the bezel, not around it: a border adds its width to the
-          // padding, and at `Board.bezel` of padding the tile came out 2 pixels larger than its
-          // box. Observed in a widget test: the column overflowed by 2, and the screen was
-          // squeezed to 409 of its 411 pixels, so a click landed off the tree's coordinates.
-          Container(
-            padding: const EdgeInsets.all(Board.bezel - _rim),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1E1E1E),
-              borderRadius: BorderRadius.circular(Board.bezel * 2),
-              border: Border.all(color: const Color(0xFFBDBDBD), width: _rim),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(Board.bezel),
-              child: SizedBox(
-                width: screen.width,
-                height: screen.height,
-                child: _screen(pins, waiting),
-              ),
-            ),
-          ),
-        ],
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [_tile(pins, waiting), if (!widget.pinsApart) _pinsOver()],
       ),
+    );
+  }
+
+  /// Its pins, over its screen and outside the screen's clip ([FramePins]).
+  Widget _pinsOver() => Positioned(
+    left: Board.bezel,
+    top: Board.tileLabel + Board.bezel,
+    width: widget.tile.screen.width,
+    height: widget.tile.screen.height,
+    child: FramePins(
+      tile: widget.tile,
+      model: widget.model,
+      shown: widget.shown,
+      view: widget.view,
+      scale: widget.scale,
+    ),
+  );
+
+  Widget _tile(List<PlacedMark> pins, int waiting) {
+    final screen = widget.tile.screen;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(height: Board.tileLabel, child: _caption(waiting, pins.length - waiting)),
+        // The rim is drawn inside the bezel, not around it: a border adds its width to the
+        // padding, and at `Board.bezel` of padding the tile came out 2 pixels larger than its
+        // box. Observed in a widget test: the column overflowed by 2, and the screen was
+        // squeezed to 409 of its 411 pixels, so a click landed off the tree's coordinates.
+        Container(
+          padding: const EdgeInsets.all(Board.bezel - _rim),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E1E1E),
+            borderRadius: BorderRadius.circular(Board.bezel * 2),
+            border: Border.all(color: const Color(0xFFBDBDBD), width: _rim),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(Board.bezel),
+            child: SizedBox(width: screen.width, height: screen.height, child: _screen(waiting)),
+          ),
+        ),
+      ],
     );
   }
 
@@ -203,7 +227,7 @@ class _FrameTileState extends State<FrameTile> {
     );
   }
 
-  Widget _screen(List<PlacedMark> pins, int waiting) {
+  Widget _screen(int waiting) {
     final record = _record;
     final name = widget.shown.board.nameOf(record.key);
     if (record.status == FrameStatus.error) {
@@ -222,7 +246,6 @@ class _FrameTileState extends State<FrameTile> {
       final d? when d.frame == record.key => d,
       _ => null,
     };
-    final selected = widget.model.selected;
     final screen = MouseRegion(
       cursor: !markable
           ? SystemMouseCursors.zoomIn
@@ -260,28 +283,6 @@ class _FrameTileState extends State<FrameTile> {
               Center(
                 child: _Count(waiting, scale: widget.scale, fitting: widget.tile.screen.width),
               ),
-            for (final m in pins)
-              if (m.carried.pin case (final x, final y)
-                  when view.drawsPin(m.mark.status) || selected == m.mark.id)
-                _at(
-                  x,
-                  y,
-                  Pin(
-                    mark: m.mark,
-                    scale: widget.scale,
-                    selected: selected == m.mark.id,
-                    onTap: () => widget.model.select(m.mark.id),
-                  ),
-                ),
-            if (draft != null)
-              _at(
-                draft.at.x,
-                draft.at.y,
-                KeyedSubtree(
-                  key: const ValueKey('draft pin'),
-                  child: draftPin(widget.model.reviewer, widget.scale),
-                ),
-              ),
           ],
         ),
       ),
@@ -289,13 +290,6 @@ class _FrameTileState extends State<FrameTile> {
     // A thumbnail's name is cut to fit; the whole of it is a hover away.
     return widget.thumbnail ? Tooltip(message: name, child: screen) : screen;
   }
-
-  /// [child] centred on the point ([x], [y]) of the frame.
-  static Widget _at(double x, double y, Widget child) => Positioned(
-    left: x,
-    top: y,
-    child: FractionalTranslation(translation: const Offset(-0.5, -0.5), child: child),
-  );
 
   void _hover(WidgetNode? node) {
     if (!identical(node, _hovered)) setState(() => _hovered = node);
@@ -314,6 +308,87 @@ class _FrameTileState extends State<FrameTile> {
     ), tree.allAt(at.dx, at.dy));
     if (!placed) sayNothingThere(context, 'Nothing was captured at that point.');
   }
+}
+
+/// A frame's pins, and the one a comment being written is placed with, laid out over the
+/// frame's screen: a point of it is a point of the frame.
+///
+/// Nothing here clips them. A pin keeps [Pin.size] screen pixels at every zoom, so on a frame
+/// drawn small it is wider than the frame's edge leaves room for. Observed on the first
+/// adopter's board, fitted at about 6%: a pin at a frame's top-left corner was drawn inside the
+/// screen's rounded clip and showed as a half circle. The board draws these after every frame
+/// ([FrameTile.pinsApart]), since a pin unclipped but drawn with its own frame was still under
+/// the next frame, 24 board pixels (under two screen pixels) away. What overhangs the screen is
+/// drawn, but takes a click only inside it, as a box's children do in Flutter.
+///
+/// A frame that did not render shows why instead of its screen, and no pin, as before.
+class FramePins extends StatelessWidget {
+  /// The pins of [tile]'s frame.
+  const FramePins({
+    super.key,
+    required this.tile,
+    required this.model,
+    required this.shown,
+    required this.view,
+    required this.scale,
+  });
+
+  /// Which frame.
+  final BoardTile tile;
+
+  /// What a reviewer does: which mark is selected, and selecting one.
+  final CanvasModel model;
+
+  /// The round it is in, with the marks.
+  final Shown shown;
+
+  /// The pins drawn, and the comment being written.
+  final CanvasView view;
+
+  /// The board's zoom, divided out of each pin.
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) {
+    final record = tile.frame.record;
+    final selected = model.selected;
+    final draft = switch (view.draft) {
+      final d? when d.frame == record.key => d,
+      _ => null,
+    };
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        if (record.status != FrameStatus.error)
+          for (final m in shown.pinnedOn(record.key))
+            if (m.carried.pin case (final x, final y)
+                when view.drawsPin(m.mark.status) || selected == m.mark.id)
+              _at(
+                x,
+                y,
+                Pin(
+                  mark: m.mark,
+                  scale: scale,
+                  selected: selected == m.mark.id,
+                  onTap: () => model.select(m.mark.id),
+                ),
+              ),
+        if (draft != null)
+          _at(
+            draft.at.x,
+            draft.at.y,
+            KeyedSubtree(key: const ValueKey('draft pin'), child: draftPin(model.reviewer, scale)),
+          ),
+      ],
+    );
+  }
+
+  /// [child] centred on the point ([x], [y]) of the frame.
+  static Widget _at(double x, double y, Widget child) => Positioned(
+    left: x,
+    top: y,
+    child: FractionalTranslation(translation: const Offset(-0.5, -0.5), child: child),
+  );
 }
 
 /// An icon and a count, in a caption. Icons, not characters such as '⚠': Roboto has no such

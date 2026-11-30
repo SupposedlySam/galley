@@ -232,10 +232,30 @@ class BoardViewState extends State<BoardView> {
                             markable: _markable(tile, scale, size),
                             onOpen: () => showFrame(tile.frame.record.key),
                             onPreview: () => widget.onPreview(tile.frame.record.key),
+                            pinsApart: true,
                           ),
                         ),
                   ],
               ],
+            // Every frame's pins, after every frame: a pin keeps its size on screen, so zoomed
+            // out it overhangs its frame, and drawn with it, the next frame covered it
+            // (FramePins).
+            for (final tile in _board.tiles)
+              if (_outline(tile).overlapWith(view) > 0)
+                Positioned(
+                  left: tile.screen.left,
+                  top: tile.screen.top,
+                  width: tile.screen.width,
+                  height: tile.screen.height,
+                  child: FramePins(
+                    key: ValueKey('pins ${tile.frame.record.key}'),
+                    tile: tile,
+                    model: widget.model,
+                    shown: widget.shown,
+                    view: widget.view,
+                    scale: scale,
+                  ),
+                ),
           ],
         ),
       );
