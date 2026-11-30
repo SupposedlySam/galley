@@ -7,8 +7,12 @@ import 'package:galley_server/galley_server.dart';
 
 final home = FrameKey({'screen': 'home'});
 
+/// The frame of the sheet that home's guide button, built on [line], opens (DESIGN D23).
+FrameKey guideSheet(int line) => home.withValue(FrameKey.afterAxis, 'line$line');
+
 /// One finished round of one frame, `home`, with a tree of a root and a button, and its image.
-Map<String, List<int>> roundFiles({String note = ''}) {
+/// With [guideLine], also the sheet a guide button built on that line opens, sharing the tree.
+Map<String, List<int>> roundFiles({String note = '', int? guideLine}) {
   final tree = FrameTree(
     bounds: const LogicalRect(0, 0, 400, 800),
     nodes: [
@@ -33,7 +37,32 @@ Map<String, List<int>> roundFiles({String note = ''}) {
   ).toJson()..['image'] = 'frames/0.png';
   List<int> j(Object? o) => utf8.encode(jsonEncode(o));
   return {
-    'index.json': j(RoundManifest(frames: ['records/0.json'], planned: 1).toJson()),
+    if (guideLine case final line?)
+      'records/1.json': j(
+        FrameRecord(
+          key: guideSheet(line),
+          scenario: 'base',
+          uri: Uri.parse('/home'),
+          landing: LandedAt(Uri.parse('/home')),
+          status: FrameStatus.rendered,
+          device: DeviceProfile.pixel7,
+          essential: true,
+          errors: const [],
+          tree: 'trees/0.json',
+          after: Hotspot(
+            id: 'lib/home.dart:$line:5#0',
+            rect: const LogicalRect(10, 60, 100, 40),
+            label: 'Brew guide',
+            leads: ChangesHere.captured('line$line'),
+          ),
+        ).toJson(),
+      ),
+    'index.json': j(
+      RoundManifest(
+        frames: ['records/0.json', if (guideLine != null) 'records/1.json'],
+        planned: guideLine == null ? 1 : 2,
+      ).toJson(),
+    ),
     'records/0.json': j(record),
     'trees/0.json': j(tree.toJson()),
     'frames/0.png': [1, 2, 3, ...utf8.encode(note)],

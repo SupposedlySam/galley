@@ -316,7 +316,10 @@ final class _Pack extends _GalleyCommand {
       );
     }
     final stored = await g.readRound(n);
-    final carried = stored.round.carryAll(g.lastPlaced().map((p) => p.carried).toList());
+    final last = g.lastPlaced();
+    final carried = stored.round.carryAll([
+      for (final p in last) p.carried,
+    ], tapOf: await tapsOf(last, g.readRound));
     g.savePlacements(n, Placements(carried));
 
     final errors = stored.frames.where((f) => f.record.status == FrameStatus.error).length;
@@ -327,7 +330,7 @@ final class _Pack extends _GalleyCommand {
       )
       ..writeln(_placementCounts(carried));
     for (final p in carried) {
-      c.out.writeln('  ${p.mark.id}  ${p.placement.name}  ${p.mark.frame}');
+      c.out.writeln('  ${p.mark.id}  ${p.placement.name}  ${p.frame}');
     }
     if (_exitNote(exit, errors, done: 'kept') case final note?) c.out.writeln(note);
     return 0;

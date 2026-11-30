@@ -15,6 +15,10 @@ final class _App {
   bool homeErrs = false;
   bool finishes = true;
   int exitCode = 0;
+
+  /// The line the home screen's guide button is built on, whose tap opens a sheet that is a
+  /// frame of its own (DESIGN D23); null for no such button.
+  int? guideLine;
   RoundProvenance provenance = RoundProvenance(
     commit: Unrecorded('a fixture'),
     dirty: Unrecorded('a fixture'),
@@ -48,8 +52,8 @@ final class _FakeRenderer implements RoundRenderer {
           ],
         );
     final frames = <String>[];
-    void frame(FrameKey key, FrameTree t, {bool error = false}) {
-      final name = '${key.values['screen']}';
+    void frame(FrameKey key, FrameTree t, {bool error = false, String? named, Hotspot? after}) {
+      final name = named ?? '${key.values['screen']}';
       write('trees/$name.json', t.toJson());
       File('$outDir/frames/$name.png')
         ..createSync(recursive: true)
@@ -67,12 +71,22 @@ final class _FakeRenderer implements RoundRenderer {
           errors: error ? ['boom'] : const [],
           image: 'frames/$name.png',
           tree: 'trees/$name.json',
+          after: after,
         ).toJson(),
       );
       frames.add('records/$name.json');
     }
 
     frame(_home, tree('FilledButton', fake.buy), error: fake.homeErrs);
+    if (fake.guideLine case final line?) {
+      final tap = _guide(line);
+      frame(
+        _home.withValue(FrameKey.afterAxis, (tap.leads as ChangesHere).after!),
+        tree('Sheet', const LogicalRect(0, 400, 400, 400)),
+        named: 'home-guide',
+        after: tap,
+      );
+    }
     if (fake.hasMenu) {
       // Two children, so that an index path read backwards (1.0 for 0.1) finds nothing.
       frame(
@@ -96,10 +110,22 @@ final class _FakeRenderer implements RoundRenderer {
       );
     }
     write('round.json', fake.provenance.toJson());
-    if (fake.finishes) write('index.json', RoundManifest(frames: frames, planned: 2).toJson());
+    if (fake.finishes)
+      write(
+        'index.json',
+        RoundManifest(frames: frames, planned: fake.guideLine == null ? 2 : 3).toJson(),
+      );
     return fake.exitCode;
   }
 }
+
+/// The home screen's guide button, built on [line], and the sheet its tap opens.
+Hotspot _guide(int line) => Hotspot(
+  id: 'package:app/screens.dart:$line:5#0',
+  rect: const LogicalRect(10, 60, 100, 40),
+  label: 'Brew guide',
+  leads: ChangesHere.captured('line$line'),
+);
 
 void main() {
   late Directory dir;
@@ -293,6 +319,30 @@ void main() {
       expect(store().rounds(), [2]);
     },
   );
+
+  test('a mark on the screen after a tap follows the tap when an edit moves its line (DESIGN '
+      'D23)', () async {
+    fake.guideLine = 40;
+    final sheet = _home.withValue(FrameKey.afterAxis, 'line40');
+    await galley(['pack']);
+    expect(
+      await galley(['mark', '--frame', '$sheet', '--node', '0', '--note', 'x', '--by', 'r']),
+      0,
+    );
+
+    fake.guideLine = 44;
+    out.clear();
+    expect(await galley(['pack']), 0, reason: '$err');
+    final moved = _home.withValue(FrameKey.afterAxis, 'line44');
+    expect('$out', contains('m1  exact  $moved'), reason: 'in the frame it is in now');
+    expect('$out', isNot(contains('$sheet')), reason: 'not the frame it was raised on');
+
+    // Carried on from the moved frame, the tap it follows is the one it was last seen after.
+    fake.guideLine = 50;
+    out.clear();
+    expect(await galley(['pack']), 0, reason: '$err');
+    expect('$out', contains('m1  exact  ${_home.withValue(FrameKey.afterAxis, 'line50')}'));
+  });
 
   test('marks are carried from the last round that carried them', () async {
     await galley(['pack']);

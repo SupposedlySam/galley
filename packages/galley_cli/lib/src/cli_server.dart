@@ -315,7 +315,7 @@ final class _Push extends _LinkedCommand {
       )
       ..writeln(_Pack._placementCounts(pushed.carried));
     for (final p in pushed.carried) {
-      c.out.writeln('  ${p.mark.id}  ${p.placement.name}  ${p.mark.frame}');
+      c.out.writeln('  ${p.mark.id}  ${p.placement.name}  ${p.frame}');
     }
     if (exit != null) {
       if (_Pack._exitNote(exit, errors, done: 'pushed') case final note?) c.out.writeln(note);

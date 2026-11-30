@@ -132,6 +132,22 @@ void main() {
     expect(read.placed.map((p) => (p.mark.id, p.round, p.raisedIn)), [(m.id, 2, 1)]);
   });
 
+  test('a mark raised on the screen after a tap follows the tap when an edit moves its line '
+      '(DESIGN D23)', () async {
+    await push(roundFiles(guideLine: 40));
+    final m = (await as(
+      rae,
+    ).raise(frame: guideSheet(40), target: const AtPoint(20, 20), note: 'small', by: 'Rae')).mark;
+    final (pushed, _) = await push(roundFiles(note: 'moved', guideLine: 44));
+    expect(
+      [for (final c in pushed.carried) (c.mark.id, c.placement.name, c.frame, c.tap?.id)],
+      [(m.id, 'exact', guideSheet(44), 'lib/home.dart:44:5#0')],
+      reason: 'the tap was read from round 1, where the mark was raised without it',
+    );
+    final read = await as(rae).marks();
+    expect([for (final p in read.placed) (p.round, p.carried.frame)], [(2, guideSheet(44))]);
+  });
+
   test('finishes the round an earlier push of these files began, sending only what is '
       'missing', () async {
     final content = roundFiles();
