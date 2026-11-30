@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.7
+
+- **`ServerAccount.places()`**: the galleys a user stands in, each seat with its standing and
+  then each invite, with a galley's name only where the user may read it
+  (`GalleyStore.galleyNames`). The canvas lists them at a server's bare address.
+- `serverPageName`, the meta a Galley server's page carries so the canvas knows it is on one.
+
 ## 0.5.6
 
 No change; released with 0.5.6.

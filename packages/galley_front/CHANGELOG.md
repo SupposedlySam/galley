@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.7
+
+- **A server's bare address signs in.** The front door marks the canvas's page as a server's
+  (`<meta name="galley-server">`, `Canvas.marked`) as it serves it, and the canvas built with
+  0.5.7 then asks for the email and code at `/`, and opens the one galley the reviewer is in,
+  lists several, or says to ask a galley's owner. Only the root page is marked; the build is
+  unchanged, so `galley serve`'s pinned canvas is the same build.
+
 ## 0.5.6
 
 No change; released with 0.5.6.
