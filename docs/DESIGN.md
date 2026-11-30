@@ -1332,6 +1332,17 @@ halves: capture records what a tap does, and the canvas plays it back.
   - *This screen*: its state (the scenario) and its variant. These belong to the screen. After
     a tap, the next screen keeps the state if it has it, and shows its own if not. Back brings
     the previous screen's state back with it.
+
+    Since 0.5.10, the state it shows when it has not got the reviewer's is the one with the
+    reviewer's device and other settings, and a banner says so: "This screen has no state
+    member: shown in state guest." It is said until the reviewer chooses a state, steps back
+    or moves on.
+    - Rejected: saying nothing. On the first adopting app, every tab of the tab bar led to a
+      screen rendered only in other states, and nothing on the screen said its state was not
+      the one the reviewer was in.
+    - Rejected: the screen's first state in the round, which the preview showed before 0.5.10.
+      Where that state was rendered on one device only, it showed that device, though another
+      state had the reviewer's.
   - *Everywhere*: device, platform, text size, theme and language. These stay on through every
     tap and every step back, and the group is marked with a globe and "Stays on as you click
     through the app."

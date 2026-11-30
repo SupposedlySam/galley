@@ -63,6 +63,18 @@ final class PreviewSession extends ChangeNotifier {
       if (_current.record.key.values[key] != value) key: value,
   };
 
+  /// The screen's own variations ([local]) the reviewer had before the tap that brought them
+  /// here, each with its value, that this screen has no frame in: empty when the tap kept them
+  /// all, or the reviewer has since chosen one, stepped back, or moved on.
+  ///
+  /// Said, as [differs] is, and not left to be noticed (since 0.5.10). A tap from a screen in
+  /// one state to a screen that was rendered only in others shows one of the others, and
+  /// nothing else on the screen says it is not the state the reviewer was in (asked for by the
+  /// first adopting app, whose tab bar's every tab led to a screen rendered in another state). Not in [differs]: the reviewer did not ask for that state on this screen, which
+  /// does not have it, and choosing it there is not offered.
+  Map<String, String> get notKept => Map.unmodifiable(_notKept);
+  Map<String, String> _notKept = const {};
+
   /// The frames of [current]'s screen.
   List<RoundFrame> get screenFrames => _onScreen(_screenOf(_current));
 
@@ -103,6 +115,7 @@ final class PreviewSession extends ChangeNotifier {
   void choose(String axis, String value) {
     if (_wanted[axis] == value) return;
     _wanted[axis] = value;
+    if (isLocal(axis)) _notKept = const {};
     _show(_nearest(_screenOf(_current))!, remember: false);
   }
 
@@ -128,6 +141,7 @@ final class PreviewSession extends ChangeNotifier {
     for (final axis in local) {
       if (previous.record.key.values[axis] case final v?) _wanted[axis] = v;
     }
+    _notKept = const {};
     _show(_nearest(_screenOf(previous))!, remember: false);
   }
 
@@ -137,6 +151,7 @@ final class PreviewSession extends ChangeNotifier {
     final f = _byKey[key];
     if (f == null) return false;
     _wanted = Map.of(key.values)..remove(FrameKey.screenAxis);
+    _notKept = const {};
     _show(f, remember: true);
     return true;
   }
@@ -144,19 +159,29 @@ final class PreviewSession extends ChangeNotifier {
   final _history = <RoundFrame>[];
 
   Moved _moveTo(String screen) {
-    // The screen's own state and variant, when it has none like the one asked for.
+    // A state or variant the screen has none of is no longer asked for, and the frame nearest
+    // to the rest is shown: its own state that has the reviewer's device, text size and the
+    // rest, before one that does not. Its values are then asked for, so what is shown is what
+    // is asked, and the one left is said ([notKept]).
+    //
+    // Rejected: the screen's first state in the round, which this took before 0.5.10. A
+    // screen whose first state was rendered on one device only showed that device to a
+    // reviewer on another, though another state of it had theirs.
     final on = _onScreen(screen);
+    final left = <String, String>{};
     for (final axis in local) {
       final asked = _wanted[axis];
       if (asked != null && !on.any((f) => f.record.key.values[axis] == asked)) {
-        if (on.first.record.key.values[axis] case final own?) {
-          _wanted[axis] = own;
-        } else {
-          _wanted.remove(axis);
-        }
+        left[axis] = asked;
+        _wanted.remove(axis);
       }
     }
-    _show(_nearest(screen)!, remember: true);
+    final shown = _nearest(screen)!;
+    for (final axis in left.keys) {
+      if (shown.record.key.values[axis] case final own?) _wanted[axis] = own;
+    }
+    _notKept = left;
+    _show(shown, remember: true);
     return Moved(_current);
   }
 

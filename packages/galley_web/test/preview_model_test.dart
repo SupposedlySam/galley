@@ -84,13 +84,16 @@ void main() {
     final p = PreviewSession(1, round(), key('home', scenario: 'empty'));
 
     p.follow(to('/settings'));
-    // settings has no empty state: it shows its own, not a frame that differs.
+    // settings has no empty state: it shows its own, not a frame that differs, and says the
+    // state it left.
     expect(p.current.record.key, key('settings'));
     expect(p.wanted['scenario'], 'base');
     expect(p.differs, isEmpty);
+    expect(p.notKept, {'scenario': 'empty'});
 
     p.back();
     expect(p.current.record.key, key('home', scenario: 'empty'));
+    expect(p.notKept, isEmpty);
   });
 
   test('a state the next screen has too is kept', () {
@@ -107,6 +110,53 @@ void main() {
 
     p.follow(to('/settings'));
     expect(p.current.record.key, key('settings', scenario: 'empty'));
+    expect(p.notKept, isEmpty);
+  });
+
+  test("a screen without the state asked for shows its own state that has the reviewer's "
+      'device, and says so until the reviewer moves on or chooses a state', () {
+    // settings in two states: `first`, the round's first, only on the small phone; `second`
+    // on the Pixel 7 as well. The reviewer is on the Pixel 7, in a state settings lacks.
+    final frames = [
+      frameOf('home', pixel7, scenario: 'empty'),
+      frameOf('settings', small, scenario: 'first'),
+      frameOf('settings', small, scenario: 'second'),
+      frameOf('settings', pixel7, scenario: 'second'),
+      frameOf('about', pixel7, scenario: 'second'),
+      frameOf('about', small, scenario: 'second'),
+    ];
+    final p = PreviewSession(1, frames, keyOf('home', pixel7, scenario: 'empty'));
+
+    expect(p.follow(to('/settings')), isA<Moved>());
+    expect(p.current.record.key, keyOf('settings', pixel7, scenario: 'second'));
+    expect(p.differs, isEmpty);
+    expect(p.notKept, {'scenario': 'empty'});
+
+    // A variation everywhere: the same screen in the same state, so still said.
+    p.choose('device', 'small-phone');
+    expect(p.current.record.key, keyOf('settings', small, scenario: 'second'));
+    expect(p.notKept, {'scenario': 'empty'});
+
+    // A state chosen here is the reviewer's own: nothing left to say.
+    p.choose('scenario', 'first');
+    expect(p.current.record.key, keyOf('settings', small, scenario: 'first'));
+    expect(p.notKept, isEmpty);
+
+    // Moving on in a state the next screen has: nothing to say either.
+    p.choose('scenario', 'second');
+    p.follow(to('/about'));
+    expect(p.current.record.key, keyOf('about', small, scenario: 'second'));
+    expect(p.notKept, isEmpty);
+  });
+
+  test('a link shown from the board says nothing was left behind', () {
+    final frames = [frameOf('home', pixel7, scenario: 'empty'), frameOf('settings', pixel7)];
+    final p = PreviewSession(1, frames, keyOf('home', pixel7, scenario: 'empty'));
+    p.follow(to('/settings'));
+    expect(p.notKept, {'scenario': 'empty'});
+
+    expect(p.show(keyOf('home', pixel7, scenario: 'empty')), isTrue);
+    expect(p.notKept, isEmpty);
   });
 
   test('a value not rendered here shows the nearest frame and says what differs', () {

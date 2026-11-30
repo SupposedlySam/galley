@@ -232,6 +232,43 @@ void main() {
     expect(find.byKey(const ValueKey('preview note 0')), findsNothing);
   });
 
+  testWidgets('says when a tap leaves the state the reviewer was in, until they step back', (
+    tester,
+  ) async {
+    // home in a state settings was not rendered in.
+    final empty = keyOf('home', pixel7, scenario: 'empty');
+    final api = FakeGalley(
+      files: roundFiles(
+        [empty, keyOf('settings', pixel7)],
+        hotspots: {empty: _homeSpots, keyOf('settings', pixel7): const <Hotspot>[]},
+      ),
+    );
+    await pumpCanvas(tester, api);
+    await preview(tester, empty);
+    expect(find.byKey(const ValueKey('preview note 0')), findsNothing);
+
+    await tapHotspot(tester, 'go#0');
+    expect(shownKey(tester), keyOf('settings', pixel7));
+    // Moved, so no snackbar: the note says what the move did.
+    expect(snack(tester), isNull);
+    expect(
+      tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byKey(const ValueKey('preview note 0')),
+              matching: find.byType(Text),
+            ),
+          )
+          .data,
+      'This screen has no state empty: shown in state base.',
+    );
+
+    await tester.tap(find.byKey(const ValueKey('preview back')));
+    await tester.pump();
+    expect(shownKey(tester), empty);
+    expect(find.byKey(const ValueKey('preview note 0')), findsNothing);
+  });
+
   testWidgets('a tap that cannot move says what it does instead', (tester) async {
     await pumpCanvas(tester, apiOf());
     await preview(tester, home());

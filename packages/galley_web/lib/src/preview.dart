@@ -204,6 +204,13 @@ class _Stage extends StatelessWidget {
         'This screen was not rendered with ${Variations.axisName(axis).toLowerCase()} '
             '${Variations.valueName(session, axis, asked)}: shown with '
             '${Variations.valueName(session, axis, record.key.values[axis] ?? 'none')}.',
+      for (final MapEntry(key: axis, value: left) in session.notKept.entries)
+        // Said: the tap took the reviewer out of the state they were in, and the next
+        // screen's own state is not to be taken for theirs.
+        'This screen has no ${Variations.axisName(axis).toLowerCase()} '
+            '${Variations.valueName(session, axis, left)}: shown in '
+            '${Variations.axisName(axis).toLowerCase()} '
+            '${Variations.valueName(session, axis, record.key.values[axis] ?? 'none')}.',
       if (record.status != FrameStatus.error && record.hotspots == null)
         'Nothing on this frame can be clicked through: its round was packed before Galley '
             '0.5.3 found what a tap does. Pack the round again to click through it.',
