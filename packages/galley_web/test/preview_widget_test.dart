@@ -394,4 +394,25 @@ void main() {
     expect(shownKey(tester), settings());
     expect(find.byType(PreviewView), findsOneWidget);
   });
+
+  testWidgets('a preview of one round is not kept over the next', (tester) async {
+    final rounds = [1];
+    final files = apiOf().files;
+    final api = FakeGalley(roundsList: rounds, files: files);
+    final model = await pumpCanvas(tester, api);
+    await preview(tester, home());
+
+    // Positive control: the same round read again keeps the preview open.
+    await model.load();
+    await tester.pump();
+    expect(find.byType(PreviewView), findsOneWidget);
+
+    // A new round: the preview's frames are the old round's, so the board shows the new one.
+    rounds.add(2);
+    await model.load();
+    await tester.pump();
+    expect((model.state as Shown).n, 2);
+    expect(find.byType(PreviewView), findsNothing);
+    expect(find.byType(BoardView), findsOneWidget);
+  });
 }
