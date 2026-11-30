@@ -268,6 +268,71 @@ void main() {
     });
   });
 
+  group('pin again (DESIGN D24)', () {
+    final button = treeWithButton(pixel7).nodes[1];
+
+    test('is offered on a comment not drawn in the round shown, and not yet closed', () async {
+      final (model, api) = await loaded();
+      final older = buttonMark('older', home);
+      final drawn = buttonMark('drawn', home);
+      final verified = byStatus[MarkStatus.verified]!;
+      api
+        ..seed(older)
+        ..seed(drawn, round: 2)
+        ..seed(verified);
+      await model.load();
+      final shown = model.state as Shown;
+
+      expect(
+        {for (final m in shown.marks) m.mark.id: model.offersPin(m)},
+        {'older': true, 'drawn': false, 'verified': false},
+      );
+      model.reviewer = '';
+      expect([for (final m in shown.marks) model.offersPin(m)], everyElement(isFalse));
+    });
+
+    test('pins the comment on the widget clicked in the round shown, as the reviewer, and '
+        'draws it there with its status unchanged', () async {
+      final (model, api) = await loaded();
+      api.seed(buttonMark('older', home));
+      await model.load();
+      final before = (model.state as Shown).marks.single;
+      expect((model.state as Shown).notDrawn(before), 'last placed in round 1, not this one');
+
+      final why = await model.repin('older', frame: home, node: button, at: (x: 205, y: 326));
+
+      expect(why, isNull);
+      expect(api.recorded.map((r) => r.$1), ['older']);
+      expect(api.recorded.single.$2, {
+        'event': 'repinned',
+        'by': 'Owner',
+        'round': 2,
+        'frame': '$home',
+        'anchor': Anchor.of(button).toJson(),
+        'pin': AtNode(
+          button.indexPath,
+          at: (x: 205, y: 326),
+        ).resolve(treeWithButton(pixel7)).pin.toJson(),
+      });
+      final shown = model.state as Shown;
+      expect(shown.pinnedOn(home).map((m) => m.mark.id), ['older']);
+      expect(shown.marks.single.mark.status, MarkStatus.open, reason: 'a pin answers nothing');
+      expect(model.selected, 'older', reason: 'its thread stays open');
+    });
+
+    test("a pin refused comes back in the core's words, and nothing is sent", () async {
+      final (model, api) = await loaded();
+      api.seed(buttonMark('older', home));
+      await model.load();
+      final gone = keyOf('gone', pixel7);
+
+      final why = await model.repin('older', frame: gone, node: button, at: (x: 205, y: 326));
+
+      expect(why, 'round 2 has no frame $gone');
+      expect(api.recorded, isEmpty);
+    });
+  });
+
   group('Shown', () {
     test(
       'draws a mark placed on a widget of this round, and says why it does not draw the rest',

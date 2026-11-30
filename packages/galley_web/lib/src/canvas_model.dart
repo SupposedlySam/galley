@@ -173,6 +173,45 @@ final class CanvasModel extends ChangeNotifier {
     _selected = raised.mark.id;
   });
 
+  /// Whether [m] may be pinned again (DESIGN D24): a comment not closed that is not drawn in
+  /// the round shown, the newest finished, which is the one a pin is taken in. The reviewer must
+  /// have said who they are, as for every event.
+  ///
+  /// Not offered on a comment drawn here: one drawn in the wrong place is moved through the
+  /// compare, not from the list. Rejected: offering it on every comment, which put "Pin again"
+  /// under every comment whose pin was right.
+  bool offersPin(PlacedMark m) =>
+      _reviewer.isNotEmpty &&
+      !m.mark.status.isFinal &&
+      switch (_state) {
+        final Shown s => s.notDrawn(m) != null,
+        _ => false,
+      };
+
+  /// Pins mark [id] again on [node] of [frame] in the round shown, at [at], and keeps its
+  /// thread open. Returns why not, or null when it was pinned.
+  ///
+  /// The event is built from the round already read ([repinTarget]), and refused there in the
+  /// core's words before anything is sent; the galley judges it again ([repinRefusal]).
+  Future<String?> repin(
+    String id, {
+    required FrameKey frame,
+    required WidgetNode node,
+    required ({double x, double y}) at,
+  }) => _act(() async {
+    final shown = _state;
+    if (shown is! Shown) throw const Refused.conflict('there is no round shown to pin it in');
+    final (:event, node: _) = repinTarget(
+      shown.round.round,
+      shown.n,
+      frame: frame,
+      target: AtNode(node.indexPath, at: at),
+      by: _reviewer,
+    );
+    await api.record(id, event);
+    _selected = id;
+  });
+
   /// Keeps [place] on [frame] of the round shown as a place the reviewer tried and the preview
   /// had nowhere to go from (DESIGN D22). Returns why not, or null when it was kept or was
   /// already.

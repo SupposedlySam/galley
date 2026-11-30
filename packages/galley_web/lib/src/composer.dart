@@ -64,9 +64,13 @@ class _ComposerState extends State<Composer> {
 
   CanvasModel get _model => widget.model;
 
+  /// The comment this places again (DESIGN D24), or null when it raises a new one.
+  String? get _pinning => widget.view.pinning;
+
   /// Whether the reviewer must say who they are here: on a galley on one machine, before they
-  /// have. A member on a server is who they signed in as.
-  bool get _asksName => _model.signedIn == null && _model.reviewer.isEmpty;
+  /// have. A member on a server is who they signed in as. Never when pinning a comment again,
+  /// which is offered only to a reviewer who has ([CanvasModel.offersPin]).
+  bool get _asksName => _pinning == null && _model.signedIn == null && _model.reviewer.isEmpty;
 
   @override
   void initState() {
@@ -83,7 +87,9 @@ class _ComposerState extends State<Composer> {
   }
 
   bool get _ready =>
-      !_sending && _note.text.trim().isNotEmpty && (!_asksName || _name.text.trim().isNotEmpty);
+      !_sending &&
+      (_pinning != null ||
+          _note.text.trim().isNotEmpty && (!_asksName || _name.text.trim().isNotEmpty));
 
   Future<void> _post() async {
     if (!_ready) return;
@@ -97,15 +103,17 @@ class _ComposerState extends State<Composer> {
       unawaited(_model.visit());
     }
     final d = widget.draft;
-    final error = await _model.raise(
-      frame: d.frame,
-      node: d.chosen.node,
-      at: d.at,
-      note: _note.text,
-    );
+    final pinning = _pinning;
+    final error = pinning == null
+        ? await _model.raise(frame: d.frame, node: d.chosen.node, at: d.at, note: _note.text)
+        : await _model.repin(pinning, frame: d.frame, node: d.chosen.node, at: d.at);
     if (!mounted) return;
     if (error == null) {
-      widget.view.cancelDraft();
+      if (pinning == null) {
+        widget.view.cancelDraft();
+      } else {
+        widget.view.stopPinning();
+      }
     } else {
       setState(() {
         _sending = false;
@@ -188,21 +196,36 @@ class _ComposerState extends State<Composer> {
                 ),
                 const SizedBox(height: 8),
               ],
-              CallbackShortcuts(
-                bindings: keys,
-                child: TextField(
-                  controller: _note,
-                  autofocus: !_asksName,
-                  minLines: 2,
-                  maxLines: 6,
-                  keyboardType: TextInputType.multiline,
-                  decoration: const InputDecoration(
-                    hintText: 'Add a comment',
-                    isDense: true,
-                    border: OutlineInputBorder(),
+              if (_pinning case final id?)
+                // No field to take the keys: the composer itself does, so Enter pins and Esc
+                // drops the pin as they post and drop a comment.
+                CallbackShortcuts(
+                  bindings: keys,
+                  child: Focus(
+                    autofocus: true,
+                    child: Text(
+                      'Pin comment $id here: its thread and status stay as they are.',
+                      key: const ValueKey('composer pins'),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                )
+              else
+                CallbackShortcuts(
+                  bindings: keys,
+                  child: TextField(
+                    controller: _note,
+                    autofocus: !_asksName,
+                    minLines: 2,
+                    maxLines: 6,
+                    keyboardType: TextInputType.multiline,
+                    decoration: const InputDecoration(
+                      hintText: 'Add a comment',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                 ),
-              ),
               if (_error case final e?)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -219,7 +242,7 @@ class _ComposerState extends State<Composer> {
                     // wrapped to two (observed). Rejected: the keys' signs (⏎ ⇧), which the
                     // canvas's font does not draw, so they showed as empty boxes (observed).
                     child: Text(
-                      'Enter to post · Shift+Enter: line',
+                      _pinning == null ? 'Enter to post · Shift+Enter: line' : 'Enter to pin',
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -227,7 +250,10 @@ class _ComposerState extends State<Composer> {
                   ),
                   TextButton(onPressed: widget.view.cancelDraft, child: const Text('Cancel')),
                   const SizedBox(width: 4),
-                  FilledButton(onPressed: _ready ? _post : null, child: const Text('Post')),
+                  FilledButton(
+                    onPressed: _ready ? _post : null,
+                    child: Text(_pinning == null ? 'Post' : 'Pin here'),
+                  ),
                 ],
               ),
             ],

@@ -45,7 +45,14 @@ class SidePanel extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: view,
     builder: (context, _) => switch (model.selectedMark) {
-      final m? => Thread(model: model, shown: shown, mark: m, onShow: onShow, onPreview: onPreview),
+      final m? => Thread(
+        model: model,
+        shown: shown,
+        mark: m,
+        onShow: onShow,
+        onPreview: onPreview,
+        view: view,
+      ),
       null => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -515,6 +522,7 @@ class Thread extends StatefulWidget {
     required this.onShow,
     this.showLabel = 'Show on board',
     this.onPreview,
+    this.view,
   });
 
   /// Records an event.
@@ -534,6 +542,10 @@ class Thread extends StatefulWidget {
 
   /// Opens a frame in the preview (DESIGN D21); no button for it when null.
   final void Function(FrameKey frame)? onPreview;
+
+  /// The board's view, where a comment is pinned again (DESIGN D24); null where there is no
+  /// board to pin it on, as in the preview, and no Pin again button.
+  final CanvasView? view;
 
   @override
   State<Thread> createState() => _ThreadState();
@@ -607,7 +619,10 @@ class _ThreadState extends State<Thread> {
           children: [
             IconButton(
               tooltip: 'All comments',
-              onPressed: () => model.select(null),
+              onPressed: () {
+                widget.view?.stopPinning();
+                model.select(null);
+              },
               icon: const Icon(Icons.arrow_back),
             ),
             StatusChip(mark.status),
@@ -713,6 +728,8 @@ class _ThreadState extends State<Thread> {
                 ],
               ),
               if (offered.isEmpty) Text(_nothingToDo(mark, model.reviewer), style: text.bodySmall),
+              if (widget.view case final view? when model.offersPin(widget.mark))
+                _PinAgain(view: view, id: mark.id, n: widget.shown.n),
               if (_error case final e?)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -749,6 +766,7 @@ class _Entry extends StatelessWidget {
     Verified() => _Entry(who: e.by, at: e.at, what: 'resolved it'),
     Reopened(:final note) => _Entry(who: e.by, at: e.at, what: 'reopened it', note: note),
     Withdrawn(:final note) => _Entry(who: e.by, at: e.at, what: 'withdrew it', note: note),
+    Repinned(:final round) => _Entry(who: e.by, at: e.at, what: 'pinned it again in round $round'),
   };
 
   final String who;
@@ -783,6 +801,52 @@ class _Entry extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A comment's Pin again (DESIGN D24): the button, or, while it is being pinned, what to do
+/// next and how to stop.
+class _PinAgain extends StatelessWidget {
+  const _PinAgain({required this.view, required this.id, required this.n});
+
+  final CanvasView view;
+
+  /// The comment.
+  final String id;
+
+  /// The round shown, the one it is pinned in.
+  final int n;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: view.pinning == id
+          ? Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Click what this comment is about, on a frame of round $n.',
+                    key: const ValueKey('pinning'),
+                    style: text.bodySmall,
+                  ),
+                ),
+                TextButton(onPressed: view.stopPinning, child: const Text('Stop')),
+              ],
+            )
+          : Align(
+              alignment: Alignment.centerLeft,
+              child: Tooltip(
+                message: 'It is not on the board: pin it on what it is about in round $n',
+                child: OutlinedButton.icon(
+                  onPressed: () => view.startPinning(id),
+                  icon: const Icon(Icons.push_pin_outlined, size: 18),
+                  label: const Text('Pin again'),
+                ),
+              ),
+            ),
     );
   }
 }

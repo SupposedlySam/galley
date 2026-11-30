@@ -17,8 +17,11 @@ final class CanvasView extends ChangeNotifier {
     if (tool == _tool) return;
     _tool = tool;
     // A comment half placed belongs to the Comment tool: leaving it leaves the comment, as
-    // Esc does in Figma's comment mode.
-    if (tool != CanvasTool.comment) _draft = null;
+    // Esc does in Figma's comment mode. A pin being placed again is placed with it too.
+    if (tool != CanvasTool.comment) {
+      _draft = null;
+      _pinning = null;
+    }
     notifyListeners();
   }
 
@@ -57,6 +60,31 @@ final class CanvasView extends ChangeNotifier {
   /// on an empty list they never chose.
   CommentFilter filterFor({required bool somethingForYou}) =>
       _filter ?? (somethingForYou ? CommentFilter.forYou : CommentFilter.open);
+
+  /// The comment being pinned again (DESIGN D24), by id, or null. While it is set, a click on
+  /// a frame places its pin, not a new comment: the same draft, so the reviewer chooses the
+  /// widget as they would for a comment, around it or inside it.
+  ///
+  /// Rejected: a tool of its own, which would be a third thing in the toolbar for an act a
+  /// reviewer starts from one comment's thread, and rarely.
+  String? get pinning => _pinning;
+  String? _pinning;
+
+  /// Starts pinning comment [id] again, with the Comment tool in hand.
+  void startPinning(String id) {
+    _pinning = id;
+    _tool = CanvasTool.comment;
+    _draft = null;
+    notifyListeners();
+  }
+
+  /// Stops pinning a comment again, and drops the pin half placed.
+  void stopPinning() {
+    if (_pinning == null) return;
+    _pinning = null;
+    _draft = null;
+    notifyListeners();
+  }
 
   /// The comment being written, or null.
   Draft? get draft => _draft;

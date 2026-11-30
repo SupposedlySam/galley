@@ -239,11 +239,13 @@ class _CanvasPageState extends State<CanvasPage> {
         context.findAncestorWidgetOfExactType<EditableText>() != null;
   }
 
-  /// `Esc`: drops the comment being written, else closes the thread open, else puts the
-  /// Comment tool down, else leaves the preview.
+  /// `Esc`: drops the comment being written, else stops pinning one again, else closes the
+  /// thread open, else puts the Comment tool down, else leaves the preview.
   void _back() {
     if (_view.draft != null) {
       _view.cancelDraft();
+    } else if (_view.pinning != null) {
+      _view.stopPinning();
     } else if (widget.model.selected != null) {
       widget.model.select(null);
     } else if (_view.tool != CanvasTool.move) {

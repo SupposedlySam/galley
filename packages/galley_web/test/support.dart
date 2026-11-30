@@ -215,16 +215,20 @@ final class FakeGalley implements Galley {
   Future<GalleyMarks> marks() async {
     _check();
     return GalleyMarks([
+      // Through placedNow, as every galley lists its marks: a mark pinned again is listed
+      // where it was pinned (DESIGN D24).
       for (final (m, round) in marksById.values)
-        PlacedMark(
-          round,
-          Carried(
-            m,
-            round == null ? const Unplaced('no round') : const Raised(),
-            m.anchor,
-            frame: inFrame[m.id],
+        placedNow(
+          PlacedMark(
+            round,
+            Carried(
+              m,
+              round == null ? const Unplaced('no round') : const Raised(),
+              m.anchor,
+              frame: inFrame[m.id],
+            ),
+            raisedIn: raisedIn.containsKey(m.id) ? raisedIn[m.id] : round,
           ),
-          raisedIn: raisedIn.containsKey(m.id) ? raisedIn[m.id] : round,
         ),
     ], damaged: damaged);
   }

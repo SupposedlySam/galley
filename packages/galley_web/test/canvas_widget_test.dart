@@ -682,6 +682,80 @@ void main() {
           label,
     ];
 
+    group('pin again (DESIGN D24)', () {
+      Future<(FakeGalley, CanvasModel)> openUnplaced(WidgetTester tester) async {
+        final api = apiOf()..seed(buttonMark('off', _home), round: null);
+        final model = await pumpCanvas(tester, api);
+        await tester.tap(find.byKey(const ValueKey('filter all')));
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('off')));
+        await tester.pump();
+        return (api, model);
+      }
+
+      final pinAgain = find.widgetWithText(OutlinedButton, 'Pin again');
+      final pinning = find.byKey(const ValueKey('pinning'));
+
+      testWidgets('is offered on a comment that is not on the board, and not on one that is', (
+        tester,
+      ) async {
+        await openUnplaced(tester);
+        expect(find.textContaining('Not on the board: not placed in any round yet'), findsOne);
+        expect(pinAgain, findsOneWidget);
+      });
+
+      testWidgets('is not offered on a comment drawn on the board', (tester) async {
+        await openThread(tester, buttonMark('a', _home));
+        expect(find.textContaining('Not on the board'), findsNothing, reason: 'the control');
+        expect(pinAgain, findsNothing);
+      });
+
+      testWidgets('pins it on the widget clicked, on Enter, and draws it there', (tester) async {
+        final (api, model) = await openUnplaced(tester);
+        await tester.tap(pinAgain);
+        await tester.pump();
+        expect(pinning, findsOneWidget);
+        expect(toolOn(tester, 'comment'), isTrue, reason: 'a pin is placed as a comment is');
+
+        await showFrame(tester, _home);
+        await clickButton(tester);
+        expect(find.byKey(const ValueKey('composer pins')), findsOneWidget);
+        expect(composerOn(tester), 'On add · button');
+        expect(find.widgetWithText(TextField, 'Add a comment'), findsNothing, reason: 'no note');
+
+        await press(tester, LogicalKeyboardKey.enter);
+        await tester.pump();
+
+        expect(api.recorded.map((r) => (r.$1, r.$2['event'], r.$2['frame'])), [
+          ('off', 'repinned', '$_home'),
+        ]);
+        expect(api.marksById, hasLength(1), reason: 'no comment raised');
+        expect(find.byType(Composer), findsNothing);
+        expect(pinning, findsNothing);
+        expect(pinAgain, findsNothing, reason: 'it is on the board now');
+        expect(find.text('Owner pinned it again in round 1'), findsOneWidget);
+        expect((model.state as Shown).pinnedOn(_home).map((m) => m.mark.id), ['off']);
+        expect(model.selected, 'off', reason: 'its thread stays open');
+      });
+
+      testWidgets('stops on Esc, sending nothing, and the thread stays open', (tester) async {
+        final (api, model) = await openUnplaced(tester);
+        await tester.tap(pinAgain);
+        await tester.pump();
+        await showFrame(tester, _home);
+        await clickButton(tester);
+
+        await press(tester, LogicalKeyboardKey.escape);
+        expect(find.byType(Composer), findsNothing, reason: 'the first Esc drops the pin');
+        expect(pinning, findsOneWidget, reason: 'and the pinning goes on');
+        await press(tester, LogicalKeyboardKey.escape);
+        expect(pinning, findsNothing);
+        expect(pinAgain, findsOneWidget);
+        expect(model.selected, 'off');
+        expect(api.recorded, isEmpty);
+      });
+    });
+
     testWidgets('of an answer offers its resolving or reopening', (tester) async {
       await openThread(tester, buttonMark('a', _home, history: [answered]));
       expect(buttons(tester), ['Resolve', 'Reopen']);
