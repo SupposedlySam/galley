@@ -31,6 +31,7 @@ void main() {
   Future<(int, String, String)> bundle(
     List<String> args, {
     Future<Uint8List> Function(Uri url)? fetch,
+    String? cacheRoot,
   }) async {
     final (out, err) = (StringBuffer(), StringBuffer());
     final code = await runGalley(
@@ -38,7 +39,7 @@ void main() {
       GalleyContext(
         out: out,
         err: err,
-        environment: {'GALLEY_CACHE': cache.root},
+        environment: {'GALLEY_CACHE': cacheRoot ?? cache.root},
         fetch: fetch ?? httpFetch,
         now: () => DateTime.utc(2026, 11, 27, 12),
       ),
@@ -218,6 +219,7 @@ void main() {
       expect(File('$to/$exe').statSync().mode & 0x49, 0x49, reason: '$exe is not executable');
     }
     expect(jsonDecode(File('$to/bundle.json').readAsStringSync()), {
+      'galley': galleyVersion,
       'platform': 'linux-x64',
       'zonai': zonaiVersion,
       'canvas': 'a build',
@@ -256,11 +258,15 @@ void main() {
     });
 
     test('with no canvas, since its reviewers would open nothing', () async {
-      final (code, _, err) = await bundle([
-        '${tmp.path}/nc',
-        '--platform',
-        here,
-      ], fetch: (url) async => throw const SocketException('offline'));
+      // A cache of its own, empty. The suite's is this user's, and once `galley serve` or
+      // `galley bundle` has fetched the released canvas into it, an offline fetch is never
+      // asked: this passed only on a machine that had never fetched a canvas. Empty costs
+      // nothing here, as the canvas is looked for before anything is built.
+      final (code, _, err) = await bundle(
+        ['${tmp.path}/nc', '--platform', here],
+        fetch: (url) async => throw const SocketException('offline'),
+        cacheRoot: Directory('${tmp.path}/cache').path,
+      );
       expect(code, isNot(0));
       expect(err, contains('no canvas to serve'));
       expect(Directory('${tmp.path}/nc').existsSync(), isFalse);

@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- `GET /version` answers `{"galley": "<version>"}`, so an operator who redeployed can see
+  that it took (docs/HOSTING.md).
+
 ## 0.5.0
 
 - No changes. Released with `galley_zonai` 0.5.0, which lets only an owner make a galley

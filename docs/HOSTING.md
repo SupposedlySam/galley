@@ -118,6 +118,7 @@ and pushed the same image (232 MB) in a few.
 ## 4. Check it
 
 ```sh
+curl -fsS https://my-galley.fly.dev/version
 curl -fsS https://my-galley.fly.dev/status
 dart run galley_cli:galley login https://my-galley.fly.dev --email you@example.com
 dart run galley_cli:galley link https://my-galley.fly.dev --create 'My app' --alias Me
@@ -125,7 +126,8 @@ dart run galley_cli:galley push
 dart run galley_cli:galley invite reviewer@example.com
 ```
 
-`/status` names each part a sign-in needs, zonai and the relay, with what is wrong with it,
+`/version` says which release of Galley is running (`{"galley": "0.5.1"}`), and the bundle's
+`bundle.json` says the same of the bundle. `/status` names each part a sign-in needs, zonai and the relay, with what is wrong with it,
 and answers 503 when anything is. zonai answers a code sent even when the relay refused it, so
 this is where a dead relay shows. The code arrives by mail. If none does, `fly logs` says why
 the relay refused it. `link` and
@@ -156,7 +158,9 @@ naming `203.0.113.9` and then `198.51.100.7`, were each 429 at once.
 
 Write a new bundle into a new directory with the new release, copy `fly.toml` in, and run
 `fly deploy --ha=false --remote-only` from there. The data is on the volume and stays. zonai
-applies the new bundle's migrations when it starts.
+applies the new bundle's migrations when it starts. `curl https://my-galley.fly.dev/version` names the
+new release once the machine runs it. A server older than 0.5.1 has no `/version`: its
+canvas answers that path instead.
 
 ## No dashboard
 
@@ -169,7 +173,7 @@ Galley's clients make, and never a superuser's sign-in, whose token would pass e
 
 - The `linux-x64` bundle of 0.4.0 runs on Fly (2026-11-29): `/readyz` was ok, `/status` was
   503 for the missing relay alone, `/` was the canvas, and the limit held against a forged
-  header. A sign-in, a push and a review on it have not been tried, since it has no relay
+  header. 0.5.0's replaced it there the same day, and `/readyz` was ok. A sign-in, a push and a review on it have not been tried, since it has no relay
   yet. The `linux-arm64` bundle holds arm64 executables, and has not been run (DESIGN D19).
 - Backups are Fly's daily snapshots of the volume, and nothing else.
 - Only an owner in `GALLEY_OWNERS` makes a galley. An owner can still fill the disk: there

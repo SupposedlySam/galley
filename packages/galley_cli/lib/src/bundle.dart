@@ -38,8 +38,8 @@ List<String> get bundleTargets => {
 
 /// Writes [build] to [to], which must be missing or empty: zonai's build in `zonai/`, the front
 /// door as `front`, [canvas]'s build as `public/`, a `run` script, a `Dockerfile`, and
-/// `bundle.json` saying what it was made of ([made] says when, and [canvasNamed] which
-/// canvas).
+/// `bundle.json` saying what it was made of: Galley's release ([galleyVersion]), zonai's,
+/// which canvas ([canvasNamed]) and when ([made]).
 void writeBundle({
   required String to,
   required ServerBuild build,
@@ -62,7 +62,7 @@ void writeBundle({
   setMode('$to/run', 0x1ed);
   File('$to/Dockerfile').writeAsStringSync(dockerfile);
   File('$to/bundle.json').writeAsStringSync(
-    '${const JsonEncoder.withIndent('  ').convert({'platform': '${build.target}', 'zonai': zonaiVersion, 'canvas': canvasNamed, 'made': made.toUtc().toIso8601String()})}\n',
+    '${const JsonEncoder.withIndent('  ').convert({'galley': galleyVersion, 'platform': '${build.target}', 'zonai': zonaiVersion, 'canvas': canvasNamed, 'made': made.toUtc().toIso8601String()})}\n',
   );
 }
 

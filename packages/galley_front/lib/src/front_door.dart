@@ -1,3 +1,4 @@
+import 'package:galley_core/galley_core.dart' show galleyVersion;
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
@@ -13,12 +14,13 @@ import 'zonai_door.dart';
 import 'zonai_passage.dart';
 
 /// Galley's front door (docs/DESIGN.md D19): the one address a reviewer's browser and the CLI
-/// reach. Every request is one of three:
+/// reach. Every request is one of these:
 ///
 /// - zonai's: under `/auth` or `/db`, passed to zonai ([ZonaiDoor]) if [ZonaiPassage] admits it,
 ///   and 404 if not;
 /// - a file's: `/files/<sha256>` ([FrontFiles]);
 /// - the status of what a sign-in needs: `GET /status` ([FrontStatus]);
+/// - which release of Galley this is: `GET /version`, `{"galley": "<version>"}`;
 /// - the canvas's: any other `GET` or `HEAD` ([Canvas]).
 ///
 /// Anything else is 404. The routing is here, once, and not in the framework's routes, so
@@ -67,6 +69,16 @@ final class FrontDoor {
 
   static const _files = '/files/';
 
+  /// Which release this door is, so an operator who redeployed can see that it took (see
+  /// [galleyVersion]). Its own path, not a part of `/status`: every value there is a problem
+  /// or null, and a version would read as one. Unauthenticated, as `/status` is: anyone can
+  /// read the same from the canvas a reviewer is sent, and the code is public.
+  static final _version = Answer.json(
+    200,
+    {'galley': galleyVersion},
+    headers: {'cache-control': 'no-store'},
+  );
+
   /// What [request] is answered.
   Future<Answer> answer(FrontRequest request) async {
     final path = request.path;
@@ -76,6 +88,7 @@ final class FrontDoor {
     if (path.startsWith(_files)) return files.answer(request, path.substring(_files.length));
     if (path == '/files') return Answer.notFound;
     if (path == '/status') return request.method == 'GET' ? status.answer() : Answer.notFound;
+    if (path == '/version') return request.method == 'GET' ? _version : Answer.notFound;
     if (request.method == 'GET' || request.method == 'HEAD') return canvas.answer(request);
     return Answer.notFound;
   }

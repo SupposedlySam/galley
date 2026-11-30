@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:galley_core/galley_core.dart' show galleyVersion;
 import 'package:galley_front/galley_front.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -54,7 +55,8 @@ void main() {
   });
   tearDown(() => volume.delete(recursive: true));
 
-  /// Which part answered [method] [path]: zonai, files, status, canvas, or 404 from nobody.
+  /// Which part answered [method] [path]: zonai, files, status, version, canvas, or 404 from
+  /// nobody.
   Future<String> reached(String method, String path) async {
     final (z, f) = (zonai.length, access.asked.length);
     final answer = await door.answer(
@@ -69,6 +71,7 @@ void main() {
     if (zonai.length > z) return 'zonai';
     if (access.asked.length > f) return 'files';
     if (body.contains('"zonai":null')) return 'status';
+    if (body == '{"galley":"$galleyVersion"}') return 'version';
     if (body == 'canvas') return 'canvas';
     return '${answer.status}';
   }
@@ -82,6 +85,7 @@ void main() {
       ('HEAD', '/files/$_sha'): 'files',
       ('PUT', '/files/$_sha'): 'files',
       ('GET', '/status'): 'status',
+      ('GET', '/version'): 'version',
       ('GET', '/'): 'canvas',
       ('HEAD', '/'): '200',
       ('GET', '/galleys/ga1'): 'canvas',
@@ -96,12 +100,23 @@ void main() {
       ('GET', '/files/$_sha/x'): '404',
       ('POST', '/status'): '404',
       ('HEAD', '/status'): '404',
+      ('POST', '/version'): '404',
+      ('HEAD', '/version'): '404',
+      ('GET', '/versions'): 'canvas',
       ('POST', '/'): '404',
       ('PUT', '/galleys/ga1'): '404',
       ('DELETE', '/'): '404',
     };
     final seen = {for (final (m, path) in routes.keys) (m, path): await reached(m, path)};
     expect(seen, routes);
+  });
+
+  test('the version is answered every time it is asked, not once', () async {
+    // The door keeps one answer for it: a body that could be read only once would answer the
+    // second operator who asks with nothing.
+    for (final _ in [1, 2, 3]) {
+      expect(await reached('GET', '/version'), 'version');
+    }
   });
 
   test('a status with a part wrong is 503, each part named with what is wrong', () async {

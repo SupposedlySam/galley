@@ -18,6 +18,8 @@ What each request reaches:
   - zonai's rules decide who may do each, as the holder of the request's token.
 - `GET /status` says whether each part a sign-in needs (zonai and the mail relay) is well. It
   is `no-store`.
+- `GET /version` says which release of Galley is running: `{"galley": "<version>"}`. It is
+  `no-store`.
 - `/healthz` (alive) and `/readyz` (zonai answers) are revali's.
 - Any other `GET` or `HEAD` gets the canvas, never a file outside it. A path with no
   extension that names no file is one of the canvas's own routes, and gets its `index.html`.

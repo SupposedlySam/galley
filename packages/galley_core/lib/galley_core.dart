@@ -22,5 +22,6 @@ export 'src/sha256.dart';
 export 'src/record.dart';
 export 'src/source_location.dart';
 export 'src/stored_round.dart';
+export 'src/version.dart';
 export 'src/visit.dart';
 export 'src/write_rules.dart';

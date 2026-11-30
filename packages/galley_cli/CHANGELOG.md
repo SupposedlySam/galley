@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- `galley bundle` records Galley's release in `bundle.json` (`"galley"`).
+- Fixed: the test of a bundle with no canvas passed only on a machine that had never cached
+  the released canvas.
+
 ## 0.5.0
 
 - No changes. Released with `galley_zonai` 0.5.0, which lets only an owner make a galley
