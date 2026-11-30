@@ -284,6 +284,34 @@ void main() {
     });
   });
 
+  group('a place tried', () {
+    test('is kept signed by its writer, in its round\'s galley, and once', () async {
+      final tried = Tried(
+        round: 2,
+        frame: FrameKey.parse(frame),
+        place: const TriedWidget('lib/home.dart:4:9', type: 'Text'),
+        by: 'rae',
+      );
+      await asRae.createTried(triedRow(tried, round: round2));
+      await expectLater(
+        asRae.createTried(triedRow(tried, round: round2)),
+        throwsA(refused(RefusalKind.conflict)),
+        reason: 'the unique index: a 409',
+      );
+      final rows = await asOwner.tries(galley);
+      expect(rows, hasLength(1));
+      final row = rows.single;
+      expect(
+        (row['galley'], row['author'], row['round'], row['screen'], row['place']),
+        (galley, rae.userId, round2, 'home', 'widget lib/home.dart:4:9'),
+      );
+      // JSON comes back as JSON, and reads back as what was tried.
+      expect(row['tapped'], {'widget': 'lib/home.dart:4:9', 'type': 'Text'});
+      final back = triedOfRow(row, round: 2, by: 'rae', context: 'tried');
+      expect(back.toJson(), tried.toJson());
+    });
+  });
+
   group('a seat', () {
     test('is revoked and restored by the owner, read back from the update', () async {
       final revoked = await asOwner.setRevoked(raeSeat.id, revoked: true);

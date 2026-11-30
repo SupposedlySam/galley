@@ -8,6 +8,7 @@ import 'refused.dart';
 import 'write_rules.dart';
 import 'round.dart';
 import 'stored_round.dart';
+import 'tried.dart';
 import 'visit.dart';
 
 /// A galley, wherever it is kept: its finished rounds, every mark where it was last placed, and
@@ -59,6 +60,17 @@ abstract interface class Galley {
   /// the same changes. On a server, [by] is the member signed in, and the visit is theirs
   /// whatever [by] says: the server keeps it by their account, as it keeps their marks.
   Future<int?> opened(int n, {required String by});
+
+  /// Keeps [tried], a place a reviewer tapped in the preview that Galley had nowhere to go
+  /// from (D22), unless the galley has it already ([withTried]): tapped fifty times, a place
+  /// is kept once.
+  ///
+  /// Refused for a round that has not finished, or a frame it does not have. On a server,
+  /// [Tried.by] is the member signed in, as for [opened].
+  Future<void> tried(Tried tried);
+
+  /// Every place tried in the preview, by every reviewer, in the order first tried.
+  Future<List<Tried>> tries();
 }
 
 /// Where a file is read from ([url]), and the [headers] a fetch of it carries.

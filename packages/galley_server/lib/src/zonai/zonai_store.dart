@@ -290,6 +290,23 @@ final class ZonaiStore implements GalleyStore {
     }, 'keeping the visit');
   }
 
+  // --- Places tried -------------------------------------------------------------------------
+
+  @override
+  Future<List<JsonMap>> tries(String galley) => _tables.list('tries', Eq('galley', galley));
+
+  /// The galley is written beside the round, as for a mark, so the table's rules scope it to
+  /// the galley's members. A second try of a place is refused by the unique index on (round,
+  /// screen, place, author) with a 409, read as a conflict.
+  @override
+  Future<void> createTried(JsonMap columns) async {
+    await _tables.create('tries', {
+      ...columns,
+      'galley': await _galleyOf('${columns['round']}'),
+      'author': session.userId,
+    }, 'keeping a place tried');
+  }
+
   // --- Requests -----------------------------------------------------------------------------
 
   Future<String> _galleyOf(String round) async => _galleyOfRound[round] ??= ZonaiTables.string(

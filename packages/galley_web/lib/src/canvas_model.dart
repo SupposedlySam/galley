@@ -173,6 +173,45 @@ final class CanvasModel extends ChangeNotifier {
     _selected = raised.mark.id;
   });
 
+  /// Keeps [place] on [frame] of the round shown as a place the reviewer tried and the preview
+  /// had nowhere to go from (DESIGN D22). Returns why not, or null when it was kept or was
+  /// already.
+  ///
+  /// Sent once a place, however often it is tapped: a place this canvas sent already, or is
+  /// sending, is not sent again, by the core's own rule ([withTried]). The galley keeps it once
+  /// too, so this only spares the requests: 50 taps on a dead button are one request, not 50
+  /// answered "kept already". A place refused is forgotten here, so the next tap sends it
+  /// again. Nothing is sent before the reviewer says who they are: a place is kept as one
+  /// reviewer's, and the owner reads who expected what. Rejected: keeping it as nobody's,
+  /// which would make every unnamed reviewer one.
+  Future<String?> tried(FrameKey frame, TriedPlace place) async {
+    final shown = _state;
+    if (shown is! Shown) return 'There is no round shown to have tried it on.';
+    if (_reviewer.isEmpty) return 'Say who you are first: a place tried is kept as whose it was.';
+    final Tried tried;
+    try {
+      tried = Tried(round: shown.n, frame: frame, place: place, by: _reviewer);
+    } on ArgumentError catch (e) {
+      return '${e.message}';
+    }
+    final next = withTried(_tried, tried);
+    if (identical(next, _tried)) return null;
+    _tried = next;
+    try {
+      await api.tried(tried);
+      return null;
+    } on Refused catch (e) {
+      _tried = [
+        for (final t in _tried)
+          if (!identical(t, tried)) t,
+      ];
+      return e.message;
+    }
+  }
+
+  /// The places [tried] sent, or is sending.
+  List<Tried> _tried = const [];
+
   /// Records the event [event] builds on [mark]. Returns why not, or null when it was
   /// recorded. The galley gives the time ([Galley.record]).
   ///

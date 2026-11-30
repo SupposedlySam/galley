@@ -167,6 +167,16 @@ final class FakeGalley implements Galley {
   /// How many marks were raised.
   int raised = 0;
 
+  /// Every place sent to [tried], as sent: each call, not each place kept, so a test sees
+  /// what the canvas sends as well as what a galley keeps.
+  final triedSent = <Tried>[];
+
+  /// When set, every [tried] is refused with it.
+  Refused? refuseTried;
+
+  /// When set, every [tried] waits for it.
+  Completer<void>? holdTried;
+
   DateTime now = DateTime.utc(2026, 11, 26, 12);
 
   void _check() {
@@ -248,6 +258,20 @@ final class FakeGalley implements Galley {
     await holdOpened?.future;
     if (refuseOpened case final r?) throw r;
     return (visits[by] = visitTo(n, visits[by])).before;
+  }
+
+  @override
+  Future<void> tried(Tried tried) async {
+    _check();
+    triedSent.add(tried);
+    await holdTried?.future;
+    if (refuseTried case final r?) throw r;
+  }
+
+  @override
+  Future<List<Tried>> tries() async {
+    _check();
+    return triedSent.fold<List<Tried>>([], withTried);
   }
 
   /// Puts [mark] in, placed in [round], raised on [raisedOn] (on [round] when not given). A

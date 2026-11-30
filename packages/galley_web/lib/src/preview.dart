@@ -266,6 +266,8 @@ class _Stage extends StatelessWidget {
                       scale: s,
                       outlined: view.showHotspots,
                       onTap: (h) => _tap(context, h),
+                      onMiss: (x, y) =>
+                          model.tried(record.key, TriedWidget.at(frame.tree, x, y)).ignore(),
                     )
                   : null,
             ),
@@ -294,8 +296,16 @@ class _Stage extends StatelessWidget {
   }
 
   /// Follows [hotspot], and says why when the preview cannot go where it leads.
+  ///
+  /// A tap not followed is kept as a place tried (DESIGN D22): the owner learns where a
+  /// reviewer expected the app to go. Kept on the frame it was tapped on, read before
+  /// following it. Whether it was kept is not said to the reviewer: the log is the owner's,
+  /// and a tap that failed to be kept is sent again the next time ([CanvasModel.tried]).
   void _tap(BuildContext context, Hotspot hotspot) {
-    final said = switch (session.follow(hotspot)) {
+    final on = session.current.record.key;
+    final result = session.follow(hotspot);
+    if (result is! Moved) model.tried(on, TriedHotspot(hotspot)).ignore();
+    final said = switch (result) {
       Moved() => null,
       NotRendered(:final uri) => 'This goes to $uri, which this round did not render.',
       StayedPut(lead: ChangesHere()) =>

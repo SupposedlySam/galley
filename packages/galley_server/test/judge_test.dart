@@ -532,4 +532,79 @@ void main() {
       );
     });
   });
+
+  group('a place tried', () {
+    final tried = Tried(
+      round: 4,
+      frame: home,
+      place: const TriedWidget('lib/home.dart:4:9', type: 'Text'),
+      by: 'Rae',
+    );
+    String? tries(
+      JsonMap change, {
+      bool finished = true,
+      List<String>? frames,
+      Member? writer,
+      bool stranger = false,
+    }) => said(
+      TriedWrite(
+        row: {
+          ...triedRow(tried, round: 'r4'),
+          ...change,
+        },
+        round: ServerRound(number: 4, finished: finished, frames: frames ?? ['$home']),
+        writer: stranger ? null : writer ?? member('Rae', MemberRole.reviewer),
+      ),
+    );
+
+    test('is a place the core reads, on a frame of a finished round', () {
+      expect(tries(const {}), isNull);
+      // A hotspot, and a frame of another device of the screen: the same columns, read alike.
+      final hotspot = Tried(
+        round: 4,
+        frame: home,
+        place: TriedHotspot(
+          Hotspot(
+            id: 'lib/home.dart:7:3#0',
+            rect: const LogicalRect(0, 0, 9, 9),
+            leads: const StaysHere(),
+          ),
+        ),
+        by: 'Rae',
+      );
+      expect(tries(triedRow(hotspot, round: 'r4')), isNull);
+    });
+
+    test('is refused, saying why, for each way it cannot be', () {
+      expect(
+        [
+          tries(const {}, stranger: true),
+          tries(const {}, finished: false),
+          tries(const {}, frames: ['screen=menu']),
+          tries(const {'screen': 'menu'}),
+          tries(const {'place': 'widget lib/other.dart:1:1'}),
+          tries(const {'place': 'hotspot lib/home.dart:4:9'}),
+          tries(const {'tapped': 'lib/home.dart:4:9'}),
+          tries(const {'tapped': <String, Object?>{}}),
+          tries(const {'frame': 'nope'}),
+          tries({
+            'tapped': {'widget': 'x' * maxTriedLength},
+            'place': 'widget ${'x' * maxTriedLength}',
+          }),
+        ],
+        [
+          'only a member of the galley tries its places',
+          'round 4 is still being pushed',
+          'round 4 has no frame $home',
+          'tried.screen: is not $home\'s screen, home',
+          'tried.place: is not what was tapped, widget lib/home.dart:4:9',
+          'tried.place: is not what was tapped, widget lib/home.dart:4:9',
+          'tried.tapped: expected an object',
+          contains('exactly one of "hotspot" and "widget"'),
+          startsWith('tried.frame: '),
+          startsWith('a place tried is '),
+        ],
+      );
+    });
+  });
 }

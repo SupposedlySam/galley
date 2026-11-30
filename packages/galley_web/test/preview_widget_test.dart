@@ -250,6 +250,68 @@ void main() {
     ]);
   });
 
+  testWidgets('every tap the preview cannot follow is kept as a place tried, once each, and '
+      'a tap it follows is not', (tester) async {
+    final api = apiOf();
+    await pumpCanvas(tester, api);
+    await preview(tester, home());
+
+    for (var i = 0; i < 3; i++) {
+      for (final id in ['sheet#0', 'away#0', 'idle#0']) {
+        await tapHotspot(tester, id);
+      }
+      await tester.tapAt(onFrame(tester, 300, 700));
+      await tester.pump();
+    }
+    // Followed: Galley had somewhere to go.
+    await tapHotspot(tester, 'go#0');
+    expect(shownKey(tester), settings());
+
+    final hotspot = {for (final h in _homeSpots) h.id: h};
+    expect(
+      [for (final t in api.triedSent) t.toJson()],
+      [
+        for (final place in [
+          TriedHotspot(hotspot['sheet#0']!),
+          TriedHotspot(hotspot['away#0']!),
+          TriedHotspot(hotspot['idle#0']!),
+          // A miss names the widget under it, at the frame's own pixels.
+          TriedWidget.at(treeWithButton(pixel7), 300, 700),
+        ])
+          Tried(round: 1, frame: home(), place: place, by: 'Owner').toJson(),
+      ],
+    );
+    expect(api.triedSent.last.place, isA<TriedWidget>());
+    expect((api.triedSent.last.place as TriedWidget).type, 'App');
+  });
+
+  testWidgets('a miss is the widget under it, in the frame\'s own pixels, and none is kept '
+      'with the Comment tool in hand', (tester) async {
+    final api = apiOf();
+    await pumpCanvas(tester, api);
+    await preview(tester, settings());
+    // With Comment in hand a click places a comment, and is no tap.
+    await tester.tap(find.byKey(const ValueKey('tool comment')));
+    await tester.pump();
+    await tester.tapAt(onFrame(tester, buttonRect.left + 10, buttonRect.top + 10));
+    await tester.pump();
+    expect(api.triedSent, isEmpty);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.tap(find.byKey(const ValueKey('tool move')));
+    await tester.pump();
+
+    // Settings has nothing to tap: the button is only a widget there.
+    await tester.tapAt(onFrame(tester, buttonRect.left + 10, buttonRect.top + 10));
+    await tester.pump();
+    await tester.tapAt(onFrame(tester, 300, 700));
+    await tester.pump();
+    // The button, so the click was read at the frame's pixels, not the page's. The second
+    // click is on the app's root: the test's widgets have no source location, so both are
+    // "outside the app", one place, kept once.
+    expect([for (final t in api.triedSent) (t.place as TriedWidget).type], ['FilledButton']);
+    expect(api.triedSent.single.frame, settings());
+  });
+
   testWidgets('a click on nothing shows everything that can be tapped, for a moment', (
     tester,
   ) async {
@@ -381,12 +443,14 @@ void main() {
   });
 
   testWidgets('a hotspot says what it does when hovered', (tester) async {
-    expect(HotspotLayer.describe(_homeSpots[0]), 'Settings: goes to /settings');
-    expect(HotspotLayer.describe(_homeSpots[3]), 'changes nothing Galley could see');
-    expect(
-      HotspotLayer.describe(spot('u#0', buttonRect, const LeadUnknown('it threw'))),
-      'not known: it threw',
+    await pumpCanvas(tester, apiOf());
+    await preview(tester, home());
+    // The words are the core's (Hotspot.described, tested there): here, that they are shown.
+    final tips = tester.widgetList<Tooltip>(
+      find.descendant(of: find.byType(HotspotLayer), matching: find.byType(Tooltip)),
     );
+    expect(tips.map((t) => t.message), [for (final h in _homeSpots) h.described]);
+    expect(tips.first.message, 'Settings: goes to /settings');
   });
 
   testWidgets('a thread opened in the preview shows its frame there', (tester) async {

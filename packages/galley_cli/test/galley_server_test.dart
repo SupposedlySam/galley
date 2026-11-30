@@ -477,6 +477,47 @@ void main() {
     expect((await json('GET', '/api/visits')).$1, 405);
   });
 
+  test('a place tried is kept once, however often it is posted, and listed in the order '
+      'first tried', () async {
+    Future<(int, Object?)> tried(Object body) => json('POST', '/api/tried', body: body);
+    final button = {
+      'round': 1,
+      'frame': '$drawn',
+      'by': 'Rae',
+      'hotspot': Hotspot(
+        id: 'lib/a.dart:3:4#0',
+        rect: const LogicalRect(0, 0, 10, 10),
+        leads: const ChangesHere(),
+      ).toJson(),
+    };
+    final card = {'round': 1, 'frame': '$drawn', 'by': 'Rae', 'widget': 'lib/a.dart:9:2'};
+    for (var i = 0; i < 50; i++) {
+      expect((await tried(button)).$1, 200);
+      expect((await tried(card)).$1, 200);
+    }
+    expect((await tried({...card, 'by': 'Cy'})).$1, 200);
+    final (code, body) = await json('GET', '/api/tried');
+    expect(code, 200);
+    expect((body! as JsonMap)['tries'], [
+      button,
+      card,
+      {...card, 'by': 'Cy'},
+    ]);
+    // Refused, and nothing kept: each as the galley refuses it.
+    final refusals = {
+      'no place': ({...card}..remove('widget'), 400),
+      'a frame with no screen': ({...card, 'frame': 'device=phone'}, 400),
+      'a blank reviewer': ({...card, 'by': ' '}, 400),
+      'a frame the round lacks': ({...card, 'frame': 'screen=nowhere'}, 422),
+      'an unfinished round': ({...card, 'round': 7}, 404),
+    };
+    for (final MapEntry(key: why, value: (request, status)) in refusals.entries) {
+      expect((await tried(request)).$1, status, reason: why);
+    }
+    expect(((await json('GET', '/api/tried')).$2! as JsonMap)['tries'], hasLength(3));
+    expect((await json('DELETE', '/api/tried')).$1, 405);
+  });
+
   test('a wrong method is 405, a wrong path 404', () async {
     expect((await json('DELETE', '/api/marks')).$1, 405);
     expect((await json('GET', '/api/marks/m1/events')).$1, 405);

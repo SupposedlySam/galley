@@ -13,13 +13,15 @@ import 'package:material_ui/material_ui.dart';
 /// or open a frame, and in the preview a click is a tap. Comments are the Comment tool's, and
 /// the page leaves this layer out while that tool is in hand.
 class HotspotLayer extends StatefulWidget {
-  /// The [hotspots] of a frame drawn at [scale], each calling [onTap].
+  /// The [hotspots] of a frame drawn at [scale], each calling [onTap], and [onMiss] for a
+  /// click on none of them.
   const HotspotLayer({
     super.key,
     required this.hotspots,
     required this.scale,
     required this.outlined,
     required this.onTap,
+    required this.onMiss,
   });
 
   /// What can be tapped, in the frame's logical pixels, in the semantics' order: a hotspot
@@ -35,19 +37,12 @@ class HotspotLayer extends StatefulWidget {
   /// What a click on a hotspot does.
   final void Function(Hotspot hotspot) onTap;
 
+  /// What a click on no hotspot does, at ([x], [y]) in the frame's logical pixels, as the
+  /// hotspots' rects are: the layer is laid out in them, so its own position is the frame's.
+  final void Function(double x, double y) onMiss;
+
   /// How long a click that hit nothing shows every hotspot.
   static const flash = Duration(milliseconds: 700);
-
-  /// What a hotspot is and does, in words: its tooltip.
-  static String describe(Hotspot h) {
-    final does = switch (h.leads) {
-      LeadsTo(:final uri) => 'goes to $uri',
-      ChangesHere() => 'changes this screen (Galley did not capture how)',
-      StaysHere() => 'changes nothing Galley could see',
-      LeadUnknown(:final reason) => 'not known: $reason',
-    };
-    return h.label == null ? does : '${h.label}: $does';
-  }
 
   @override
   State<HotspotLayer> createState() => _HotspotLayerState();
@@ -89,7 +84,10 @@ class _HotspotLayerState extends State<HotspotLayer> {
         GestureDetector(
           key: const ValueKey('hotspot miss'),
           behavior: HitTestBehavior.opaque,
-          onTap: _missed,
+          onTapUp: (d) {
+            _missed();
+            widget.onMiss(d.localPosition.dx, d.localPosition.dy);
+          },
         ),
         for (final (i, h) in widget.hotspots.indexed)
           Positioned(
@@ -103,7 +101,7 @@ class _HotspotLayerState extends State<HotspotLayer> {
               onEnter: (_) => _hover(i),
               onExit: (_) => _hover(null),
               child: Tooltip(
-                message: HotspotLayer.describe(h),
+                message: h.described,
                 waitDuration: const Duration(milliseconds: 500),
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,

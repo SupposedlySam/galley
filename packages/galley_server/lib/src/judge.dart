@@ -42,6 +42,7 @@ Verdict judge(Write write) {
       FinishWrite() => _finish(write),
       MemberWrite() => _member(write),
       VisitWrite() => _visit(write),
+      TriedWrite() => _tried(write),
     };
   } on FormatException catch (e) {
     return Rejected(e.message);
@@ -201,6 +202,23 @@ Verdict _visit(VisitWrite w) {
     );
   }
   return const Allowed();
+}
+
+/// A place tried is one the core reads ([triedOfRow]: its `screen` and `place`, which the
+/// unique index keeps it once by, are what its frame and tap say), on a frame of a finished
+/// round, and within [maxTriedLength].
+///
+/// What was tapped is not checked against the frame's hotspots: the server has the round's
+/// frame keys, not its trees, and reading a frame's tree from its files on every tap would
+/// cost more than a wrong place does. A place is the reviewer's own word, as a mark's note is,
+/// and bounded the same way.
+Verdict _tried(TriedWrite w) {
+  final writer = w.writer;
+  if (writer == null) return const Rejected('only a member of the galley tries its places');
+  final n = w.round.number;
+  if (!w.round.finished) return Rejected('round $n is still being pushed');
+  final tried = triedOfRow(w.row, round: n, by: writer.alias, context: 'tried');
+  return _unless(triedRefusal(tried, _frames(w.round.frames, 'round.frames')));
 }
 
 /// What two aliases share when a reader would take them for one: case and runs of spaces

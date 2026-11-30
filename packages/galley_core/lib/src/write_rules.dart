@@ -1,4 +1,8 @@
+import 'dart:convert';
+
+import 'frame_key.dart';
 import 'mark.dart';
+import 'tried.dart';
 
 /// The longest note a mark or an event may carry, in Unicode code points.
 ///
@@ -31,3 +35,25 @@ String? _tooLong(String what, String? note) => switch (note?.runes.length) {
   final n? when n > maxNoteLength => '$what\'s note is $n characters, more than $maxNoteLength',
   _ => null,
 };
+
+/// The most a place tried in the preview may take, as JSON, in Unicode code points.
+///
+/// A place is the canvas's to describe (a hotspot as the round recorded it, or a widget), and
+/// it is not checked against the frame's hotspots: a server's judge reads a round's frame keys,
+/// not its records. So its size is bounded instead. The longest the first adopting app's round
+/// records is a few hundred; this leaves room for a long label and uri.
+const maxTriedLength = 4000;
+
+/// Why [tried] is refused in a round whose frames are [frames], or null: the round has its
+/// frame, and it is within [maxTriedLength].
+///
+/// Here, in the core, as [markNoteRefusal] is: a local galley and a server both keep places
+/// tried, and must refuse the same ones.
+String? triedRefusal(Tried tried, Iterable<FrameKey> frames) {
+  if (!frames.contains(tried.frame)) return 'round ${tried.round} has no frame ${tried.frame}';
+  final length = jsonEncode(tried.toJson()).runes.length;
+  if (length > maxTriedLength) {
+    return 'a place tried is $length characters, more than $maxTriedLength';
+  }
+  return null;
+}

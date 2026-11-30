@@ -64,6 +64,13 @@ final class ServedGalley implements Galley {
     return JsonReader(reply, 'visit').optionalInteger('before');
   }
 
+  @override
+  Future<void> tried(Tried tried) => _post(_api(['tried']), tried.toJson());
+
+  @override
+  Future<List<Tried>> tries() async =>
+      JsonReader(await _get(_api(['tried'])), 'tried').readList('tries', Tried.fromJson);
+
   /// A path under `/api`, each segment encoded: a frame's file name holds `=` and `;`.
   /// `/api/<segments>` on [base]'s server. Built from [base]'s parts, not with [Uri.replace]:
   /// there a null query keeps the page's own (`?by=<name>`), which would then ride on every

@@ -130,6 +130,81 @@ void main() {
     });
   });
 
+  group('a place tried', () {
+    final changes = TriedHotspot(
+      Hotspot(
+        id: 'lib/home.dart:9:4#0',
+        rect: const LogicalRect(0, 0, 40, 40),
+        leads: const ChangesHere(),
+      ),
+    );
+    const card = TriedWidget('lib/home.dart:20:6', type: 'Card');
+
+    Future<(FakeGalley, CanvasModel)> shown({String reviewer = 'Rae'}) async {
+      final api = FakeGalley(roundsList: [1, 2]);
+      final model = CanvasModel(api, reviewer: reviewer);
+      await model.load();
+      return (api, model);
+    }
+
+    test('is sent once a place, however often it is tapped, as the reviewer, on the round '
+        'shown', () async {
+      final (api, model) = await shown();
+      for (var i = 0; i < 50; i++) {
+        expect(await model.tried(home, changes), isNull);
+        expect(await model.tried(home, card), isNull);
+        // The same place on another device of the screen: still one place.
+        expect(await model.tried(keyOf('home', small), card), isNull);
+      }
+      expect(
+        [for (final t in api.triedSent) t.toJson()],
+        [
+          Tried(round: 2, frame: home, place: changes, by: 'Rae').toJson(),
+          Tried(round: 2, frame: home, place: card, by: 'Rae').toJson(),
+        ],
+      );
+      // Another screen, or another reviewer, is another place.
+      await model.tried(keyOf('menu', pixel7), card);
+      model.reviewer = 'Cy';
+      await model.tried(home, card);
+      expect(api.triedSent.map((t) => (t.screen, t.by)).skip(2), [('menu', 'Rae'), ('home', 'Cy')]);
+    });
+
+    test('is not sent again while the first is on its way', () async {
+      final (api, model) = await shown();
+      api.holdTried = Completer();
+      final first = model.tried(home, card);
+      for (var i = 0; i < 5; i++) {
+        expect(await model.tried(home, card), isNull);
+      }
+      api.holdTried!.complete();
+      expect(await first, isNull);
+      expect(api.triedSent, hasLength(1));
+    });
+
+    test('refused, says why, and is sent again on the next tap', () async {
+      final (api, model) = await shown();
+      api.refuseTried = const Refused.environment('connection refused');
+      expect(await model.tried(home, card), 'connection refused');
+      api.refuseTried = null;
+      expect(await model.tried(home, card), isNull);
+      expect(await model.tried(home, card), isNull);
+      expect(api.triedSent, hasLength(2), reason: 'the refused one, then the one kept');
+    });
+
+    test('is not sent until the reviewer says who they are, nor with no round shown', () async {
+      final (api, model) = await shown(reviewer: '');
+      expect(await model.tried(home, card), contains('Say who you are'));
+      final loading = CanvasModel(FakeGalley(), reviewer: 'Rae');
+      expect(await loading.tried(home, card), contains('no round'));
+      expect(api.triedSent, isEmpty);
+      // The control: named, it is sent.
+      model.reviewer = 'Rae';
+      expect(await model.tried(home, card), isNull);
+      expect(api.triedSent, hasLength(1));
+    });
+  });
+
   group('raise', () {
     test('raises as the reviewer, trimmed, opens its thread and shows it', () async {
       final (model, api) = await loaded(reviewer: '  Owner ');

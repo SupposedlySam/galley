@@ -19,6 +19,27 @@ FrameRecord _record({List<Hotspot>? hotspots, FrameStatus status = FrameStatus.r
 
 void main() {
   group('Hotspot', () {
+    test('says what it is and does, in words, for every kind of lead', () {
+      expect(
+        [
+          for (final l in [
+            LeadsTo(Uri.parse('/settings')),
+            const ChangesHere(),
+            const StaysHere(),
+            const LeadUnknown('it threw'),
+          ])
+            _spot(l).described,
+        ],
+        [
+          'Go: goes to /settings',
+          'Go: changes this screen (Galley did not capture how)',
+          'Go: changes nothing Galley could see',
+          'Go: not known: it threw',
+        ],
+      );
+      expect(_spot(const StaysHere(), label: null).described, 'changes nothing Galley could see');
+    });
+
     test('round-trips every kind of lead, each read back as its own kind', () {
       final leads = <Lead>[
         LeadsTo(Uri.parse('/orders/7?tab=a')),

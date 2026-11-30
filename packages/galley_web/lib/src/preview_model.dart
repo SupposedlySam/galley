@@ -29,7 +29,7 @@ final class PreviewSession extends ChangeNotifier {
     final first = _byKey[start];
     if (first == null) throw ArgumentError.value(start, 'start', 'is not a frame of round $n');
     _current = first;
-    _wanted = Map.of(start.values)..remove(screenAxis);
+    _wanted = Map.of(start.values)..remove(FrameKey.screenAxis);
   }
 
   /// The round.
@@ -39,9 +39,6 @@ final class PreviewSession extends ChangeNotifier {
   final List<RoundFrame> frames;
 
   final Map<FrameKey, RoundFrame> _byKey;
-
-  /// The axis that says which screen a frame is.
-  static const screenAxis = 'screen';
 
   /// The axes that belong to a screen ([PreviewSession]): its state, and its variant.
   static const local = ['scenario', 'variant'];
@@ -75,7 +72,7 @@ final class PreviewSession extends ChangeNotifier {
     final values = <String, Set<String>>{};
     for (final f in frames) {
       for (final MapEntry(:key, :value) in f.record.key.values.entries) {
-        if (key != screenAxis) (values[key] ??= {}).add(value);
+        if (key != FrameKey.screenAxis) (values[key] ??= {}).add(value);
       }
     }
     return _ordered([
@@ -139,7 +136,7 @@ final class PreviewSession extends ChangeNotifier {
   bool show(FrameKey key) {
     final f = _byKey[key];
     if (f == null) return false;
-    _wanted = Map.of(key.values)..remove(screenAxis);
+    _wanted = Map.of(key.values)..remove(FrameKey.screenAxis);
     _show(f, remember: true);
     return true;
   }
@@ -210,7 +207,7 @@ final class PreviewSession extends ChangeNotifier {
       if (_screenOf(f) == screen) f,
   ];
 
-  static String _screenOf(RoundFrame f) => f.record.key.values[screenAxis] ?? '';
+  static String _screenOf(RoundFrame f) => f.record.key.values[FrameKey.screenAxis] ?? '';
 
   static List<String> _ordered(List<String> axes) {
     int rank(String a) {

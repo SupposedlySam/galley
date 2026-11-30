@@ -209,8 +209,28 @@ final class GalleyDirectory {
     for (final MapEntry(:key, :value) in visits.entries) key: value.toJson(),
   });
 
+  // ---- places tried ----
+
+  String get _triedFile => '$path/tried.json';
+
+  /// Every place tried in the preview (D22), in the order first tried; empty before the first.
+  ///
+  /// One list, not a file per place: the canvas sends a place once a session, so it stays
+  /// short, and only `galley serve` writes it, one request at a time.
+  List<Tried> tries() {
+    final f = File(_triedFile);
+    if (!f.existsSync()) return const [];
+    return _read(f, (json, context) {
+      if (json is! List<Object?>) throw FormatException('$context: expected a list');
+      return [for (final (i, t) in json.indexed) Tried.fromJson(t, '$context[$i]')];
+    });
+  }
+
+  /// Writes every place tried.
+  void saveTries(List<Tried> tries) => _write(_triedFile, [for (final t in tries) t.toJson()]);
+
   /// Writes [json] to [path] whole or not at all: a reader never sees half a file.
-  static void _write(String path, JsonMap json) {
+  static void _write(String path, Object json) {
     final tmp = File('$path.tmp')..parent.createSync(recursive: true);
     tmp.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(json));
     tmp.renameSync(path);

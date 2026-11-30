@@ -21,6 +21,9 @@ import 'local_galley.dart';
 /// POST /api/marks/<id>/events       a MarkEvent's JSON without "at" -> 200 {"mark", "status"}
 /// POST /api/visits                  {"round": n, "by"} -> 200 {"before": m | null}, the round
 ///                                   `by` opened before n (D17)
+/// POST /api/tried                   a Tried's JSON: a place the preview had nowhere to go
+///                                   from -> 200 {}, kept once however often it is sent (D22)
+/// GET  /api/tried                   {"tries": [...]}, in the order first tried
 /// GET  /<path>                      the canvas's files, when there is one (DESIGN D14)
 /// ```
 ///
@@ -167,13 +170,25 @@ final class GalleyServer {
         final body = JsonReader(await _object(request), 'request');
         final before = await _local.opened(body.integer('round'), by: body.string('by'));
         _json(request.response, 200, {'before': before});
+      case ['tried'] when post:
+        await _local.tried(Tried.fromJson(await _object(request), 'request'));
+        _json(request.response, 200, const <String, Object?>{});
+      case ['tried'] when get:
+        _json(request.response, 200, {
+          'tries': [for (final t in await _local.tries()) t.toJson()],
+        });
       case ['rounds', final n, ...final file] when get:
         final round = int.tryParse(n);
         if (round == null || !_local.directory.rounds().contains(round)) {
           throw _Status(404, 'no finished round $n');
         }
         await _file(request.response, _local.directory.roundPath(round), file);
-      case ['galley'] || ['marks'] || ['marks', _, 'events'] || ['visits'] || ['rounds', ...]:
+      case ['galley'] ||
+          ['marks'] ||
+          ['marks', _, 'events'] ||
+          ['visits'] ||
+          ['tried'] ||
+          ['rounds', ...]:
         throw _Status(405, '${request.method} is not allowed here');
       default:
         throw _Status(404, 'no ${request.uri.path}');

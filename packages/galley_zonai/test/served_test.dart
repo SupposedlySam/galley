@@ -9,6 +9,7 @@
 library;
 
 import 'package:galley_core/galley_core.dart';
+import 'package:galley_server/judge.dart' show triedRow;
 import 'package:test/test.dart';
 import 'package:zonai_schema/zonai_schema.dart' as z;
 
@@ -467,6 +468,71 @@ void main() {
       expect(again.status, 409, reason: '$again');
       expect((await rae.list('visits')).items.length, 1);
       expect((await owner.list('visits')).items, isEmpty);
+    });
+  });
+
+  group('a place tried', () {
+    Map<String, Object?> tried(
+      Session by, {
+      String? on,
+      JsonMap change = const {},
+      String place = 'lib/home.dart:4:9',
+    }) => {
+      ...triedRow(
+        Tried(
+          round: 1,
+          frame: FrameKey.parse(on ?? frame),
+          place: TriedWidget(place, type: 'Text'),
+          by: 'unused: the server signs it',
+        ),
+        round: round1,
+      ),
+      'galley': galley,
+      'author': by.id,
+      ...change,
+    };
+
+    test('is kept by a member, as themselves, on a frame of a finished round, once each', () async {
+      expect((await cy.create('tries', tried(cy))).status, 403, reason: 'not a member');
+      expect((await rae.create('tries', tried(owner))).status, 403, reason: 'not as themselves');
+      final offFrame = await rae.create('tries', tried(rae, on: otherFrame));
+      expect((offFrame.status, offFrame.error), (400, 'round 1 has no frame $otherFrame'));
+      final offScreen = await rae.create('tries', tried(rae, change: {'screen': 'settings'}));
+      expect(offScreen.status, 400, reason: '$offScreen');
+      expect(offScreen.error, contains('tried.screen: is not'));
+
+      final first = await rae.create('tries', tried(rae));
+      expect(first.status, 200, reason: '$first');
+      expect(first.row['tapped'], isA<String>(), reason: 'a JSON column, as text');
+      // The same place again: the unique index refuses it with a 409, which the client reads
+      // as kept already. (One place across a screen's frames is galley_core's to test.)
+      final again = await rae.create('tries', tried(rae));
+      expect(again.status, 409, reason: '$again');
+      // The owner's try of it is theirs, and another place is another.
+      expect((await owner.create('tries', tried(owner))).status, 200);
+      expect((await rae.create('tries', tried(rae, place: 'lib/home.dart:9:1'))).status, 200);
+
+      for (final member in [rae, owner]) {
+        expect(
+          [for (final t in (await member.list('tries')).items) (t['author'], t['place'])],
+          unorderedEquals([
+            (rae.id, 'widget lib/home.dart:4:9'),
+            (owner.id, 'widget lib/home.dart:4:9'),
+            (rae.id, 'widget lib/home.dart:9:1'),
+          ]),
+        );
+      }
+      expect((await cy.list('tries')).items, isEmpty);
+    });
+
+    test('is never changed or removed, by anyone', () async {
+      final id = (await rae.list('tries')).items.first['id']! as String;
+      expect([
+        (await rae.set('tries', id, 'place', 'widget elsewhere')).status,
+        (await owner.set('tries', id, 'place', 'widget elsewhere')).status,
+        (await rae.delete('tries', id)).status,
+        (await owner.delete('tries', id)).status,
+      ], everyElement(403));
     });
   });
 

@@ -322,4 +322,137 @@ void main() {
       );
     });
   });
+
+  group('a place tried', () {
+    final miss = Tried(
+      round: 1,
+      frame: home,
+      place: const TriedWidget('lib/home.dart:4:9', type: 'Text'),
+      by: 'Rae',
+    );
+    final dead = Tried(
+      round: 1,
+      frame: home,
+      place: TriedHotspot(
+        Hotspot(
+          id: 'lib/home.dart:7:3#0',
+          rect: const LogicalRect(0, 0, 9, 9),
+          leads: const StaysHere(),
+        ),
+      ),
+      by: 'Rae',
+    );
+
+    test('is kept once per place and reviewer, however often tapped, and read back by every '
+        'member in the order first tried', () async {
+      final r1 = server.round(g, 1, roundFiles(), frames: [home]);
+      final reviewer = as(rae);
+      for (var i = 0; i < 50; i++) {
+        await reviewer.tried(miss);
+        await reviewer.tried(dead);
+      }
+      // The owner tries Rae's place: their own, not Rae's again.
+      final mine = Tried(round: 1, frame: home, place: miss.place, by: 'Owner');
+      await as(owner).tried(mine);
+      expect(server.tries, hasLength(3));
+      expect(server.tries.first, {
+        'round': r1,
+        'frame': '$home',
+        'screen': 'home',
+        'place': 'widget lib/home.dart:4:9',
+        'tapped': {'widget': 'lib/home.dart:4:9', 'type': 'Text'},
+        'galley': g,
+        'id': isA<String>(),
+        'author': 'u2',
+        'created': '2026-11-27T14:34:47.123Z',
+      });
+      for (final galley in [reviewer, as(owner)]) {
+        expect(
+          [for (final t in await galley.tries()) t.toJson()],
+          [miss.toJson(), dead.toJson(), mine.toJson()],
+        );
+      }
+    });
+
+    test('is refused before anything is sent for another member\'s alias, a round not '
+        'finished, or a frame the round lacks', () async {
+      server
+        ..round(g, 1, roundFiles(), frames: [home])
+        ..round(g, 2, roundFiles(), frames: [home], finished: false);
+      final reviewer = as(rae);
+      Future<void> refused(Tried t, RefusalKind kind, String why) => expectLater(
+        reviewer.tried(t),
+        throwsA(
+          isA<Refused>()
+              .having((r) => r.kind, 'kind', kind)
+              .having((r) => r.message, 'message', contains(why)),
+        ),
+      );
+      Tried from(Tried t, {int? round, FrameKey? frame, String? by}) =>
+          Tried(round: round ?? t.round, frame: frame ?? t.frame, place: t.place, by: by ?? t.by);
+      await refused(from(miss, by: 'Owner'), RefusalKind.invalid, 'as Rae, not Owner');
+      await refused(from(miss, round: 2), RefusalKind.missing, 'no finished round 2');
+      await refused(
+        from(miss, frame: FrameKey({'screen': 'away'})),
+        RefusalKind.invalid,
+        'round 1 has no frame screen=away',
+      );
+      await expectLater(
+        as(server.user('stranger@x.test')).tried(from(miss, by: 'S')),
+        throwsA(isA<Refused>().having((r) => r.message, 'message', contains('not a member'))),
+      );
+      expect(server.tries, isEmpty);
+      // The control: the same try, as it should be, is kept.
+      await reviewer.tried(miss);
+      expect(server.tries, hasLength(1));
+    });
+
+    test('a conflict is taken for "kept already" only when the place is read back', () async {
+      server.round(g, 1, roundFiles(), frames: [home]);
+      final reviewer = as(rae);
+      // A conflict the server gives for something else: the place is not kept, so it is said.
+      server.before = (member, _) async {
+        if (member == 'createTried') throw const Refused.conflict('the round changed');
+      };
+      await expectLater(
+        reviewer.tried(miss),
+        throwsA(isA<Refused>().having((r) => r.message, 'message', 'the round changed')),
+      );
+      // Another tab of Rae's keeps it first: this tab's conflict is the place kept.
+      server.before = (member, asking) async {
+        if (member != 'createTried') return;
+        server.before = null;
+        await server.as(asking).createTried(triedRow(miss, round: server.rounds.single.id));
+      };
+      await reviewer.tried(miss);
+      expect(server.tries, hasLength(1));
+    });
+
+    test('a row that does not read is refused as damage, naming it, never left out', () async {
+      server.round(g, 1, roundFiles(), frames: [home]);
+      await as(rae).tried(miss);
+      final kept = {...server.tries.single};
+      for (final (change, says) in [
+        ({'place': 'widget lib/other.dart:1:1'}, 'place: is not what was tapped'),
+        ({'screen': 'menu'}, 'screen: is not'),
+        ({'author': 'u9'}, 'u9 is not a member'),
+        ({'round': 'r9'}, 'round r9 is not finished'),
+        ({'tapped': 'x'}, 'tapped: expected an object'),
+      ]) {
+        server.tries[0] = {...kept, ...change};
+        await expectLater(
+          as(rae).tries(),
+          throwsA(
+            isA<Refused>()
+                .having((r) => r.kind, 'kind', RefusalKind.damaged)
+                .having((r) => r.message, 'message', contains('place tried ${kept['id']}'))
+                .having((r) => r.message, 'message', contains(says)),
+          ),
+          reason: '$change',
+        );
+      }
+      server.tries[0] = kept;
+      expect(await as(rae).tries(), hasLength(1));
+    });
+  });
 }

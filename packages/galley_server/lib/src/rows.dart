@@ -91,3 +91,43 @@ JsonMap _eventJson(Object? row, String context) {
       'note': ?note,
   };
 }
+
+/// The columns that store [tried], in round [round] (its record id): what a client writes.
+/// The author is not among them: the server takes it from who is signed in.
+///
+/// `screen` and `place` are columns of their own, beside the frame and what was tapped
+/// (`tapped`, the place's JSON), so the server's unique index on (round, screen, place,
+/// author) keeps a place once per reviewer however often it is tapped (DESIGN D22). They are
+/// derived, so the judge checks they say what `frame` and `tapped` say.
+JsonMap triedRow(Tried tried, {required String round}) => {
+  'round': round,
+  'frame': '${tried.frame}',
+  'screen': tried.screen,
+  'place': tried.place.id,
+  'tapped': tried.place.toJson(),
+};
+
+/// A `tries` row as the core's [Tried], in round number [round] and by [by] (the author's
+/// alias): what the server's judge and `ServerGalley` both read it as.
+///
+/// Throws a [FormatException] naming the field when it does not read, or when its `screen` or
+/// `place` is not what its frame and `tapped` say.
+Tried triedOfRow(Object? row, {required int round, required String by, required String context}) {
+  final r = JsonReader(row, context);
+  final tried = Tried.fromJson({
+    ...switch (r.read('tapped', (j, _) => j)) {
+      final JsonMap tapped => tapped,
+      _ => throw FormatException('$context.tapped: expected an object'),
+    },
+    'round': round,
+    'frame': r.string('frame'),
+    'by': by,
+  }, context);
+  if (r.string('screen') != tried.screen) {
+    throw FormatException('$context.screen: is not ${tried.frame}\'s screen, ${tried.screen}');
+  }
+  if (r.string('place') != tried.place.id) {
+    throw FormatException('$context.place: is not what was tapped, ${tried.place.id}');
+  }
+  return tried;
+}

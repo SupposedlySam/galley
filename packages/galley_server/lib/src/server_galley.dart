@@ -170,6 +170,81 @@ final class ServerGalley implements Galley {
     return next.before;
   }
 
+  /// [Tried.by] must be the member's alias, as for [raise]. The round must be a finished one
+  /// with the frame, and the place no longer than [maxTriedLength]: checked here for the
+  /// answer, and judged again by the server, whose unique index keeps the place once
+  /// (DESIGN D22).
+  ///
+  /// A second try of a place the member has is refused by that index as a conflict, and is
+  /// what this galley promises: kept once, not an error. The conflict is taken for that only
+  /// when the place is then read back as kept; any other conflict is passed on.
+  @override
+  Future<void> tried(Tried tried) async {
+    final mine = _mine(await _members()).alias;
+    if (tried.by != mine) {
+      throw Refused.invalid(
+        '${session.email} tries places in this galley as $mine, not ${tried.by}',
+      );
+    }
+    final round = await _round(tried.round);
+    if (triedRefusal(tried, _frameKeys(round)) case final why?) throw Refused.invalid(why);
+    try {
+      await store.createTried(triedRow(tried, round: round.id));
+    } on Refused catch (e) {
+      if (e.kind != RefusalKind.conflict || !(await tries()).any(tried.samePlace)) rethrow;
+    }
+  }
+
+  /// Read whole or refused: a row that does not read is damage on the server, and is named
+  /// rather than left out, since a place left out would read as one nobody tried.
+  @override
+  Future<List<Tried>> tries() async {
+    final membersOf = _members();
+    final finishedOf = _finishedRounds();
+    final rowsOf = store.tries(galleyId);
+    // Future.wait, not the record's `.wait`, for the reason in [_everything].
+    await Future.wait([membersOf, finishedOf, rowsOf]);
+    final (members, finished, rows) = (await membersOf, await finishedOf, await rowsOf);
+    // No rows is nothing only for a member.
+    _mine(members);
+    final aliases = _aliasesOf(members);
+    final numberOf = {for (final r in finished) r.id: r.number};
+    return [for (final row in rows) _triedOf(row, numberOf, aliases)];
+  }
+
+  /// A `tries` row as the core's [Tried], its round read as its number and its author as
+  /// their alias.
+  static Tried _triedOf(JsonMap row, Map<String, int> numberOf, Map<String, String> aliases) {
+    final context = 'the server\'s place tried ${row['id']}';
+    try {
+      return triedOfRow(
+        row,
+        round:
+            numberOf[row['round']] ??
+            (throw FormatException('$context: round ${row['round']} is not finished')),
+        by:
+            aliases[row['author']] ??
+            (throw FormatException('$context: ${row['author']} is not a member')),
+        context: context,
+      );
+    } on FormatException catch (e) {
+      throw Refused.damaged(e.message);
+    }
+  }
+
+  /// [round]'s frame keys, read as the core reads them. The server judged each as it landed,
+  /// so one that does not read is damage.
+  static List<FrameKey> _frameKeys(RoundRow round) {
+    try {
+      return [for (final f in round.frames) FrameKey.parse(f)];
+    } on FormatException catch (e) {
+      throw Refused.damaged(
+        'the server\'s round ${round.number} lists a frame that does not '
+        'read: ${e.message}',
+      );
+    }
+  }
+
   // --- Reading -------------------------------------------------------------------------------
 
   Future<List<RoundRow>> _finishedRounds() async {

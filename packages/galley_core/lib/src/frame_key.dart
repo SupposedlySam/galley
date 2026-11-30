@@ -62,6 +62,10 @@ final class FrameKey {
   /// Axis id → value id, sorted by axis id.
   final Map<String, String> values;
 
+  /// The axis that says which screen of the app a frame shows. Every frame a host renders has
+  /// it, beside its scenario (the galley package's `frames.dart`).
+  static const screenAxis = 'screen';
+
   final String _canonicalForm;
 
   /// Whether [id] may be an axis id or a value id: letters, digits, `_`, `-` and `.`.

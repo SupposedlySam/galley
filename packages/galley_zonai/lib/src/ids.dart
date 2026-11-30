@@ -80,3 +80,9 @@ final class VisitsId extends Id {
   const VisitsId(super.value);
   factory VisitsId.generate() => VisitsId(z.Id.generate('vi'));
 }
+
+/// A place tried's id.
+final class TriesId extends Id {
+  const TriesId(super.value);
+  factory TriesId.generate() => TriesId(z.Id.generate('tr'));
+}

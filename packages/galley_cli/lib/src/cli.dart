@@ -117,6 +117,7 @@ Future<int> runGalley(List<String> args, [GalleyContext? context]) async {
     ..addCommand(_Pack(c))
     ..addCommand(_MarkCommand(c))
     ..addCommand(_Pull(c))
+    ..addCommand(_TriedCommand(c))
     ..addCommand(_AnswerCommand(c))
     ..addCommand(_Verify(c))
     ..addCommand(_Reopen(c))
@@ -458,6 +459,56 @@ final class _Pull extends _GalleyCommand {
     // Whatever its status: a mark that does not read has no status anyone knows.
     for (final d in damaged) {
       c.out.writeln('${d.id}  does not read: ${d.why}');
+    }
+    return 0;
+  }
+}
+
+/// The places reviewers tapped in the preview that Galley had nowhere to go from (DESIGN D22):
+/// what to render, or capture, next.
+final class _TriedCommand extends _GalleyCommand {
+  _TriedCommand(super.c) {
+    argParser.addFlag('json', help: 'One JSON document, for an agent.');
+  }
+
+  @override
+  String get name => 'tried';
+
+  @override
+  String get description =>
+      'The places reviewers tapped in the preview that it had nowhere to go from.';
+
+  @override
+  Future<int> run() async {
+    final (galley: target, by: _) = await acting(needsBy: false);
+    final tries = await target.tries();
+    if (_args.flag('json')) {
+      c.out.writeln(
+        const JsonEncoder.withIndent('  ').convert({
+          'tries': [for (final t in tries) t.toJson()],
+        }),
+      );
+      return 0;
+    }
+    if (tries.isEmpty) {
+      c.out.writeln('No places tried.');
+      return 0;
+    }
+    // By round and screen, each in the order first tried: the screen is where the owner
+    // looks, and a place is one on every frame of it (Tried.samePlace).
+    final byScreen = <(int, String), List<Tried>>{};
+    for (final t in tries) {
+      (byScreen[(t.round, t.screen)] ??= []).add(t);
+    }
+    for (final MapEntry(key: (round, screen), value: places) in byScreen.entries) {
+      c.out.writeln('round $round, $screen:');
+      for (final t in places) {
+        c.out.writeln(switch (t.place) {
+          TriedHotspot(:final hotspot) => '  ${hotspot.described}  (${t.by})\n    ${hotspot.id}',
+          TriedWidget(:final widget, :final type) =>
+            '  a click on $widget${type == null ? '' : ' ($type)'}  (${t.by})',
+        });
+      }
     }
     return 0;
   }

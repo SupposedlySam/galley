@@ -154,6 +154,47 @@ void main() {
     ]);
   });
 
+  test(
+    'a place tried posts what was tried, and the places come back as they were posted',
+    () async {
+      final tried = Tried(
+        round: 3,
+        frame: home,
+        place: const TriedWidget('lib/home.dart:4:2', type: 'Card'),
+        by: 'Rae',
+      );
+      final (api, asked) = serve({
+        '/api/tried': (
+          200,
+          {
+            'tries': [tried.toJson()],
+          },
+        ),
+      });
+      await api.tried(tried);
+      final back = await api.tries();
+      expect([for (final t in back) t.toJson()], [tried.toJson()]);
+      expect(asked.map((r) => '${r.method} ${r.url.path}'), ['POST /api/tried', 'GET /api/tried']);
+      expect(jsonDecode(asked.first.body), tried.toJson());
+    },
+  );
+
+  test('places tried that do not read are refused, not read as none', () async {
+    final (api, _) = serve({
+      '/api/tried': (
+        200,
+        {
+          'tries': [
+            {'round': 3},
+          ],
+        },
+      ),
+    });
+    await expectLater(api.tries(), throwsFormatException);
+    final (empty, _) = serve({'/api/tried': (200, <String, Object?>{})});
+    await expectLater(empty.tries(), throwsFormatException);
+  });
+
   group('a reply that is not a success', () {
     test("is a refusal in the backend's words", () async {
       final (api, _) = serve({

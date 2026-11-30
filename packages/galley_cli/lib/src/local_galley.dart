@@ -117,6 +117,24 @@ final class LocalGalley implements Galley {
     return next.before;
   }
 
+  /// Refused for a round that has not finished, and as [triedRefusal] says. Nothing is
+  /// written for a place kept already, so a reviewer tapping it again does not rewrite the file.
+  @override
+  Future<void> tried(Tried tried) async {
+    final n = tried.round;
+    if (!directory.rounds().contains(n)) {
+      throw Refused.missing('${directory.path} has no finished round $n');
+    }
+    final frames = [for (final f in (await directory.readRound(n)).frames) f.record.key];
+    if (triedRefusal(tried, frames) case final why?) throw Refused.invalid(why);
+    final kept = directory.tries();
+    final next = withTried(kept, tried);
+    if (!identical(next, kept)) directory.saveTries(next);
+  }
+
+  @override
+  Future<List<Tried>> tries() async => directory.tries();
+
   /// [path] made absolute with no `.` or `..` in it. `--app` defaults to `.`, and an agent
   /// handed `app/./.galley/...` has a path that works and reads as a mistake.
   static String _absolute(String path) => File(path).absolute.uri.normalizePath().toFilePath();

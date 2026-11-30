@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:galley_core/galley_core.dart';
 
 import 'membership.dart';
+import 'rows.dart';
 import 'sign_in.dart';
 
 /// What a Galley server keeps, as one signed-in user reads and writes it (docs/DESIGN.md D19).
@@ -137,6 +138,17 @@ abstract interface class GalleyStore {
   /// their first when [over] is null. Refused as a [RefusalKind.conflict] when the visit kept
   /// is no longer [over]: another tab of theirs wrote it since.
   Future<void> saveVisit(String member, Visit next, {VisitRow? over});
+
+  // --- Places tried -------------------------------------------------------------------------
+
+  /// Every place tried in [galley], as rows, in the order they were first tried: every
+  /// reviewer's for a member, and none for anyone else.
+  Future<List<JsonMap>> tries(String galley);
+
+  /// Keeps a place tried, with [columns] (those [triedRow] writes). Its author is the user.
+  /// Refused as a [RefusalKind.conflict] when the user tried that place on that screen of that
+  /// round already: a place is kept once per reviewer (DESIGN D22).
+  Future<void> createTried(JsonMap columns);
 }
 
 /// A Galley server, connected to: signing in to it, and what it keeps as each signed-in user.

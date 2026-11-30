@@ -364,6 +364,50 @@ void main() {
     expect(store().mark('m1')!.history, hasLength(1));
   });
 
+  test('tried lists the places reviewers tried, by round and screen, in the order first '
+      'tried', () async {
+    expect(await galley(['tried']), 0, reason: '$err');
+    expect('$out', 'No places tried.\n');
+    await galley(['pack']);
+    final local = LocalGalley(
+      store(),
+      repository: dir.path,
+      now: () => DateTime.utc(2026, 11, 30),
+      newId: () => 'unused',
+    );
+    final sheet = Hotspot(
+      id: 'package:app/screens.dart:12:5#0',
+      rect: const LogicalRect(10, 10, 100, 40),
+      label: 'Buy',
+      leads: const ChangesHere(),
+    );
+    final kept = [
+      Tried(round: 1, frame: _home, place: TriedHotspot(sheet), by: 'Rae'),
+      Tried(round: 1, frame: _menu, place: const TriedWidget('outside the app'), by: 'Rae'),
+      Tried(
+        round: 1,
+        frame: _home,
+        place: const TriedWidget('package:app/screens.dart:12:5[<\'buy\'>]', type: 'Card'),
+        by: 'Cy',
+      ),
+    ];
+    for (final t in [...kept, ...kept]) {
+      await local.tried(t);
+    }
+    expect(await galley(['tried']), 0, reason: '$err');
+    expect('$out'.split('\n'), [
+      'round 1, home:',
+      '  Buy: changes this screen (Galley did not capture how)  (Rae)',
+      '    package:app/screens.dart:12:5#0',
+      "  a click on package:app/screens.dart:12:5[<'buy'>] (Card)  (Cy)",
+      'round 1, menu:',
+      '  a click on outside the app  (Rae)',
+      '',
+    ]);
+    expect(await galley(['tried', '--json']), 0, reason: '$err');
+    expect((jsonDecode('$out') as JsonMap)['tries'], [for (final t in kept) t.toJson()]);
+  });
+
   test('what is refused, and how', () async {
     expect(await galley(['pull']), 0);
     expect('$out', contains('Nothing is waiting on an answer.'));

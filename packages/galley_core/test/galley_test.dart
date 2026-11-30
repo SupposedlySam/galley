@@ -51,6 +51,12 @@ final class MemoryGalley implements Galley {
 
   @override
   Future<int?> opened(int n, {required String by}) => throw UnimplementedError();
+
+  @override
+  Future<void> tried(Tried tried) => throw UnimplementedError();
+
+  @override
+  Future<List<Tried>> tries() => throw UnimplementedError();
 }
 
 void main() {

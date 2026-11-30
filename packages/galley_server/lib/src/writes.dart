@@ -283,3 +283,18 @@ final class VisitWrite extends Write {
   /// The numbers of the galley's finished rounds.
   final List<int> finished;
 }
+
+/// A new place tried (DESIGN D22): its row as written, the round it names, and who writes it.
+final class TriedWrite extends Write {
+  /// The row [row] ([triedRow]'s columns, as written), in [round], by [writer].
+  const TriedWrite({required this.row, required this.round, required this.writer});
+
+  /// The columns as the client wrote them: `frame`, `screen`, `place` and `tapped`.
+  final JsonMap row;
+
+  /// The round it was tried in.
+  final ServerRound round;
+
+  /// The writer's membership of the round's galley, or null when they have none.
+  final Member? writer;
+}

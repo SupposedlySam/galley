@@ -54,6 +54,10 @@ final class MemoryServer implements GalleyConnection {
   /// Each member's visit, by member id.
   final visits = <String, VisitRow>{};
 
+  /// Every place tried, as rows, in the order they were first tried. A test may change one, as
+  /// damage would.
+  final tries = <JsonMap>[];
+
   /// The codes [auth] mailed, by email.
   final mailed = <String, String>{};
 
@@ -142,14 +146,15 @@ final class MemoryServer implements GalleyConnection {
     return session;
   }
 
-  /// Adds round [number] of [galley], holding [content], finished with [placements] unless
-  /// [finished] is false, and returns its id. [tamper] replaces a file's stored bytes after
-  /// the manifest is made from them.
+  /// Adds round [number] of [galley], holding [content] and listing [frames], finished with
+  /// [placements] unless [finished] is false, and returns its id. [tamper] replaces a file's
+  /// stored bytes after the manifest is made from them.
   String round(
     String galley,
     int number,
     Map<String, List<int>> content, {
     bool finished = true,
+    List<FrameKey> frames = const [],
     Object? placements,
     Map<String, List<int>> tamper = const {},
   }) {
@@ -163,7 +168,7 @@ final class MemoryServer implements GalleyConnection {
         id: id,
         number: number,
         finished: finished,
-        frames: const [],
+        frames: [for (final f in frames) '$f'],
         manifest: manifest,
         placements: placements,
         galley: galley,
@@ -560,6 +565,38 @@ final class _MemoryStore implements GalleyStore {
     }
     _server.visits[member] = (id: over?.id ?? _server._id('v'), visit: next);
   }
+
+  @override
+  Future<List<JsonMap>> tries(String galley) async {
+    await _enter('tries');
+    if (!_server._reads(galley, _user)) return const [];
+    return [
+      for (final t in _server.tries)
+        if (t['galley'] == galley) {...t},
+    ];
+  }
+
+  /// As the server's unique index on (round, screen, place, author) answers a second try.
+  @override
+  Future<void> createTried(JsonMap columns) async {
+    await _enter('createTried');
+    final galley = _server._galleyOf('${columns['round']}');
+    _member(galley);
+    bool same(JsonMap t) =>
+        t['author'] == _user && [for (final c in _triedKey) t[c] == columns[c]].every((s) => s);
+    if (_server.tries.any(same)) {
+      throw const Refused.conflict('the place was tried already');
+    }
+    _server.tries.add({
+      ...columns,
+      'galley': galley,
+      'id': _server._id('t'),
+      'author': _user,
+      'created': _server._created,
+    });
+  }
+
+  static const _triedKey = ['round', 'screen', 'place'];
 
   void _ownVisit(String member) {
     if (!_server.members.any((m) => m.id == member && m.user == _user && !m.revoked)) {

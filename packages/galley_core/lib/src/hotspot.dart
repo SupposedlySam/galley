@@ -53,6 +53,18 @@ final class Hotspot {
     'leads': leads.toJson(),
   };
 
+  /// What it is and does, in words: the canvas's tooltip on it, and how `galley tried` lists
+  /// it.
+  String get described {
+    final does = switch (leads) {
+      LeadsTo(:final uri) => 'goes to $uri',
+      ChangesHere() => 'changes this screen (Galley did not capture how)',
+      StaysHere() => 'changes nothing Galley could see',
+      LeadUnknown(:final reason) => 'not known: $reason',
+    };
+    return label == null ? does : '$label: $does';
+  }
+
   @override
   String toString() => '$id → $leads';
 }

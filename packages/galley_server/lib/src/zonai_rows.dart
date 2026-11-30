@@ -30,6 +30,7 @@ abstract final class ZonaiRows {
     'marks': (booleans: {}, json: {'anchor', 'pin'}),
     'events': (booleans: {}, json: {}),
     'visits': (booleans: {}, json: {}),
+    'tries': (booleans: {}, json: {'tapped'}),
   };
 
   /// [raw], a row of [table] as zonai answers it, in the neutral form.

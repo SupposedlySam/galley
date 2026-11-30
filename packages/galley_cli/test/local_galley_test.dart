@@ -183,4 +183,79 @@ void main() {
       );
     });
   });
+
+  group('a place tried', () {
+    Tried tried(FrameKey frame, String widget, {String by = 'Rae', int round = 1}) =>
+        Tried(round: round, frame: frame, place: TriedWidget(widget), by: by);
+
+    test('is kept once per place and reviewer, however often it is tapped, in the order first '
+        'tried', () async {
+      final galley = local();
+      for (var i = 0; i < 50; i++) {
+        await galley.tried(tried(drawn, 'lib/a.dart:1:1'));
+      }
+      await galley.tried(tried(blank, 'lib/a.dart:1:1'));
+      await galley.tried(tried(drawn, 'lib/a.dart:1:1', by: 'Kit'));
+      await galley.tried(tried(drawn, 'lib/a.dart:1:1'));
+      expect(
+        [for (final t in await galley.tries()) '${t.screen} ${t.by}'],
+        ['drawn Rae', 'blank Rae', 'drawn Kit'],
+      );
+      // Read back from the file, not from memory: a new galley over the same directory.
+      expect(
+        [for (final t in await local().tries()) t.toJson()],
+        [for (final t in await galley.tries()) t.toJson()],
+      );
+    });
+
+    test('a place tried again writes nothing', () async {
+      final galley = local();
+      await galley.tried(tried(drawn, 'lib/a.dart:1:1'));
+      final file = File('${g.path}/tried.json');
+      file.setLastModifiedSync(DateTime(2001));
+      await galley.tried(tried(drawn, 'lib/a.dart:1:1'));
+      expect(file.lastModifiedSync(), DateTime(2001));
+      // The control: another place does write.
+      await galley.tried(tried(drawn, 'lib/a.dart:2:2'));
+      expect(file.lastModifiedSync(), isNot(DateTime(2001)));
+    });
+
+    test('none before the first', () async {
+      expect(await local().tries(), isEmpty);
+      expect(File('${g.path}/tried.json').existsSync(), isFalse);
+    });
+
+    test('is refused for a round that has not finished, or a frame it does not have, and '
+        'writes nothing', () async {
+      await expectLater(
+        local().tried(tried(drawn, 'lib/a.dart:1:1', round: 2)),
+        throwsA(
+          isA<Refused>()
+              .having((e) => e.kind, 'kind', RefusalKind.missing)
+              .having((e) => e.message, 'message', contains('no finished round 2')),
+        ),
+      );
+      await expectLater(
+        local().tried(tried(FrameKey({'screen': 'elsewhere'}), 'lib/a.dart:1:1')),
+        throwsA(
+          isA<Refused>()
+              .having((e) => e.kind, 'kind', RefusalKind.invalid)
+              .having((e) => e.message, 'message', contains('round 1 has no frame')),
+        ),
+      );
+      expect(File('${g.path}/tried.json').existsSync(), isFalse);
+    });
+
+    test('a tried file that does not read is refused as damaged, naming it', () async {
+      File('${g.path}/tried.json').writeAsStringSync('[{"round": 0}]');
+      await expectLater(
+        local().tries(),
+        throwsA(
+          isA<Refused>()
+              .having((e) => e.kind, 'kind', RefusalKind.damaged)
+              .having((e) => e.message, 'message', contains('tried.json[0]')),
+        ),
+      );
+    });
+  });
 }

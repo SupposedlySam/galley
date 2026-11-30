@@ -8,6 +8,13 @@
       "when": 1795975548345,
       "tag": "0000_init",
       "snapshotId": "2039f5e8-030f-4cc7-81f5-92ac9bbfee25"
+    },
+    {
+      "idx": 1,
+      "version": "1",
+      "when": 1796072983269,
+      "tag": "0001_tries",
+      "snapshotId": "a255f804-33e4-412e-99a9-79db06e4f19f"
     }
   ]
 }
