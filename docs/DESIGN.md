@@ -1095,7 +1095,9 @@ limits, a note is a request). What changes is how each is enforced:
 The first hosted server holds one round and no marks, and no reviewer has joined yet (asked of
 its owner, 2026-11-27). So the move is a new server, round 1 pushed again, and the invites sent
 again. There is no import tool. If a mark lands before the move, an import is built first,
-keeping every author and time, and this paragraph is corrected.
+keeping every author and time, and this paragraph is corrected. Asked again on 2026-11-29,
+just before the move, from its database: still 1 round, 0 marks and 0 events, so none was
+built. Its host is arm64, so it moves to the `linux-arm64` bundle.
 
 Removed in 0.4.0, a minor release because a host could have run it (D8): PocketBase's schema
 and hooks (`galley_server/lib/pocketbase`), the `galley_validate` executable and its test.
