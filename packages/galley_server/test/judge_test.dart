@@ -109,6 +109,7 @@ void main() {
       String by = 'Rae',
       List<JsonMap> history = const [],
       int? seq,
+      ServerRound? newest,
     }) => EventWrite(
       mark: markRow('m1'),
       history: history,
@@ -117,7 +118,9 @@ void main() {
       answer: event['answer'] as String? ?? '',
       commit: event['commit'] as String? ?? '',
       note: event['note'] as String? ?? '',
+      place: event['place'] as String? ?? '',
       writer: member(by, MemberRole.values.byName(role)),
+      newestFinished: newest,
     );
     final answered = [eventRow0('answered', answer: 'wont_fix', note: 'by design')];
     final wontFix = {'kind': 'answered', 'answer': 'wont_fix', 'note': 'by design', 'commit': ''};
@@ -197,9 +200,67 @@ void main() {
         answer: '',
         commit: '',
         note: 'dupe',
+        place: '',
         writer: null,
+        newestFinished: null,
       );
       expect(said(stranger), 'only a member of the galley writes to its marks');
+    });
+
+    group('pinned again (DESIGN D24)', () {
+      final menu = FrameKey({'screen': 'menu', 'device': 'pixel7'});
+      final round2 = ServerRound(number: 2, finished: true, frames: ['$home', '$menu']);
+      JsonMap repin(int round, FrameKey frame) => eventRow(
+        Repinned(
+          round: round,
+          frame: frame,
+          anchor: Anchor.fromJson(anchor, 'anchor'),
+          pin: const PinOffset(0.25, 1),
+          by: 'ignored',
+          at: DateTime.utc(2026),
+        ),
+      );
+
+      test('is taken from any member onto a frame of the newest finished round, and a history '
+          'holding it folds', () {
+        expect(
+          [
+            said(record(repin(2, menu), newest: round2)),
+            said(record(repin(2, home), by: 'Owner', role: 'owner', newest: round2)),
+            said(record(repin(2, menu), by: 'Sam', newest: round2, history: answered)),
+          ],
+          [null, null, null],
+        );
+        final held = eventRow0('repinned', by: 'Sam', place: '${repin(2, menu)['place']}');
+        expect(said(record({'kind': 'verified'}, history: [...answered, held])), isNull);
+      });
+
+      test('is refused off the newest round, off its frames, before any round, on a final mark, '
+          'and with a place that does not read', () {
+        final verified = [...answered, eventRow0('verified', by: 'Rae')];
+        expect(
+          [
+            said(record(repin(1, menu), newest: round2)),
+            said(record(repin(3, menu), newest: round2)),
+            said(record(repin(2, FrameKey({'screen': 'gone'})), newest: round2)),
+            said(record(repin(1, menu))),
+            said(record(repin(2, menu), newest: round2, history: verified)),
+            said(record({'kind': 'repinned', 'place': 'not json'}, newest: round2)),
+            said(record({'kind': 'repinned', 'place': '[]'}, newest: round2)),
+            said(record({'kind': 'repinned'}, newest: round2)),
+          ],
+          [
+            'stale: round 1 is not the newest finished round, 2; pin it in that',
+            'round 3 is not the newest finished round, 2; pin it in that',
+            'round 2 has no frame screen=gone',
+            'the galley has no finished round to pin a mark in',
+            'mark m1 is verified, and cannot be pinned again now',
+            startsWith('event.place: not JSON'),
+            'event.place: expected an object',
+            startsWith('event.round: missing'),
+          ],
+        );
+      });
     });
 
     test('on a mark whose stored history does not fold is refused, naming it', () {

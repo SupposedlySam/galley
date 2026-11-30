@@ -29,11 +29,13 @@ JsonMap eventRow0(
   String note = '',
   String answer = '',
   String commit = '',
+  String place = '',
 }) => {
   'kind': kind,
   'note': note,
   'answer': answer,
   'commit': commit,
+  'place': place,
   'by': by,
   'at': '2026-11-27T10:00:00.000Z',
 };

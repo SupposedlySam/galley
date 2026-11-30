@@ -132,8 +132,9 @@ final class MarkWrite extends Write {
 /// A new event of a mark: the mark, its stored history, the event's columns, and who writes
 /// it.
 final class EventWrite extends Write {
-  /// Event [seq] of [mark], a [kind] with its [answer], [commit] and [note] columns ("" where
-  /// the kind has none, as `eventRow` writes them), by [writer].
+  /// Event [seq] of [mark], a [kind] with its [answer], [commit], [note] and [place] columns
+  /// ("" where the kind has none, as `eventRow` writes them), by [writer], with the galley's
+  /// [newestFinished] round, which a repin must be in.
   const EventWrite({
     required this.mark,
     required this.history,
@@ -142,7 +143,9 @@ final class EventWrite extends Write {
     required this.answer,
     required this.commit,
     required this.note,
+    required this.place,
     required this.writer,
+    required this.newestFinished,
   });
 
   /// The mark's row, signed (`signedRows`), as `markOfRow` reads it.
@@ -154,7 +157,7 @@ final class EventWrite extends Write {
   /// The event's place in the history: the next one, or the write is [Stale].
   final int seq;
 
-  /// The event's name: `answered`, `verified`, `reopened` or `withdrawn`.
+  /// The event's name: `answered`, `verified`, `reopened`, `withdrawn` or `repinned`.
   final String kind;
 
   /// An answer's kind, or "".
@@ -165,6 +168,14 @@ final class EventWrite extends Write {
 
   /// The event's note, or "".
   final String note;
+
+  /// A repin's place, the JSON `eventRow` writes, or "".
+  final String place;
+
+  /// The galley's newest finished round, or null before the first. Gathered for every event,
+  /// though only a repin is judged against it: which kind needs it is the judge's to say, not
+  /// the hook's (DESIGN D24).
+  final ServerRound? newestFinished;
 
   /// The writer's membership of the mark's galley, or null when they have none. The rules let
   /// only a member write; null is judged, not assumed away.

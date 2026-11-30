@@ -323,6 +323,62 @@ void main() {
     });
   });
 
+  group('a mark pinned again (DESIGN D24)', () {
+    late Mark m;
+    setUp(() async {
+      server.round(g, 1, roundFiles());
+      m = (await as(
+        rae,
+      ).raise(frame: home, target: const AtPoint(20, 20), note: 'tight', by: 'Rae')).mark;
+      server.round(
+        g,
+        2,
+        roundFiles(),
+        frames: [home],
+        placements: Placements([Carried(m, const Retired(), m.anchor, frame: home)]).toJson(),
+      );
+    });
+
+    test('by any member is listed where it was pinned, its status unchanged', () async {
+      final owning = as(owner);
+      final round2 = (await owning.round(2)).round;
+      final pinned = await owning.record(
+        m.id,
+        repinTarget(round2, 2, frame: home, target: const AtPoint(20, 20), by: 'Owner').event,
+      );
+      expect(pinned.status, MarkStatus.open);
+      expect(server.events.single, containsPair('kind', 'repinned'));
+      final placed = (await as(rae).marks()).placed.single;
+      expect((placed.round, placed.raisedIn, placed.carried.placement.name), (2, 1, 'repinned'));
+      expect(placed.carried.frame, home);
+      expect(placed.mark.history.single.by, 'Owner');
+    });
+
+    test('is refused before anything is sent off the newest round or its frames', () async {
+      final owning = as(owner);
+      final round2 = (await owning.round(2)).round;
+      // A pin built against round 1, though round 2 is the newest: what a reviewer whose
+      // canvas is behind sends. A frame the round lacks is refused as the pin is built.
+      for (final (n, frame, why) in [
+        (1, home, 'round 1 is not the newest finished round, 2; pin it in that'),
+        (2, FrameKey({'screen': 'away'}), 'round 2 has no frame screen=away'),
+      ]) {
+        await expectLater(
+          () async => owning.record(
+            m.id,
+            repinTarget(round2, n, frame: frame, target: const AtPoint(20, 20), by: 'O').event,
+          ),
+          throwsA(
+            isA<Refused>()
+                .having((r) => r.kind, 'kind', RefusalKind.invalid)
+                .having((r) => r.message, 'message', why),
+          ),
+        );
+      }
+      expect(server.events, isEmpty);
+    });
+  });
+
   group('a place tried', () {
     final miss = Tried(
       round: 1,

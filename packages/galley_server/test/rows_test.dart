@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:galley_core/galley_core.dart';
 import 'package:galley_server/galley_server.dart';
 import 'package:test/test.dart';
@@ -6,6 +8,14 @@ import 'fixtures.dart';
 
 void main() {
   final at = DateTime.utc(2026, 11, 27, 10);
+  final repin = Repinned(
+    round: 2,
+    frame: home,
+    anchor: Anchor.fromJson(anchor, 'anchor'),
+    pin: const PinOffset(0.25, 1),
+    by: 'Sam',
+    at: at,
+  );
 
   test('every event is written as columns and read back as itself', () {
     final events = <MarkEvent>[
@@ -32,6 +42,7 @@ void main() {
       Verified(by: 'Rae', at: at),
       Reopened('still tight', by: 'Rae', at: at),
       Withdrawn('dupe', by: 'Rae', at: at),
+      repin,
     ];
     final back = [
       for (final e in events)
@@ -46,6 +57,19 @@ void main() {
       'answer': '',
       'commit': '',
       'note': '',
+      'place': '',
+    });
+    // A repin's place is its JSON, without what the server signs or names in `kind`.
+    final row = eventRow(repin);
+    expect(
+      {...row, 'place': '<json>'},
+      {'kind': 'repinned', 'answer': '', 'commit': '', 'note': '', 'place': '<json>'},
+    );
+    expect(jsonDecode(row['place']! as String), {
+      'round': 2,
+      'frame': '$home',
+      'anchor': anchor,
+      'pin': {'dx': 0.25, 'dy': 1.0},
     });
     expect(
       eventRow(
@@ -55,7 +79,7 @@ void main() {
           at: at,
         ),
       ),
-      {'kind': 'answered', 'answer': 'fixed', 'commit': 'abc1234', 'note': ''},
+      {'kind': 'answered', 'answer': 'fixed', 'commit': 'abc1234', 'note': '', 'place': ''},
     );
   });
 

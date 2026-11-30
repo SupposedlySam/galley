@@ -133,6 +133,15 @@ final class ServerGalley implements Galley {
   Future<Mark> record(String id, MarkEvent Function(DateTime at) event) async {
     final e = event(_now().toUtc());
     if (eventRefusal(e) case final why?) throw Refused.invalid(why);
+    if (e is Repinned) {
+      // Judged here for the reviewer's sake, in the words the CLI uses; the server's judge
+      // judges it again, since a client can be any program (DESIGN D24).
+      final newest = (await _finishedRounds()).lastOrNull;
+      final frames = newest == null ? const <FrameKey>[] : _frameKeys(newest);
+      if (repinRefusal(e, newest: newest?.number, frames: frames) case final why?) {
+        throw Refused.invalid(why);
+      }
+    }
     final before = await store.eventsOf(id);
     await store.createEvent(id, seq: before.length + 1, columns: eventRow(e));
     final (row, events, members) = (store.mark(id), store.eventsOf(id), _members());
@@ -377,19 +386,20 @@ final class ServerGalley implements Galley {
   }
 
   /// Where [m] was last placed: the newest finished round whose placements carry it, else the
-  /// round it was raised on, as Raised. A mark with neither was raised on a round that is not
-  /// finished, which the server refuses; it is read as damage, not hidden.
+  /// round it was raised on, as Raised; or where it was pinned again since ([placedNow]). A mark
+  /// with neither was raised on a round that is not finished, which the server refuses; it is
+  /// read as damage, not hidden.
   PlacedMark _lastPlaced(_MarkRows m, List<RoundRow> finished, Map<int, Placements> placements) {
     for (final r in finished.reversed) {
       if (placements[r.number]?.of(m.mark.id) case final carried?) {
-        return PlacedMark(r.number, carried, raisedIn: m.round);
+        return placedNow(PlacedMark(r.number, carried, raisedIn: m.round));
       }
     }
     final raisedOn = m.round;
     if (raisedOn == null) {
       throw Refused.damaged('mark ${m.mark.id} was raised on a round that is not finished');
     }
-    return PlacedMark(raisedOn, Carried.raised(m.mark), raisedIn: raisedOn);
+    return placedNow(PlacedMark(raisedOn, Carried.raised(m.mark), raisedIn: raisedOn));
   }
 }
 

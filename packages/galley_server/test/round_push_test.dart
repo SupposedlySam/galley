@@ -148,6 +148,29 @@ void main() {
     expect([for (final p in read.placed) (p.round, p.carried.frame)], [(2, guideSheet(44))]);
   });
 
+  test('a retired mark pinned again is carried from where it was pinned (DESIGN D24)', () async {
+    await push(roundFiles(guideLine: 40));
+    final m = (await as(
+      rae,
+    ).raise(frame: guideSheet(40), target: const AtPoint(20, 20), note: 'small', by: 'Rae')).mark;
+    // The sheet is gone from round 2: the mark is retired there.
+    final (retired, _) = await push(roundFiles(note: 'no sheet'));
+    expect([for (final c in retired.carried) c.placement.name], ['retired'], reason: 'control');
+
+    final round2 = (await as(rae).round(2)).round;
+    await as(rae).record(
+      m.id,
+      repinTarget(round2, 2, frame: home, target: const AtPoint(20, 20), by: 'Rae').event,
+    );
+    final (pushed, _) = await push(roundFiles(note: 'round 3'));
+    expect(
+      [for (final c in pushed.carried) (c.mark.id, c.placement.name, c.frame)],
+      [(m.id, 'exact', home)],
+    );
+    final read = await as(owner).marks();
+    expect([for (final p in read.placed) (p.round, p.carried.placement.name)], [(3, 'exact')]);
+  });
+
   test('finishes the round an earlier push of these files began, sending only what is '
       'missing', () async {
     final content = roundFiles();

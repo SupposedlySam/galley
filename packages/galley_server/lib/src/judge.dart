@@ -79,6 +79,7 @@ Verdict _event(EventWrite w) {
     'answer': w.answer,
     'commit': w.commit,
     'note': w.note,
+    'place': w.place,
     // Signed as the writer, whatever the client sent.
     'by': writer.alias,
     // The server's `created` is the event's time; any time judges the same.
@@ -88,6 +89,17 @@ Verdict _event(EventWrite w) {
     return const Rejected("only the galley's owner answers a mark");
   }
   if (eventRefusal(event) case final why?) return Rejected(why);
+  if (event is Repinned) {
+    final newest = w.newestFinished;
+    final refusal = repinRefusal(
+      event,
+      newest: newest?.number,
+      frames: newest == null ? const [] : _frames(newest.frames, 'round.frames'),
+    );
+    // A pin in a round that is no longer the newest was read before a push landed: reload.
+    if (refusal != null && newest != null && event.round < newest.number) return Stale(refusal);
+    if (refusal case final why?) return Rejected(why);
+  }
   try {
     mark.record(event);
     return const Allowed();
