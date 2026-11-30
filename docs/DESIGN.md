@@ -486,6 +486,8 @@ POST /api/marks                 frame (key | axes), node and/or  -> 201 mark, st
                                 at, note, by
 POST /api/marks/<id>/events     a MarkEvent's JSON, without at   -> 200 mark, status
 POST /api/visits                round, by                        -> 200 before (D17)
+POST /api/tried                 a Tried's JSON                   -> 200 {}, kept once (D22)
+GET  /api/tried                 tries, in the order first tried (D22)
 GET  /<path>                    the built canvas, from --web
 ```
 
@@ -1359,3 +1361,68 @@ halves: capture records what a tap does, and the canvas plays it back.
   language.** This is not checked. A button that leads elsewhere only in one language would show
   the first lead found.
 - **Typing, long presses, drags and swipes.** Only taps are captured.
+
+## D22 · Where reviewers tried to go: places tried, kept once each (2026-11-30)
+
+The owner asked that, as reviewers click around in the preview, every place Galley had no link
+to go to be logged, "deduped so clicking on it 50 times doesn't create 50 records". The log is
+the owner's: it says where reviewers expected the app to go, which is the next round's list of
+screens to render, or of taps to capture (D21's "what a tap that changes the screen shows").
+
+- **What is a place tried.** A tap the preview does not follow:
+  - a hotspot that leads to a screen the round did not render, or that changes the screen in
+    place, or does nothing visible, or whose lead is not known. It is kept with the hotspot as
+    the frame had it, lead and all (`TriedHotspot`);
+  - a click on no hotspot. It is kept as the app widget under it, named as a hotspot's widget
+    is, by where it is constructed and its key (`TriedWidget.at`), so the owner can find it in
+    the code. When the recorder kept no location for the widget, the nearest one around it
+    that has one names it. Under none it is `outside the app`, and on a frame whose widgets
+    were not read it is "not known", never `outside the app` (principle 1).
+
+  A tap the preview follows is not kept, and neither is a click with the Comment tool in hand,
+  which places a comment.
+  - Rejected: one kind with an optional hotspot. "Galley found a tap here and could not follow
+    it" and "Galley found no tap here" are different findings, so `TriedPlace` is sealed, and a
+    hotspot and a widget never name one place (a hotspot's id starts with its widget's).
+- **One place is kept once per reviewer, per screen, per round** (`Tried.samePlace`). The
+  screen, not the frame: a place's id is the same on every device, text size and state of its
+  screen (D21), and a reviewer who switches device and taps the same button tried one place,
+  not two. Another reviewer, screen or round is another place, so the owner sees how many
+  reviewers expected the same thing, and whether a new round answered it. What is kept is the
+  first try; nothing is counted.
+  - Rejected: a count of taps. Fifty taps from one impatient reviewer are not fifty findings,
+    and a counter is a row that is rewritten, which every store here avoids (nothing is
+    erased).
+- **Every layer keeps it once, by the same rule.** The core's `withTried` is the rule, and
+  each galley applies it where it keeps rows:
+  - a local galley adds to `.galley/tried.json` only when the place is new, and writes nothing
+    otherwise;
+  - a server keeps a row per place, with a unique index on round, screen, place and author.
+    A repeat is refused as a conflict, and `ServerGalley.tried` treats that conflict as done
+    only when the place then reads back as kept, so another conflict is not taken for a
+    duplicate;
+  - the canvas sends a place once (`CanvasModel.tried`). Fifty taps are one request, and a
+    place still on its way is not sent again. A place refused is forgotten, so the next tap
+    sends it again.
+- **Checked as marks are.** A place is tried by a member, as themselves, on a frame of a
+  finished round, and is at most `maxTriedLength` characters (`triedRefusal`). The server's
+  hook judges it with the same rule (`TriedWrite`).
+  - Rejected: checking the hotspot or widget against the frame's tree on the server. The
+    server holds the round's frame keys and not its trees, which are only bytes there, and
+    reading every tree to accept a log entry is a cost out of proportion. A forged place on a
+    real frame says something false about where one member clicked, in a log only members
+    read. The length limit bounds what one can write.
+- **Nothing is kept before the reviewer says who they are** on `galley serve`. A place is kept
+  as one reviewer's. Rejected: keeping it as nobody's, which would make every unnamed reviewer
+  one.
+- **Read with `galley tried`**, by round and screen in the order first tried, or `--json`. On
+  `galley serve` it is `POST /api/tried` and `GET /api/tried` (D13).
+
+### Not done
+- **Whether a place was kept is not shown to the reviewer.** The snackbar says what the tap
+  does, as before. A place that failed to be kept is sent again on the next tap, and is lost if
+  there is none.
+- **Places tried are not shown on the canvas.** The owner reads them with `galley tried`.
+  Showing them over the frames, for the owner, is its own step.
+- **A place is not carried forward to the next round** as marks are. A place tried in round 3
+  is round 3's. Whether round 4 answered it is for the owner to read.

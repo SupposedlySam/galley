@@ -120,6 +120,7 @@ the tree had uncommitted changes.
 dart run galley_cli:galley pack                    # renders round n+1, carries every mark into it
 dart run galley_cli:galley mark --frame '<key>' --node 0.2 --note 'too tight' --by me
 dart run galley_cli:galley pull --json             # open marks, where each is now, with its PNG
+dart run galley_cli:galley tried                   # where reviewers tapped and the preview could not go
 dart run galley_cli:galley answer <mark> fixed --commit <sha> --by me
 dart run galley_cli:galley verify <mark> --by me   # or: reopen <mark> --note '...' --by me
 dart run galley_cli:galley withdraw <mark> --note 'a duplicate of m3' --by me   # yours only
