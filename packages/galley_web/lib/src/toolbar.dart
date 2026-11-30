@@ -22,6 +22,7 @@ class CanvasToolbar extends StatelessWidget {
     required this.zoomBy,
     required this.zoomTo,
     required this.fit,
+    required this.preview,
   });
 
   /// Who is reviewing.
@@ -44,6 +45,9 @@ class CanvasToolbar extends StatelessWidget {
 
   /// Fits the board in the view.
   final VoidCallback fit;
+
+  /// Opens the preview on the frame in the middle of the view (DESIGN D21).
+  final VoidCallback preview;
 
   /// Its height.
   static const height = 48.0;
@@ -75,29 +79,29 @@ class CanvasToolbar extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 16),
-            _Tool(
+            ToolButton(
               key: const ValueKey('tool move'),
               icon: Icons.near_me_outlined,
               tooltip: 'Move: click a frame to open it (V)',
               on: view.tool == CanvasTool.move,
               onPressed: () => view.tool = CanvasTool.move,
             ),
-            _Tool(
+            ToolButton(
               key: const ValueKey('tool comment'),
               icon: Icons.add_comment_outlined,
               tooltip: 'Comment: click anything in a frame (C)',
               on: view.tool == CanvasTool.comment,
               onPressed: () => view.tool = CanvasTool.comment,
             ),
-            const _Gap(),
-            _Tool(
+            const ToolbarGap(),
+            ToolButton(
               key: const ValueKey('pins'),
               icon: view.showPins ? Icons.chat_bubble_outline : Icons.speaker_notes_off_outlined,
               tooltip: view.showPins ? 'Hide comments (Shift+C)' : 'Show comments (Shift+C)',
               on: false,
               onPressed: () => view.showPins = !view.showPins,
             ),
-            const _Gap(),
+            const ToolbarGap(),
             IconButton(
               tooltip: 'Zoom out (−)',
               icon: const Icon(Icons.remove, size: 18),
@@ -120,6 +124,16 @@ class CanvasToolbar extends StatelessWidget {
               tooltip: 'Zoom to fit (Shift+1)',
               icon: const Icon(Icons.fit_screen_outlined, size: 18),
               onPressed: fit,
+            ),
+            const ToolbarGap(),
+            TextButton.icon(
+              key: const ValueKey('preview'),
+              onPressed: preview,
+              icon: const Icon(Icons.play_circle_outline, size: 18),
+              label: const Tooltip(
+                message: 'Click through the app from the frame in view, or the comment open (P)',
+                child: Text('Preview'),
+              ),
             ),
             const Spacer(),
             Identity(model: model),
@@ -184,16 +198,20 @@ class _ZoomReadoutState extends State<ZoomReadout> {
       Text('${(widget.transform.value.getMaxScaleOnAxis() * 100).round()}%');
 }
 
-class _Gap extends StatelessWidget {
-  const _Gap();
+/// A rule between groups of a toolbar's controls.
+class ToolbarGap extends StatelessWidget {
+  /// A rule.
+  const ToolbarGap({super.key});
 
   @override
   Widget build(BuildContext context) =>
       const SizedBox(height: 24, child: VerticalDivider(width: 17));
 }
 
-class _Tool extends StatelessWidget {
-  const _Tool({
+/// A toolbar's button for a tool or a switch, filled in the accent while [on].
+class ToolButton extends StatelessWidget {
+  /// A button showing [icon], saying [tooltip].
+  const ToolButton({
     super.key,
     required this.icon,
     required this.tooltip,
@@ -201,10 +219,17 @@ class _Tool extends StatelessWidget {
     required this.onPressed,
   });
 
+  /// What it shows.
   final IconData icon;
+
+  /// What it does, with its shortcut.
   final String tooltip;
+
+  /// Whether it is in hand.
   final bool on;
-  final VoidCallback onPressed;
+
+  /// What a press does.
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {

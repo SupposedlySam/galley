@@ -23,6 +23,7 @@ class SidePanel extends StatelessWidget {
     required this.view,
     required this.shown,
     required this.onShow,
+    this.onPreview,
   });
 
   /// What a reviewer does.
@@ -37,11 +38,14 @@ class SidePanel extends StatelessWidget {
   /// Moves the board to a frame.
   final void Function(FrameKey frame) onShow;
 
+  /// Opens a frame in the preview (DESIGN D21).
+  final void Function(FrameKey frame)? onPreview;
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: view,
     builder: (context, _) => switch (model.selectedMark) {
-      final m? => Thread(model: model, shown: shown, mark: m, onShow: onShow),
+      final m? => Thread(model: model, shown: shown, mark: m, onShow: onShow, onPreview: onPreview),
       null => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -509,6 +513,8 @@ class Thread extends StatefulWidget {
     required this.shown,
     required this.mark,
     required this.onShow,
+    this.showLabel = 'Show on board',
+    this.onPreview,
   });
 
   /// Records an event.
@@ -520,8 +526,14 @@ class Thread extends StatefulWidget {
   /// The comment.
   final PlacedMark mark;
 
-  /// Moves the board to a frame.
+  /// Moves the board, or the preview, to a frame.
   final void Function(FrameKey frame) onShow;
+
+  /// What the button calling [onShow] says.
+  final String showLabel;
+
+  /// Opens a frame in the preview (DESIGN D21); no button for it when null.
+  final void Function(FrameKey frame)? onPreview;
 
   @override
   State<Thread> createState() => _ThreadState();
@@ -607,10 +619,17 @@ class _ThreadState extends State<Thread> {
                 child: TextButton.icon(
                   onPressed: () => widget.onShow(mark.frame),
                   icon: const Icon(Icons.center_focus_strong_outlined, size: 18),
-                  label: const Text('Show on board', overflow: TextOverflow.ellipsis),
+                  label: Text(widget.showLabel, overflow: TextOverflow.ellipsis),
                 ),
               ),
             ),
+            if (widget.onPreview case final preview?)
+              IconButton(
+                key: const ValueKey('thread preview'),
+                tooltip: 'Preview: click through the app from here',
+                onPressed: () => preview(mark.frame),
+                icon: const Icon(Icons.play_circle_outline),
+              ),
           ],
         ),
         Padding(

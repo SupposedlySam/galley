@@ -27,6 +27,12 @@ final class CanvasView extends ChangeNotifier {
   bool _showPins = true;
   set showPins(bool show) => _set(() => _showPins = show);
 
+  /// Whether the preview outlines everything that can be tapped, rather than only what is under
+  /// the cursor and, for a moment, everything after a click that hit nothing (DESIGN D21).
+  bool get showHotspots => _showHotspots;
+  bool _showHotspots = false;
+  set showHotspots(bool show) => _set(() => _showHotspots = show);
+
   /// Whether the pins of closed comments (resolved or withdrawn) are drawn. Their comments stay
   /// listed either way: hiding a pin erases nothing.
   bool get showResolved => _showResolved;

@@ -23,6 +23,7 @@ class BoardView extends StatefulWidget {
     required this.shown,
     required this.view,
     required this.transform,
+    required this.onPreview,
   });
 
   /// What a reviewer does.
@@ -36,6 +37,9 @@ class BoardView extends StatefulWidget {
 
   /// The board's pan and zoom. The page's, so the toolbar reads the zoom it shows.
   final TransformationController transform;
+
+  /// Opens a frame in the preview (DESIGN D21).
+  final void Function(FrameKey frame) onPreview;
 
   @override
   State<BoardView> createState() => BoardViewState();
@@ -65,6 +69,32 @@ class BoardViewState extends State<BoardView> {
     _transform.value = Matrix4.identity()
       ..translateByDouble(viewport.width / 2 - cx * s, viewport.height / 2 - cy * s, 0, 1)
       ..scaleByDouble(s, s, s, 1);
+  }
+
+  /// The frame whose middle is nearest the middle of the view: the one a reviewer is looking
+  /// at, which the toolbar's Preview opens. Null before the board is laid out, or when it has
+  /// no frames.
+  FrameKey? frameInView() {
+    final viewport = _viewport;
+    if (viewport == null) return null;
+    final inverse = Matrix4.inverted(_transform.value);
+    final c = MatrixUtils.transformPoint(inverse, Offset(viewport.width / 2, viewport.height / 2));
+    FrameKey? nearest;
+    var best = double.infinity;
+    for (final row in _board.rows) {
+      for (final column in row.columns) {
+        for (final t in column.tiles) {
+          final d =
+              (Offset(t.screen.left + t.screen.width / 2, t.screen.top + t.screen.height / 2) - c)
+                  .distanceSquared;
+          if (d < best) {
+            best = d;
+            nearest = t.frame.record.key;
+          }
+        }
+      }
+    }
+    return nearest;
   }
 
   /// The zoom [showFrame] shows [tile] at: full size, or smaller when that does not fit.
@@ -155,16 +185,8 @@ class BoardViewState extends State<BoardView> {
         _transform.value,
         Offset(tile.screen.left + draft.at.x, tile.screen.top + draft.at.y),
       );
-      const gap = 18.0, margin = 8.0, height = 230.0;
-      final right = pin.dx + gap;
-      final left = right + Composer.width + margin <= view.width
-          ? right
-          : pin.dx - gap - Composer.width;
-      return Positioned(
-        left: left.clamp(margin, math.max(margin, view.width - Composer.width - margin)),
-        top: (pin.dy - 24).clamp(margin, math.max(margin, view.height - height)),
-        child: child!,
-      );
+      final at = Composer.beside(pin, view);
+      return Positioned(left: at.dx, top: at.dy, child: child!);
     },
     child: Composer(model: widget.model, view: widget.view, draft: draft),
   );
@@ -209,6 +231,7 @@ class BoardViewState extends State<BoardView> {
                             thumbnail: scale < thumbnailBelow,
                             markable: _markable(tile, scale, size),
                             onOpen: () => showFrame(tile.frame.record.key),
+                            onPreview: () => widget.onPreview(tile.frame.record.key),
                           ),
                         ),
                   ],

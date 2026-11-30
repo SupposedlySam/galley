@@ -31,6 +31,8 @@ class FrameTile extends StatefulWidget {
     required this.thumbnail,
     required this.markable,
     required this.onOpen,
+    this.onPreview,
+    this.overlay,
   });
 
   /// Which frame, and where.
@@ -57,6 +59,12 @@ class FrameTile extends StatefulWidget {
 
   /// Shows the frame large enough to mark.
   final VoidCallback onOpen;
+
+  /// Opens the frame in the preview, from a button in its caption; no button when null.
+  final VoidCallback? onPreview;
+
+  /// Drawn over the screen, under the pins so they stay clickable: the preview's hotspots.
+  final Widget? overlay;
 
   @override
   State<FrameTile> createState() => _FrameTileState();
@@ -178,6 +186,19 @@ class _FrameTileState extends State<FrameTile> {
                   : _Counted(Icons.check_circle_outline, closed, const Color(0xFF8B8D98)),
             ),
           ),
+        if (widget.onPreview case final preview?)
+          Tooltip(
+            message: 'Preview: click through the app from here (P)',
+            child: InkWell(
+              key: ValueKey('preview ${_record.key}'),
+              onTap: preview,
+              borderRadius: BorderRadius.circular(4),
+              child: const Padding(
+                padding: EdgeInsets.fromLTRB(6, 2, 2, 2),
+                child: Icon(Icons.play_circle_outline, size: 16, color: Color(0xFF6B6B6B)),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -232,6 +253,7 @@ class _FrameTileState extends State<FrameTile> {
             if (_hovered case final node? when commenting && draft == null)
               _Outline(node, scale: widget.scale),
             if (draft != null) _Outline(draft.chosen.node, scale: widget.scale, chosen: true),
+            ?widget.overlay,
             if (widget.thumbnail)
               _Name(name, scale: widget.scale, fitting: widget.tile.screen.width),
             if (widget.thumbnail && waiting > 0)

@@ -1,9 +1,12 @@
 import 'package:flutter/services.dart';
+import 'package:galley_core/galley_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'board_view.dart';
 import 'canvas_model.dart';
 import 'canvas_view.dart';
+import 'preview.dart';
+import 'preview_model.dart';
 import 'side_panel.dart';
 import 'toolbar.dart';
 
@@ -60,6 +63,9 @@ class _CanvasPageState extends State<CanvasPage> {
   final _view = CanvasView();
   final _transform = TransformationController();
 
+  /// The preview open (DESIGN D21), or null for the board.
+  PreviewSession? _preview;
+
   @override
   void initState() {
     super.initState();
@@ -73,17 +79,56 @@ class _CanvasPageState extends State<CanvasPage> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_key);
+    _preview?.dispose();
     _view.dispose();
     _transform.dispose();
     super.dispose();
   }
 
+  /// Opens the preview on [frame], with the Interact tool in hand: a reviewer opens it to click
+  /// through, and a comment half placed on the board stays on the board.
+  void _openPreview(FrameKey frame) {
+    if (widget.model.state case final Shown shown) {
+      _view.tool = CanvasTool.move;
+      _view.cancelDraft();
+      setState(() {
+        _preview?.dispose();
+        // A comment half placed belongs to the frame it was placed on: moving drops it.
+        _preview = PreviewSession(shown.n, shown.round.frames, frame)
+          ..addListener(_view.cancelDraft);
+      });
+    }
+  }
+
+  /// Closes the preview, and shows the board at the frame the preview was on, so the way back
+  /// lands where the reviewer was.
+  void _closePreview() {
+    final preview = _preview;
+    if (preview == null) return;
+    final at = preview.current.record.key;
+    _view.cancelDraft();
+    setState(() => _preview = null);
+    preview.dispose();
+    // The board is built afresh, and fits itself as it is laid out: show the frame after that.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _board.currentState?.showFrame(at));
+  }
+
+  /// The preview of [shown], when one is open on it. One opened on an earlier round is not:
+  /// its frames are not the ones shown.
+  PreviewSession? _previewOf(Shown shown) => switch (_preview) {
+    final p? when p.n == shown.n => p,
+    _ => null,
+  };
+
   /// The canvas's shortcuts (DESIGN D20), Figma's where Figma has one: `V` and `C` for the
   /// tools, `Shift+C` for the pins, `Shift+1` to fit, `Shift+0` for 100%, `+` and `-` to zoom,
-  /// and `Esc` to back out one step. Returns whether the key was the canvas's.
+  /// `P` to preview the frame in the middle of the view (or the comment's open), and `Esc` to
+  /// back out one step. Returns whether the key was the canvas's.
   bool _key(KeyEvent event) {
     if (event is! KeyDownEvent || !mounted) return false;
-    if (widget.model.state is! Shown || _typing()) return false;
+    final state = widget.model.state;
+    if (state is! Shown || _typing()) return false;
+    final previewing = _previewOf(state) != null;
     final keys = HardwareKeyboard.instance;
     if (keys.isControlPressed || keys.isMetaPressed || keys.isAltPressed) return false;
     final shift = keys.isShiftPressed;
@@ -97,6 +142,9 @@ class _CanvasPageState extends State<CanvasPage> {
       act = () => _view.tool = CanvasTool.move;
     } else if (physical == PhysicalKeyboardKey.keyC) {
       act = shift ? () => _view.showPins = !_view.showPins : () => _view.tool = CanvasTool.comment;
+    } else if (physical == PhysicalKeyboardKey.keyP && !shift && !previewing) {
+      final at = widget.model.selectedMark?.mark.frame ?? board?.frameInView();
+      act = at == null ? null : () => _openPreview(at);
     } else if (physical == PhysicalKeyboardKey.digit1 && shift) {
       act = board?.fit;
     } else if (physical == PhysicalKeyboardKey.digit0 && shift) {
@@ -121,14 +169,16 @@ class _CanvasPageState extends State<CanvasPage> {
   }
 
   /// `Esc`: drops the comment being written, else closes the thread open, else puts the
-  /// Comment tool down.
+  /// Comment tool down, else leaves the preview.
   void _back() {
     if (_view.draft != null) {
       _view.cancelDraft();
     } else if (widget.model.selected != null) {
       widget.model.select(null);
-    } else {
+    } else if (_view.tool != CanvasTool.move) {
       _view.tool = CanvasTool.move;
+    } else {
+      _closePreview();
     }
   }
 
@@ -139,48 +189,65 @@ class _CanvasPageState extends State<CanvasPage> {
       builder: (context, _) => switch (widget.model.state) {
         Loading() => const Center(child: CircularProgressIndicator()),
         Unavailable(:final message) => _Unavailable(message, onRetry: widget.model.load),
-        final Shown shown => Column(
+        final Shown shown => switch (_previewOf(shown)) {
+          final preview? => PreviewView(
+            model: widget.model,
+            view: _view,
+            shown: shown,
+            session: preview,
+            onClose: _closePreview,
+          ),
+          null => _canvas(shown),
+        },
+      },
+    ),
+  );
+
+  Widget _canvas(Shown shown) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      CanvasToolbar(
+        model: widget.model,
+        view: _view,
+        shown: shown,
+        transform: _transform,
+        zoomBy: (f) => _board.currentState?.zoomBy(f),
+        zoomTo: (s) => _board.currentState?.zoomTo(s),
+        fit: () => _board.currentState?.fit(),
+        preview: () {
+          final at = widget.model.selectedMark?.mark.frame ?? _board.currentState?.frameInView();
+          if (at != null) _openPreview(at);
+        },
+      ),
+      Expanded(
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            CanvasToolbar(
-              model: widget.model,
-              view: _view,
-              shown: shown,
-              transform: _transform,
-              zoomBy: (f) => _board.currentState?.zoomBy(f),
-              zoomTo: (s) => _board.currentState?.zoomTo(s),
-              fit: () => _board.currentState?.fit(),
-            ),
             Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: BoardView(
-                      key: _board,
-                      model: widget.model,
-                      shown: shown,
-                      view: _view,
-                      transform: _transform,
-                    ),
-                  ),
-                  const VerticalDivider(width: 1),
-                  SizedBox(
-                    width: 360,
-                    child: SidePanel(
-                      model: widget.model,
-                      view: _view,
-                      shown: shown,
-                      onShow: (frame) => _board.currentState?.showFrame(frame),
-                    ),
-                  ),
-                ],
+              child: BoardView(
+                key: _board,
+                model: widget.model,
+                shown: shown,
+                view: _view,
+                transform: _transform,
+                onPreview: _openPreview,
+              ),
+            ),
+            const VerticalDivider(width: 1),
+            SizedBox(
+              width: 360,
+              child: SidePanel(
+                model: widget.model,
+                view: _view,
+                shown: shown,
+                onShow: (frame) => _board.currentState?.showFrame(frame),
+                onPreview: _openPreview,
               ),
             ),
           ],
         ),
-      },
-    ),
+      ),
+    ],
   );
 }
 

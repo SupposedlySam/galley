@@ -1,0 +1,468 @@
+import 'dart:math' as math;
+
+import 'package:galley_core/galley_core.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'board.dart';
+import 'canvas_model.dart';
+import 'canvas_view.dart';
+import 'composer.dart';
+import 'frame_tile.dart';
+import 'hotspot_layer.dart';
+import 'preview_model.dart';
+import 'side_panel.dart';
+import 'toolbar.dart';
+
+/// The preview: one frame at a time, as large as fits, clicked through as the app is used, with
+/// its variations beside it (DESIGN D21).
+///
+/// Two tools, the canvas's own: with Move in hand (here called Interact) a click is a tap on
+/// the app, and with Comment it places a comment, as on the board. So a reviewer who finds
+/// something while clicking through comments on it where it is, without going back to the
+/// board, and the comment is the board's: the same frame, widget and thread.
+class PreviewView extends StatelessWidget {
+  /// The preview [session] of [shown].
+  const PreviewView({
+    super.key,
+    required this.model,
+    required this.view,
+    required this.shown,
+    required this.session,
+    required this.onClose,
+  });
+
+  /// What a reviewer does.
+  final CanvasModel model;
+
+  /// The tool in hand, the pins drawn, and the comment being written.
+  final CanvasView view;
+
+  /// The round.
+  final Shown shown;
+
+  /// Where the preview is.
+  final PreviewSession session;
+
+  /// Goes back to the board, at the frame shown.
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([session, view]),
+    builder: (context, _) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Bar(view: view, shown: shown, session: session, onClose: onClose),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _Stage(model: model, view: view, shown: shown, session: session),
+              ),
+              const VerticalDivider(width: 1),
+              SizedBox(
+                width: 360,
+                child: ListenableBuilder(
+                  listenable: model,
+                  builder: (context, _) => switch (model.selectedMark) {
+                    final m? => Thread(
+                      model: model,
+                      shown: shown,
+                      mark: m,
+                      onShow: session.show,
+                      showLabel: 'Show here',
+                    ),
+                    null => Variations(session: session),
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Across the top of the preview: the way back to the board, the step back, where it is, and
+/// the tools.
+class _Bar extends StatelessWidget {
+  const _Bar({
+    required this.view,
+    required this.shown,
+    required this.session,
+    required this.onClose,
+  });
+
+  final CanvasView view;
+  final Shown shown;
+  final PreviewSession session;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      height: CanvasToolbar.height,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        border: Border(bottom: BorderSide(color: theme.dividerColor)),
+      ),
+      child: Row(
+        children: [
+          Tooltip(
+            message: 'Back to the board, at this frame (Esc)',
+            child: TextButton.icon(
+              key: const ValueKey('preview close'),
+              onPressed: onClose,
+              icon: const Icon(Icons.grid_view, size: 18),
+              label: const Text('Board'),
+            ),
+          ),
+          const ToolbarGap(),
+          IconButton(
+            key: const ValueKey('preview back'),
+            tooltip: 'Back to the screen before',
+            onPressed: session.canGoBack ? session.back : null,
+            icon: const Icon(Icons.arrow_back, size: 20),
+          ),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              shown.board.nameOf(session.current.record.key),
+              key: const ValueKey('preview name'),
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall,
+            ),
+          ),
+          const SizedBox(width: 16),
+          ToolButton(
+            key: const ValueKey('tool move'),
+            icon: Icons.touch_app_outlined,
+            tooltip: 'Interact: click the app as a user would (V)',
+            on: view.tool == CanvasTool.move,
+            onPressed: () => view.tool = CanvasTool.move,
+          ),
+          ToolButton(
+            key: const ValueKey('tool comment'),
+            icon: Icons.add_comment_outlined,
+            tooltip: 'Comment: click anything in the frame (C)',
+            on: view.tool == CanvasTool.comment,
+            onPressed: () => view.tool = CanvasTool.comment,
+          ),
+          const ToolbarGap(),
+          ToolButton(
+            key: const ValueKey('hotspots'),
+            icon: Icons.highlight_alt,
+            tooltip: view.showHotspots
+                ? 'Outline what can be tapped only under the cursor'
+                : 'Outline everything that can be tapped',
+            on: view.showHotspots,
+            onPressed: () => view.showHotspots = !view.showHotspots,
+          ),
+          ToolButton(
+            key: const ValueKey('pins'),
+            icon: view.showPins ? Icons.chat_bubble_outline : Icons.speaker_notes_off_outlined,
+            tooltip: view.showPins ? 'Hide comments (Shift+C)' : 'Show comments (Shift+C)',
+            on: false,
+            onPressed: () => view.showPins = !view.showPins,
+          ),
+          const Spacer(),
+        ],
+      ),
+    );
+  }
+}
+
+/// The frame shown, as large as fits, with what is not as asked said above it, and the
+/// composer beside a comment being placed.
+class _Stage extends StatelessWidget {
+  const _Stage({
+    required this.model,
+    required this.view,
+    required this.shown,
+    required this.session,
+  });
+
+  final CanvasModel model;
+  final CanvasView view;
+  final Shown shown;
+  final PreviewSession session;
+
+  static const _margin = 24.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final frame = session.current;
+    final record = frame.record;
+    final notes = [
+      for (final MapEntry(key: axis, value: asked) in session.differs.entries)
+        // Said, not left to be noticed: the reviewer asked for this everywhere, and a
+        // screen seen otherwise must not pass for one seen as asked.
+        'This screen was not rendered with ${Variations.axisName(axis).toLowerCase()} '
+            '${Variations.valueName(session, axis, asked)}: shown with '
+            '${Variations.valueName(session, axis, record.key.values[axis] ?? 'none')}.',
+      if (record.status != FrameStatus.error && record.hotspots == null)
+        'Nothing on this frame can be clicked through: its round was packed before Galley '
+            '0.5.3 found what a tap does. Pack the round again to click through it.',
+      if (record.hotspots case [] when view.tool == CanvasTool.move)
+        'Galley found nothing on this frame that a tap acts on.',
+    ];
+    return ColoredBox(
+      color: const Color(0xFFE9E9E9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, n) in notes.indexed) _Note(n, key: ValueKey('preview note $i')),
+          Expanded(child: LayoutBuilder(builder: (context, c) => _frame(context, c.biggest))),
+        ],
+      ),
+    );
+  }
+
+  Widget _frame(BuildContext context, Size size) {
+    final frame = session.current;
+    final record = frame.record;
+    final device = record.device;
+    final w = device.logicalWidth, h = device.logicalHeight;
+    final tileW = w + 2 * Board.bezel, tileH = Board.tileLabel + h + 2 * Board.bezel;
+    final s = math.max(
+      0.05,
+      math.min(
+        1.0,
+        math.min((size.width - 2 * _margin) / tileW, (size.height - 2 * _margin) / tileH),
+      ),
+    );
+    final left = (size.width - tileW * s) / 2, top = (size.height - tileH * s) / 2;
+    final hotspots = record.hotspots;
+    final draft = view.draft;
+    return Stack(
+      children: [
+        Positioned(
+          left: left,
+          top: top,
+          width: tileW * s,
+          height: tileH * s,
+          child: FittedBox(
+            child: FrameTile(
+              key: ValueKey(('preview', record.key)),
+              tile: BoardTile(
+                frame,
+                LogicalRect(Board.bezel, Board.tileLabel + Board.bezel, w, h),
+                shown.board.tileOf(record.key)?.caption ?? '',
+              ),
+              model: model,
+              shown: shown,
+              view: view,
+              scale: s,
+              thumbnail: false,
+              markable: true,
+              onOpen: () {},
+              overlay: view.tool == CanvasTool.move && hotspots != null
+                  ? HotspotLayer(
+                      hotspots: hotspots,
+                      scale: s,
+                      outlined: view.showHotspots,
+                      onTap: (h) => _tap(context, h),
+                    )
+                  : null,
+            ),
+          ),
+        ),
+        if (draft != null && draft.frame == record.key)
+          Builder(
+            builder: (context) {
+              final at = Composer.beside(
+                Offset(
+                  left + (Board.bezel + draft.at.x) * s,
+                  top + (Board.tileLabel + Board.bezel + draft.at.y) * s,
+                ),
+                size,
+              );
+              return Positioned(
+                key: ValueKey(('composer', draft.frame, draft.at)),
+                left: at.dx,
+                top: at.dy,
+                child: Composer(model: model, view: view, draft: draft),
+              );
+            },
+          ),
+      ],
+    );
+  }
+
+  /// Follows [hotspot], and says why when the preview cannot go where it leads.
+  void _tap(BuildContext context, Hotspot hotspot) {
+    final said = switch (session.follow(hotspot)) {
+      Moved() => null,
+      NotRendered(:final uri) => 'This goes to $uri, which this round did not render.',
+      StayedPut(lead: ChangesHere()) =>
+        'This changes the screen in place (a dialog, a sheet, a menu or its own state). Galley '
+            'did not capture what it shows.',
+      StayedPut(lead: StaysHere()) => 'Tapping this changed nothing Galley could see.',
+      StayedPut(lead: LeadUnknown(:final reason)) =>
+        'Galley does not know what this does: $reason.',
+      StayedPut(lead: LeadsTo()) => null,
+    };
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    if (said != null) {
+      messenger.showSnackBar(SnackBar(content: Text(said), duration: const Duration(seconds: 4)));
+    }
+  }
+}
+
+class _Note extends StatelessWidget {
+  const _Note(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    decoration: const BoxDecoration(
+      color: Color(0xFFFFF4D6),
+      border: Border(bottom: BorderSide(color: Color(0xFFE8D7A8))),
+    ),
+    child: Row(
+      children: [
+        const Icon(Icons.info_outline, size: 16, color: Color(0xFF8A6D1F)),
+        const SizedBox(width: 8),
+        Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
+      ],
+    ),
+  );
+}
+
+/// Beside the preview: every way the round's frames vary, each to choose, in two groups that
+/// behave differently ([PreviewSession]).
+///
+/// "This screen" holds its state and variant, which the next screen may not have. "Everywhere"
+/// holds the rest, which stay chosen as the reviewer clicks through, and says so with a globe,
+/// so a reviewer who turned on 2.0× text knows it is still on three screens later.
+class Variations extends StatelessWidget {
+  /// The variations of [session].
+  const Variations({super.key, required this.session});
+
+  /// Where the preview is.
+  final PreviewSession session;
+
+  /// What a reviewer calls [axis].
+  static String axisName(String axis) => switch (axis) {
+    'scenario' => 'State',
+    'variant' => 'Variant',
+    'device' => 'Device',
+    'text-scale' => 'Text size',
+    'brightness' => 'Theme',
+    'platform' => 'Platform',
+    'locale' => 'Language',
+    _ => axis,
+  };
+
+  /// What a reviewer calls [value] of [axis]: a device by its name, a text scale as a factor.
+  static String valueName(PreviewSession session, String axis, String value) => switch (axis) {
+    'device' =>
+      session.frames.map((f) => f.record.device).where((d) => d.id == value).firstOrNull?.name ??
+          value,
+    'text-scale' => '$value×',
+    _ => value,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final axes = session.axes;
+    final local = [
+      for (final a in PreviewSession.local)
+        if (axes.contains(a) || session.wanted.containsKey(a)) a,
+    ];
+    final everywhere = [
+      for (final a in axes)
+        if (!PreviewSession.isLocal(a)) a,
+    ];
+    final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      children: [
+        Text('This screen', style: theme.textTheme.titleSmall),
+        Text(
+          'Its state and variant. The next screen shows its own when it has no such one.',
+          style: muted,
+        ),
+        for (final a in local) _axis(context, a),
+        const SizedBox(height: 16),
+        const Divider(height: 1),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            const Icon(Icons.public, size: 18),
+            const SizedBox(width: 6),
+            Text('Everywhere', style: theme.textTheme.titleSmall),
+          ],
+        ),
+        Text('Stays on as you click through the app.', style: muted),
+        if (everywhere.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Every frame of this round was rendered one way: nothing to vary.',
+              style: muted,
+            ),
+          ),
+        for (final a in everywhere) _axis(context, a),
+        const SizedBox(height: 16),
+        const Divider(height: 1),
+        const SizedBox(height: 12),
+        Text(
+          'Click the app to move through it. To comment, press C, or the comment button, and '
+          'click what the comment is about.',
+          style: muted,
+        ),
+      ],
+    );
+  }
+
+  Widget _axis(BuildContext context, String axis) {
+    final theme = Theme.of(context);
+    return Padding(
+      key: ValueKey('axis $axis'),
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(axisName(axis), style: theme.textTheme.labelMedium),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [for (final v in session.valuesOf(axis)) _chip(axis, v)],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A value to choose. One this screen was not rendered with, given the rest as chosen, is
+  /// still offered (it holds for the screens after) but drawn faint, and says so.
+  Widget _chip(String axis, String value) {
+    final rendered = session.rendered(axis, value);
+    final chip = ChoiceChip(
+      key: ValueKey('choose $axis $value'),
+      label: Text(
+        valueName(session, axis, value),
+        style: rendered ? null : const TextStyle(color: Color(0xFF9A9A9A)),
+      ),
+      selected: session.wanted[axis] == value,
+      onSelected: (_) => session.choose(axis, value),
+    );
+    return rendered
+        ? chip
+        : Tooltip(
+            message:
+                'This screen was not rendered so with the rest as chosen: its nearest frame '
+                'is shown, and the choice holds for the screens after.',
+            child: chip,
+          );
+  }
+}

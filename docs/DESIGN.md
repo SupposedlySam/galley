@@ -1214,3 +1214,91 @@ What both tools do, and what the canvas did before:
 - @mentions, unread markers and notifications.
 - Clustering pins at a low zoom. Zoomed out, a frame shows its count instead (as before).
 - Keys to move between comments. Neither tool's help page was found to document them.
+
+## D21 · The preview: click through a round as the app (2026-11-30)
+
+The owner asked for a view where a reviewer clicks through the app on its screenshots, as a
+prototype in Figma is clicked through, with every variation of a screen to switch on and off
+as a component catalogue shows them. Settings like the platform or the text size should stay on
+as the reviewer moves through the app. They also wanted a way to go from any frame on the board
+to its preview and back, and to comment from the preview.
+
+A round has the pictures, but it did not have the links between them. So this decision has two
+halves: capture records what a tap does, and the canvas plays it back.
+
+### Capture: what each tap does
+- **What can be tapped comes from the semantics tree**, the one screen readers use. Each node
+  that offers a tap is a *hotspot*, with its rect and its label (`HotspotFinder`). Flutter gives
+  a tap action to buttons, `InkWell`, `GestureDetector` with `onTap`, `ListTile`, chips and
+  switches, and to an app's own widgets built on them. A disabled button offers none, which is
+  what a user finds.
+  - Rejected: matching widget types. That misses an app's own tappable widgets, and it lists a
+    disabled button as if it worked.
+- **Each target is tapped in a fresh mount of its frame**, and the router says where the tap
+  went (`FrameRenderer.follow`). It is recorded as a sealed `Lead`:
+  - `LeadsTo(uri)`: the router moved;
+  - `ChangesHere`: the router stayed, and the pixels changed (a dialog, a sheet, or the screen's
+    own state);
+  - `StaysHere`: nothing drawn changed;
+  - `LeadUnknown(reason)`: the tap threw, the frame did not open again, or the target was past
+    the limit.
+
+  It is never a nullable uri. "Went nowhere" and "not found out" are different records
+  (principle 1).
+  - Rejected: reading the `Navigator`'s routes. A dialog pushes a route too, so a dialog would
+    read as another screen.
+- **A tap is explored once per screen, not once per frame** (`HotspotExplorer`). A hotspot's id
+  is the app widget it is in (by where it is constructed, and its key) plus its index in that
+  widget, so it is the same on every device, text scale and locale. Platform is part of the
+  screen, because page transitions and adaptive widgets differ by platform.
+- **At most 40 targets per frame are followed.** The rest are kept as `LeadUnknown` saying so,
+  so a reviewer sees where the preview stops, and does not read it as rows that do nothing.
+- **`FrameRecord.hotspots` is null for a round packed before 0.5.3.** The preview says so, and
+  does not show an empty frame as one with nothing to tap.
+
+### The canvas: playing it back
+- **Getting in and out.** Every frame's caption has a play button. `P` opens the preview on the
+  selected comment's frame, or else on the frame nearest the middle of the view. A comment's
+  thread has a button that opens its frame. "Board" or `Esc` goes back, and the board is
+  centred on the frame the preview was showing, not the one it opened on.
+- **Two tools, as on the board.** *Interact* (`V`) taps. *Comment* (`C`) pins a comment, using
+  the same composer as the board (D20). The hotspot layer is left out while Comment is in hand,
+  so a click lands on the frame. A pin is clickable over the hotspots.
+- **Hotspots are hidden until they are wanted**, as Figma's prototypes show them. One is
+  outlined under the cursor, its tooltip says what it does, and a click that hits nothing
+  flashes them all. A toggle keeps them outlined.
+- **A tap that does not move** says why, in a snackbar: the screen it leads to was not
+  rendered, it changes the screen in a way Galley did not capture, it does nothing visible, or
+  it is unknown and why.
+- **Back** steps back through the taps. Choosing a variation is not a step.
+- **Variations are in two groups.** The panel says which group each one is in:
+  - *This screen*: its state (the scenario) and its variant. These belong to the screen. After
+    a tap, the next screen keeps the state if it has it, and shows its own if not. Back brings
+    the previous screen's state back with it.
+  - *Everywhere*: device, platform, text size, theme and language. These stay on through every
+    tap and every step back, and the group is marked with a globe and "Stays on as you click
+    through the app."
+- **A value that was not rendered for this screen is shown with the nearest frame, and the
+  difference is said** in a banner over the frame, such as "This screen was not rendered with
+  text size 2.0: shown with 1.0." The planner pairs settings rather than crossing them (D9), so
+  some combinations do not exist. Which frame is nearest goes by the order of the axes: the
+  screen's own axes first, then device, platform, text size, theme and language.
+  - Rejected: greying out what was not rendered and refusing it. A reviewer who sets the
+    platform to iOS should keep it on, and see iOS wherever it was rendered.
+  - Rejected: hiding the difference. A frame shown for a value it does not have would be a
+    claim that is not true.
+- The navigator is a model with no widgets (`PreviewSession`), tested apart from the page.
+
+### Not built, and open
+- **Scrolling.** A frame is one viewport, with one tree that comments anchor to and are carried
+  forward on (D4, D6). A frame that scrolls changes what a frame is, what a pin anchors to and
+  how it is carried forward. That needs its own decision, and nothing here pretends to scroll.
+- **What a tap that changes the screen shows.** A dialog or a sheet is recorded as
+  `ChangesHere`, and is not captured as a frame of its own.
+- **Deep links.** The preview is not in the page's URL, so it cannot be linked to.
+- **The determinism check does not compare hotspots.** Two renders that differ only in where a
+  tap leads pass it.
+- **A tap is assumed to lead to the same place on every device, text size, theme and
+  language.** This is not checked. A button that leads elsewhere only in one language would show
+  the first lead found.
+- **Typing, long presses, drags and swipes.** Only taps are captured.

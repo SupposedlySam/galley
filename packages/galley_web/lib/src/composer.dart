@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,6 +35,22 @@ class Composer extends StatefulWidget {
 
   /// Its width on screen.
   static const width = 320.0;
+
+  /// The height it is kept clear of a view's bottom edge by: about its height with a short
+  /// list of widgets to choose from.
+  static const height = 230.0;
+
+  /// Where its top left goes for a comment pinned at [pin] in a [view]: to the pin's right, or
+  /// its left where the right has no room, and inside the view either way.
+  static Offset beside(Offset pin, Size view) {
+    const gap = 18.0, margin = 8.0;
+    final right = pin.dx + gap;
+    final left = right + width + margin <= view.width ? right : pin.dx - gap - width;
+    return Offset(
+      left.clamp(margin, math.max(margin, view.width - width - margin)),
+      (pin.dy - 24).clamp(margin, math.max(margin, view.height - height)),
+    );
+  }
 
   @override
   State<Composer> createState() => _ComposerState();

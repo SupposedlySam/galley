@@ -1,0 +1,397 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:galley_core/galley_core.dart';
+import 'package:galley_web/src/app.dart';
+import 'package:galley_web/src/board.dart';
+import 'package:galley_web/src/board_view.dart';
+import 'package:galley_web/src/canvas_model.dart';
+import 'package:galley_web/src/composer.dart';
+import 'package:galley_web/src/frame_tile.dart';
+import 'package:galley_web/src/hotspot_layer.dart';
+import 'package:galley_web/src/marks.dart';
+import 'package:galley_web/src/preview.dart';
+import 'package:galley_web/src/side_panel.dart';
+import 'package:galley_web/src/toolbar.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support.dart';
+
+// The preview (DESIGN D21): opened from the board and back, clicked through, varied, and
+// commented on, over a round of two screens.
+
+/// home on both phones and both platforms; settings on the Pixel 7 alone, on both platforms.
+FrameKey home({DeviceProfile? on, String platform = 'android'}) =>
+    keyOf('home', on ?? pixel7, more: {'platform': platform});
+FrameKey settings({String platform = 'android'}) =>
+    keyOf('settings', pixel7, more: {'platform': platform});
+
+final _keys = [
+  for (final platform in ['android', 'ios']) ...[
+    home(platform: platform),
+    home(on: small, platform: platform),
+    settings(platform: platform),
+  ],
+];
+
+Hotspot spot(String id, LogicalRect rect, Lead leads, {String? label}) =>
+    Hotspot(id: id, rect: rect, leads: leads, label: label);
+
+/// On home: the button goes to settings, a row opens a sheet, a link leaves the round, and
+/// a box does nothing. Settings has nothing to tap.
+final _homeSpots = [
+  spot('go#0', buttonRect, LeadsTo(Uri.parse('/settings')), label: 'Settings'),
+  spot('sheet#0', const LogicalRect(20, 400, 200, 40), const ChangesHere()),
+  spot('away#0', const LogicalRect(20, 460, 200, 40), LeadsTo(Uri.parse('/checkout'))),
+  spot('idle#0', const LogicalRect(20, 520, 200, 40), const StaysHere()),
+];
+
+FakeGalley apiOf({bool withHotspots = true, List<Mark> marks = const []}) {
+  final api = FakeGalley(
+    files: roundFiles(
+      _keys,
+      hotspots: withHotspots
+          ? {
+              for (final k in _keys)
+                k: k.values['screen'] == 'home' ? _homeSpots : const <Hotspot>[],
+            }
+          : const {},
+    ),
+  );
+  for (final m in marks) {
+    api.seed(m);
+  }
+  return api;
+}
+
+Future<CanvasModel> pumpCanvas(WidgetTester tester, FakeGalley api) async {
+  tester.view
+    ..physicalSize = const Size(1600, 1000 + CanvasToolbar.height)
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final model = CanvasModel(api, reviewer: 'Owner', now: () => DateTime.utc(2026, 11, 30));
+  await tester.pumpWidget(GalleyCanvasApp(model: model));
+  await tester.pump();
+  await tester.pump();
+  expect(model.state, isA<Shown>(), reason: 'the canvas loaded');
+  return model;
+}
+
+/// Opens the preview on [key], from its caption on the board.
+Future<void> preview(WidgetTester tester, FrameKey key) async {
+  tester.state<BoardViewState>(find.byType(BoardView)).showFrame(key);
+  await tester.pump();
+  await tester.tap(find.byKey(ValueKey('preview $key')));
+  await tester.pump();
+}
+
+/// The frame the preview shows.
+FrameKey shownKey(WidgetTester tester) =>
+    tester.widget<FrameTile>(find.byType(FrameTile)).tile.frame.record.key;
+
+Future<void> tapHotspot(WidgetTester tester, String id) async {
+  await tester.tap(find.byKey(ValueKey('hotspot $id')));
+  await tester.pump();
+}
+
+Future<void> choose(WidgetTester tester, String axis, String value) async {
+  await tester.tap(find.byKey(ValueKey('choose $axis $value')));
+  await tester.pump();
+}
+
+/// Where the point ([x], [y]) of the shown frame is on screen.
+Offset onFrame(WidgetTester tester, double x, double y) {
+  final tile = tester.getRect(find.byType(FrameTile));
+  final scale = tile.width / (pixel7.logicalWidth + 2 * Board.bezel);
+  return tile.topLeft + Offset(Board.bezel + x, Board.tileLabel + Board.bezel + y) * scale;
+}
+
+/// The hotspots outlined.
+int outlined(WidgetTester tester) => find
+    .descendant(of: find.byType(HotspotLayer), matching: find.byType(DecoratedBox))
+    .evaluate()
+    .length;
+
+String? snack(WidgetTester tester) => switch (find.byType(SnackBar).evaluate().toList()) {
+  [final e] => ((e.widget as SnackBar).content as Text).data,
+  _ => null,
+};
+
+void main() {
+  testWidgets('opens from a frame on the board, and goes back to the board at that frame', (
+    tester,
+  ) async {
+    await pumpCanvas(tester, apiOf());
+    expect(find.byType(PreviewView), findsNothing);
+
+    await preview(tester, home(on: small));
+    expect(find.byType(PreviewView), findsOneWidget);
+    expect(find.byType(BoardView), findsNothing);
+    expect(shownKey(tester), home(on: small));
+
+    await tapHotspot(tester, 'go#0');
+    expect(shownKey(tester), settings());
+
+    await tester.tap(find.byKey(const ValueKey('preview close')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(PreviewView), findsNothing);
+    final board = tester.state<BoardViewState>(find.byType(BoardView));
+    // Back where the preview was, not where it opened, and large enough to comment on.
+    expect(board.frameInView(), settings());
+    expect(board.scale, greaterThan(BoardViewState.thumbnailBelow));
+  });
+
+  testWidgets("opens from the toolbar and P on the frame in view, or the open comment's", (
+    tester,
+  ) async {
+    final model = await pumpCanvas(tester, apiOf(marks: [buttonMark('m', settings())]));
+    tester.state<BoardViewState>(find.byType(BoardView)).showFrame(home(platform: 'ios'));
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('preview')));
+    await tester.pump();
+    expect(shownKey(tester), home(platform: 'ios'));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(PreviewView), findsNothing, reason: 'Esc with nothing else to drop');
+
+    model.select('m');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+    await tester.pump();
+    expect(shownKey(tester), settings());
+  });
+
+  testWidgets('opens from a thread on the board', (tester) async {
+    final model = await pumpCanvas(tester, apiOf(marks: [buttonMark('m', settings())]));
+    model.select('m');
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('thread preview')));
+    await tester.pump();
+    expect(shownKey(tester), settings());
+  });
+
+  testWidgets('a variation chosen everywhere stays on through a tap, and back', (tester) async {
+    await pumpCanvas(tester, apiOf());
+    await preview(tester, home());
+
+    await choose(tester, 'platform', 'ios');
+    expect(shownKey(tester), home(platform: 'ios'));
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('axis platform')), matching: find.text('ios')),
+      findsOneWidget,
+    );
+
+    await tapHotspot(tester, 'go#0');
+    expect(shownKey(tester), settings(platform: 'ios'));
+    expect(
+      tester.widget<ChoiceChip>(find.byKey(const ValueKey('choose platform ios'))).selected,
+      isTrue,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('preview back')));
+    await tester.pump();
+    expect(shownKey(tester), home(platform: 'ios'));
+    expect(
+      tester.widget<IconButton>(find.byKey(const ValueKey('preview back'))).onPressed,
+      isNull,
+      reason: 'nothing before the first screen',
+    );
+  });
+
+  testWidgets('says when a screen is not as chosen, and holds the choice for the next', (
+    tester,
+  ) async {
+    await pumpCanvas(tester, apiOf());
+    await preview(tester, home());
+    await choose(tester, 'device', 'small-phone');
+    expect(shownKey(tester), home(on: small));
+    expect(find.byKey(const ValueKey('preview note 0')), findsNothing);
+
+    await tapHotspot(tester, 'go#0');
+    // Settings was rendered on the Pixel 7 alone.
+    expect(shownKey(tester), settings());
+    expect(
+      find.textContaining('not rendered with device Small phone: shown with Pixel 7'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('preview back')));
+    await tester.pump();
+    expect(shownKey(tester), home(on: small));
+    expect(find.byKey(const ValueKey('preview note 0')), findsNothing);
+  });
+
+  testWidgets('a tap that cannot move says what it does instead', (tester) async {
+    await pumpCanvas(tester, apiOf());
+    await preview(tester, home());
+
+    final said = <String?>[];
+    for (final id in ['sheet#0', 'away#0', 'idle#0']) {
+      await tapHotspot(tester, id);
+      await tester.pump(const Duration(milliseconds: 750));
+      said.add(snack(tester));
+      expect(shownKey(tester), home(), reason: id);
+    }
+    expect(said, [
+      startsWith('This changes the screen in place'),
+      'This goes to /checkout, which this round did not render.',
+      'Tapping this changed nothing Galley could see.',
+    ]);
+  });
+
+  testWidgets('a click on nothing shows everything that can be tapped, for a moment', (
+    tester,
+  ) async {
+    await pumpCanvas(tester, apiOf());
+    await preview(tester, home());
+    expect(outlined(tester), 0);
+
+    await tester.tapAt(onFrame(tester, 300, 700));
+    await tester.pump();
+    expect(outlined(tester), _homeSpots.length);
+    expect(shownKey(tester), home(), reason: 'a miss is not a tap on anything');
+
+    await tester.pump(HotspotLayer.flash);
+    expect(outlined(tester), 0);
+
+    await tester.tap(find.byKey(const ValueKey('hotspots')));
+    await tester.pump();
+    expect(outlined(tester), _homeSpots.length, reason: 'kept outlined');
+  });
+
+  testWidgets('comments from the preview, on the frame shown, then clicks on', (tester) async {
+    final api = apiOf();
+    final model = await pumpCanvas(tester, api);
+    await preview(tester, home(platform: 'ios'));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.pump();
+    expect(find.byType(HotspotLayer), findsNothing, reason: 'a click is a comment now');
+
+    await tester.tapAt(onFrame(tester, 205, 326));
+    await tester.pump();
+    expect(find.byType(Composer), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Add a comment'), 'too small');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+
+    final raised = api.marksById.values.single.$1;
+    expect(
+      (raised.frame, raised.anchor.type, raised.note),
+      (home(platform: 'ios'), 'FilledButton', 'too small'),
+    );
+    expect(model.selected, raised.id);
+    expect(find.widgetWithText(TextButton, 'Show here'), findsOneWidget);
+
+    // Esc: the thread, then the tool; the preview stays, to click on.
+    for (var i = 0; i < 2; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+    }
+    expect(find.byType(PreviewView), findsOneWidget);
+    expect(find.byType(Variations), findsOneWidget);
+    // Off the new pin, which sits on the button's middle and would take the click.
+    await tester.tapAt(
+      tester.getTopLeft(find.byKey(const ValueKey('hotspot go#0'))) + const Offset(8, 8),
+    );
+    await tester.pump();
+    expect(shownKey(tester), settings(platform: 'ios'));
+  });
+
+  testWidgets('a comment half placed is dropped when the frame changes under it', (tester) async {
+    await pumpCanvas(tester, apiOf());
+    await preview(tester, home());
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.pump();
+    await tester.tapAt(onFrame(tester, 205, 326));
+    await tester.pump();
+    expect(find.byType(Composer), findsOneWidget);
+
+    await choose(tester, 'platform', 'ios');
+    await choose(tester, 'platform', 'android');
+    // Back on the frame it was placed on: had it been kept, it would be open again.
+    expect(shownKey(tester), home());
+    expect(find.byType(Composer), findsNothing);
+  });
+
+  testWidgets('a pin stays clickable over the hotspots, and opens its thread', (tester) async {
+    final model = await pumpCanvas(tester, apiOf(marks: [buttonMark('m', home())]));
+    await preview(tester, home());
+    expect(find.descendant(of: find.byType(FrameTile), matching: find.byType(Pin)), findsOneWidget);
+
+    await tester.tap(find.byType(Pin));
+    await tester.pump();
+    expect(model.selected, 'm');
+    expect(shownKey(tester), home(), reason: 'the button under the pin was not tapped');
+  });
+
+  testWidgets('a round packed before hotspots says so, and still takes comments', (tester) async {
+    await pumpCanvas(tester, apiOf(withHotspots: false));
+    await preview(tester, home());
+
+    expect(find.textContaining('packed before Galley 0.5.3'), findsOneWidget);
+    expect(find.byType(HotspotLayer), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('tool comment')));
+    await tester.pump();
+    await tester.tapAt(onFrame(tester, 205, 326));
+    await tester.pump();
+    expect(find.byType(Composer), findsOneWidget);
+  });
+
+  testWidgets('groups this screen apart from everywhere, with what each can be', (tester) async {
+    await pumpCanvas(tester, apiOf());
+    await preview(tester, home());
+
+    final everywhere = find.ancestor(of: find.text('Everywhere'), matching: find.byType(ListView));
+    expect(everywhere, findsOneWidget);
+    String labelOf(String axis, String value) => tester
+        .widget<Text>(
+          find.descendant(
+            of: find.byKey(ValueKey('choose $axis $value')),
+            matching: find.byType(Text),
+          ),
+        )
+        .data!;
+    expect(labelOf('device', 'small-phone'), 'Small phone');
+    expect(find.byKey(const ValueKey('axis scenario')), findsOneWidget);
+    expect(find.byKey(const ValueKey('axis platform')), findsOneWidget);
+    expect(find.byKey(const ValueKey('axis device')), findsOneWidget);
+    // Absence: an axis with one value in the round (the scenario aside, which a screen always
+    // shows) is not offered.
+    expect(find.byKey(const ValueKey('axis text-scale')), findsNothing);
+    // The order: this screen's, then everywhere's.
+    final ys = [
+      for (final a in ['scenario', 'device', 'platform'])
+        tester.getTopLeft(find.byKey(ValueKey('axis $a'))).dy,
+    ];
+    expect(ys, orderedEquals([...ys]..sort()));
+    expect(tester.getTopLeft(find.text('Everywhere')).dy, inExclusiveRange(ys[0], ys[1]));
+  });
+
+  testWidgets('a hotspot says what it does when hovered', (tester) async {
+    expect(HotspotLayer.describe(_homeSpots[0]), 'Settings: goes to /settings');
+    expect(HotspotLayer.describe(_homeSpots[3]), 'changes nothing Galley could see');
+    expect(
+      HotspotLayer.describe(spot('u#0', buttonRect, const LeadUnknown('it threw'))),
+      'not known: it threw',
+    );
+  });
+
+  testWidgets('a thread opened in the preview shows its frame there', (tester) async {
+    final model = await pumpCanvas(tester, apiOf(marks: [buttonMark('m', settings())]));
+    await preview(tester, home());
+    model.select('m');
+    await tester.pump();
+    expect(find.byType(Thread), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Show here'));
+    await tester.pump();
+    expect(shownKey(tester), settings());
+    expect(find.byType(PreviewView), findsOneWidget);
+  });
+}
