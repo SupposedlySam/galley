@@ -46,13 +46,14 @@ void main() {
   test('every planned frame has a record, and the index lists exactly those', () {
     final index = _index(out);
     final listed = index.frames;
-    // 6 subjects on 2 devices, the other axes single-valued: 6 essential frames plus pairwise
-    // cover of subject × device adds the 6 on the small phone. And the screen after the one
+    // 7 subjects on 2 devices, the other axes single-valued: 7 essential frames plus pairwise
+    // cover of subject × device adds the 7 on the small phone. And the screen after the one
     // tap that changes a screen in place, and after the pick that changes that one, the host's
     // depth of two, on each device of that screen (DESIGN D23). And the long list's second page,
-    // with the screen after the tap that changes it there (DESIGN D25): 20 in all.
-    expect(index.planned, 20);
-    expect(listed, hasLength(20));
+    // with the screen after the tap that changes it there (DESIGN D25). And the draft's four
+    // screens after taps, two of them the review only a tap opens (DESIGN D26): 30 in all.
+    expect(index.planned, 30);
+    expect(listed, hasLength(30));
     expect(index.missing, 0);
     final onDisk = Directory('${out.path}/records').listSync().map((f) => f.uri.pathSegments.last);
     expect(onDisk.map((f) => 'records/$f'), unorderedEquals(listed));
@@ -88,20 +89,20 @@ void main() {
       'have different ones', () {
     final records = [for (final p in _listed(out)) record(p)];
     final withImage = records.where((r) => r.image != null).toList();
-    expect(withImage, hasLength(20), reason: 'the population looked at');
+    expect(withImage, hasLength(30), reason: 'the population looked at');
     expect(withImage.map((r) => r.pixels), everyElement(matches(RegExp(r'^[0-9a-f]{64}$'))));
     expect(
       withImage.map((r) => r.pixels).toSet(),
-      hasLength(20),
+      hasLength(30),
       reason:
-          'six screens, two after-states, a page and the screen after a tap on it, on two '
-          'devices: no two have the same pixels',
+          'seven screens, two after-states, a page and the screen after a tap on it, and the '
+          "draft's four, on two devices: no two have the same pixels",
     );
   });
 
   test('a kept round records what each frame offers to tap, and an error frame records none', () {
     final records = [for (final p in _listed(out)) record(p)];
-    expect(records, hasLength(20), reason: 'the population looked at');
+    expect(records, hasLength(30), reason: 'the population looked at');
     for (final r in records) {
       switch (r.uri.path) {
         case '/opening' when r.after == null:
@@ -147,6 +148,9 @@ void main() {
         case '/long':
           // The screen after it, the button there still, changing nothing more.
           expect(r.hotspots!.single.leads, isA<StaysHere>(), reason: '${r.key}');
+        case '/draft' || '/review':
+          // Its own test (DESIGN D26).
+          expect(r.hotspots, isNotEmpty, reason: '${r.key}');
         case '/drift' || '/leaving':
           expect(r.hotspots, isNull, reason: '${r.key}');
         default:
@@ -154,7 +158,11 @@ void main() {
       }
     }
     final ids = {for (final r in records) ...?r.hotspots?.map((h) => h.id)};
-    expect(ids, hasLength(4), reason: 'four buttons, one id each across their devices');
+    expect(
+      ids,
+      hasLength(10),
+      reason: "ten buttons, the draft's two and its review's four among them, one id each",
+    );
   });
 
   test('the screen after a tap that changes it in place is a frame of its own, on each device '
@@ -196,7 +204,9 @@ void main() {
     // away, or changes nothing, is not captured. And none is three taps deep, though the pick
     // there changes the screen: the depth bounds it.
     expect(
-      records.keys.where((k) => k[FrameKey.afterAxis] != null && k['screen'] != 'long'),
+      records.keys.where(
+        (k) => k[FrameKey.afterAxis] != null && !{'long', 'draft'}.contains(k['screen']),
+      ),
       hasLength(4),
     );
     expect({for (final k in records.keys) k.taps.length}, {0, 1, 2});
@@ -240,6 +250,66 @@ void main() {
       expect(a.key.page, 1, reason: '${a.key}');
       expect(records[a.before]!.key.page, 1);
       expect(a.pixels, isNot(records[a.before]!.pixels));
+    }
+  });
+
+  test('a tap to a screen only a tap opens captures the screen after it, landing where the tap '
+      'went, and its own taps are followed from there, to the depth (DESIGN D26)', () {
+    final records = {for (final p in _listed(out)) record(p).key: record(p)};
+    final draft = [
+      for (final r in records.values)
+        if (r.key['screen'] == 'draft') r,
+    ];
+    expect(draft, hasLength(10), reason: 'the draft and four screens after taps, on two devices');
+    for (final r in draft) {
+      expect(r.status, FrameStatus.rendered, reason: '${r.key}: ${r.errors}');
+      // Where each frame is meant to be is where it landed: the review, once a tap opened it.
+      expect((r.landing as LandedAt).uri, r.uri, reason: '${r.key}');
+    }
+    String chainOf(FrameRecord r) =>
+        [for (var k = r; k.after != null; k = records[k.before]!) k.after!.label].reversed
+            .join(' > ');
+    Map<String, Lead> leadsOf(FrameRecord r) => {for (final h in r.hotspots!) h.label!: h.leads};
+    final byChain = <String, Set<String>>{};
+    for (final r in draft) {
+      byChain.putIfAbsent(chainOf(r), () => {}).add(r.uri.path);
+    }
+    expect(byChain, {
+      '': {'/draft'},
+      'Strong': {'/draft'},
+      'Review': {'/review'},
+      'Strong > Review': {'/review'},
+      'Review > Save': {'/review'},
+    });
+
+    for (final r in draft) {
+      final leads = leadsOf(r);
+      switch (chainOf(r)) {
+        case '':
+          final review = leads['Review']! as LeadsTo;
+          expect(review.uri, Uri.parse('/review'));
+          expect(review.after, isNotNull, reason: 'captured, one tap deep');
+          expect(leads['Strong']!.after, isNotNull);
+        case 'Strong':
+          expect(leads['Strong'], isA<StaysHere>());
+          expect((leads['Review']! as LeadsTo).after, isNotNull, reason: 'two taps deep');
+        case 'Review':
+          expect(leads['Edit'], isA<GoesBack>(), reason: 'back to the draft it left');
+          expect(leads['Start over'], isA<GoesBack>(), reason: 'a fresh draft is that draft');
+          expect(leads['Save']!.after, isNotNull, reason: 'a change in place, two taps deep');
+          expect((leads['Done']! as LeadsTo).after, isNull, reason: 'home opens by its uri');
+        case 'Strong > Review':
+          expect(leads['Edit'], isA<GoesBack>(), reason: 'back to the strong draft');
+          expect((leads['Start over']! as LeadsTo).uri, Uri.parse('/draft'));
+          expect(leads['Save'], isA<ChangesHere>());
+          expect(leads['Save']!.after, isNull, reason: 'past the depth: said');
+        case 'Review > Save':
+          // The screen before the last tap is the review unsaved: the draft is not it.
+          expect((leads['Edit']! as LeadsTo).uri, Uri.parse('/draft'));
+          expect(leads['Save'], isA<StaysHere>());
+      }
+      // Each frame a tap made is the frame its tap names, as a change in place is.
+      if (r.after case final tap?) expect(tap.leads.after, r.key[FrameKey.afterAxis]);
     }
   });
 
@@ -292,7 +362,7 @@ void main() {
 
   test('the child run says where the round went', () {
     final stdout = run.stdout as String;
-    expect(stdout, contains('Galley: wrote 20 of 20 planned frames (4 errors) to ${out.path}'));
+    expect(stdout, contains('Galley: wrote 30 of 30 planned frames (4 errors) to ${out.path}'));
   });
 
   group('summary', () {

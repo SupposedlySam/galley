@@ -466,10 +466,8 @@ void main() {
       leads: ChangesHere.captured(after),
     );
     FrameKey afterKey(String after) => _home.withValue(FrameKey.afterAxis, after);
-    RoundFrame afterFrame(Hotspot t) => RoundFrame(
-      frameRecord(afterKey((t.leads as ChangesHere).after!), after: t),
-      withBuy(buyRect),
-    );
+    RoundFrame afterFrame(Hotspot t) =>
+        RoundFrame(frameRecord(afterKey(t.leads.after!), after: t), withBuy(buyRect));
     final before = RoundFrame(frameRecord(_home), withBuy(buyRect));
     final guide = tap('lib/home.dart:40:12#0', 'aaaa', label: 'Brew guide');
     final raised = Carried.raised(markOn('m', afterKey('aaaa')), tap: guide);
@@ -500,6 +498,23 @@ void main() {
       final next = Round([before, afterFrame(moved)]).carry(c);
       expect(_located(next).isExact, isTrue);
       expect(next.frame, afterKey('bbbb'));
+    });
+
+    test('a tap to a screen only a tap opens carries as a change in place does (DESIGN D26)', () {
+      Hotspot review(String id, String after) => Hotspot(
+        id: id,
+        rect: const LogicalRect(0, 0, 40, 40),
+        label: 'Review',
+        leads: LeadsTo.captured(Uri.parse('/review'), after),
+      );
+      final first = review('lib/home.dart:60:12#0', 'aaaa');
+      final onReview = Carried.raised(markOn('m', afterKey('aaaa')), tap: first);
+      final moved = review('lib/home.dart:64:12#0', 'bbbb');
+      final other = tap('lib/home.dart:52:12#0', 'cccc', label: 'Settings');
+      final c = Round([before, afterFrame(other), afterFrame(moved)]).carry(onReview);
+      expect(_located(c).isExact, isTrue);
+      expect(c.frame, afterKey('bbbb'));
+      expect(c.tap, same(moved));
     });
 
     test('a tap whose line and label both changed is one that could be it, not a guess', () {
@@ -574,10 +589,8 @@ void main() {
       final sheet = tap('lib/home.dart:40:12#0', 'aaaa', label: 'Brew guide');
       final onSheet = RoundFrame(frameRecord(afterKey('aaaa'), after: sheet), withBuy(buyRect));
       Hotspot second(String id, String after, String label) => tap(id, 'aaaa.$after', label: label);
-      RoundFrame chained(Hotspot t) => RoundFrame(
-        frameRecord(afterKey((t.leads as ChangesHere).after!), after: t),
-        withBuy(buyRect),
-      );
+      RoundFrame chained(Hotspot t) =>
+          RoundFrame(frameRecord(afterKey(t.leads.after!), after: t), withBuy(buyRect));
       final oat = second('lib/sheet.dart:10:4#0', 'bbbb', 'Oat milk');
       final mark = Carried.raised(markOn('m', afterKey('aaaa.bbbb')), tap: oat);
 

@@ -80,6 +80,21 @@ abstract class GalleyHost {
   /// [afterTapDepth].
   int get scrollPages => 0;
 
+  /// Whether the screen at [uri] is one only a tap opens (DESIGN D26): one that shows state
+  /// the screen before it built in memory, a draft or a plan, which no uri carries. False, the
+  /// default, for every uri.
+  ///
+  /// A tap that goes to such a screen, on a screen fewer than [afterTapDepth] taps deep, is
+  /// captured as a change in place is: the screen after the tap, as a frame of its own, with its
+  /// own taps followed. Galley then expects the app to land at the tap's uri, not the frame's.
+  /// Such a uri belongs in no scenario's screens: mounted there, the screen has nothing to show.
+  ///
+  /// A question and not a list of uris, so a screen whose uri carries an id (`/plans/42/review`)
+  /// is named once by its path. Rejected: Galley refusing a uri a scenario declares when this
+  /// says only a tap opens it, which would make an app's two declarations a conflict to settle
+  /// where one of them is enough.
+  bool opensByTapOnly(Uri uri) => false;
+
   /// The app, mounted on fakes in [frame]'s scenario, opening at [frame]'s uri.
   ///
   /// Called once per render, and every frame renders twice (DESIGN D4). So build fresh fakes on

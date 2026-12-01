@@ -15,6 +15,8 @@ class ToyRoundHost extends GalleyHost {
     GalleyScenario('leaving', screens: [Uri.parse('/leaving')]),
     GalleyScenario('opening', screens: [Uri.parse('/opening')]),
     GalleyScenario('long', screens: [Uri.parse('/long')]),
+    // Its review screen is in no scenario: only the draft's "Review" opens it (DESIGN D26).
+    GalleyScenario('draft', screens: [Uri.parse('/draft')]),
   ];
 
   @override
@@ -34,6 +36,10 @@ class ToyRoundHost extends GalleyHost {
   @override
   int get scrollPages => 1;
 
+  // The review shows a draft built in memory, which no uri carries (DESIGN D26).
+  @override
+  bool opensByTapOnly(Uri uri) => uri.path == '/review';
+
   @override
   Future<Widget> mount(GalleyFrame frame) async => ToyApp(
     opening: frame.uri,
@@ -43,6 +49,8 @@ class ToyRoundHost extends GalleyHost {
       '/leaving': (_) => const ThrowsOnLeaving(),
       '/opening': (_) => const OpeningScreen(),
       '/long': (_) => const LongScreen(rows: 20, ask: false, tail: 20),
+      '/draft': (_) => const DraftScreen(),
+      '/review': (_) => const ReviewScreen(),
     },
   );
 }

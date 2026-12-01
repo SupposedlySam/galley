@@ -57,7 +57,13 @@ void galley(GalleyHost host) {
       recorder: TreeRecorder(packageRoot: cwd, sourceRoots: host.sourceRoots),
       fonts: fonts,
     );
-    if (out != null) explorer = HotspotExplorer(renderer, depth: host.afterTapDepth);
+    if (out != null) {
+      explorer = HotspotExplorer(
+        renderer,
+        depth: host.afterTapDepth,
+        opensByTapOnly: host.opensByTapOnly,
+      );
+    }
     if (out != null) {
       for (final d in ['frames', 'trees', 'records']) {
         Directory('${out.path}/$d').createSync(recursive: true);
@@ -72,36 +78,45 @@ void galley(GalleyHost host) {
       final made = <FrameRecord>[];
       try {
         // The frame on [page] (DESIGN D25), or after [chain] on it, the last of them [tap]
-        // (D23): only a screen as the app opens it has pages, so a frame with taps names no
-        // next page captured.
-        Future<FrameRecord> capture({int page = 0, Hotspot? tap, List<String> chain = const []}) =>
-            _renderTwice(
-              tester,
-              renderer,
-              frame,
-              device,
-              out,
-              page: page,
-              after: tap == null ? null : (tap: tap, chain: chain),
-              nextPage: chain.isEmpty && page < host.scrollPages,
-              hotspotsOf: explorer == null
-                  ? null
-                  : (targets) =>
-                        explorer!.explore(tester, frame, targets, page: page, after: chain),
-            );
+        // (D23), landing at [at] (D26): only a screen as the app opens it has pages, so a frame
+        // with taps names no next page captured.
+        Future<FrameRecord> capture({
+          int page = 0,
+          Hotspot? tap,
+          List<String> chain = const [],
+          Uri? at,
+        }) => _renderTwice(
+          tester,
+          renderer,
+          frame,
+          device,
+          out,
+          page: page,
+          after: tap == null ? null : (tap: tap, chain: chain),
+          landsAt: at,
+          nextPage: chain.isEmpty && page < host.scrollPages,
+          hotspotsOf: explorer == null
+              ? null
+              : (targets) => explorer!.explore(tester, frame, targets, page: page, after: chain),
+        );
 
         // Each tap that changed the screen in place, captured as a frame of its own (DESIGN
         // D23), in the same test: its tap is known only once the frame is explored. Its own
         // taps are followed from it, and those it changes in place are captured in turn: the
-        // explorer names one captured only within the host's depth, which bounds this.
+        // explorer names one captured only within the host's depth, which bounds this. So is
+        // each tap to a screen only a tap opens (D26), which lands at that screen's uri: the
+        // screens after it land there too until a tap of theirs goes elsewhere.
         Future<void> captureAfter(FrameRecord tapped, int page, List<String> taps) async {
           for (final tap in [...?tapped.hotspots]) {
-            if (tap.leads case ChangesHere(after: _?)) {
-              final chain = [...taps, tap.id];
-              final next = await capture(page: page, tap: tap, chain: chain);
-              made.add(next);
-              await captureAfter(next, page, chain);
-            }
+            if (tap.leads.after == null) continue;
+            final chain = [...taps, tap.id];
+            final at = switch (tap.leads) {
+              LeadsTo(:final uri) => uri,
+              _ => tapped.uri,
+            };
+            final next = await capture(page: page, tap: tap, chain: chain, at: at);
+            made.add(next);
+            await captureAfter(next, page, chain);
           }
         }
 
@@ -161,7 +176,9 @@ void _writeJson(String path, JsonMap json) =>
 /// round is kept. With [page], scrolled that many pages down (DESIGN D25). With [after], the
 /// screen after its [chain] of taps, the last of them [tap] (DESIGN D23), keyed with its
 /// [FrameKey.afterAxis] value: rendered twice too, so an after-state that differs between runs
-/// is an error with the widget named, not noise in the review. [nextPage] says whether the
+/// is an error with the widget named, not noise in the review. With [landsAt], the screen
+/// the taps went to, only a tap opening it (D26): the uri the record says it was meant to
+/// show, and the render checks it landed at. [nextPage] says whether the
 /// page below is captured when there is more below: the record names it ([Below.captured]),
 /// and the packer captures it.
 Future<FrameRecord> _renderTwice(
@@ -173,13 +190,26 @@ Future<FrameRecord> _renderTwice(
   required Future<List<Hotspot>> Function(List<TapTarget> targets)? hotspotsOf,
   int page = 0,
   ({Hotspot tap, List<String> chain})? after,
+  Uri? landsAt,
   bool nextPage = false,
 }) async {
   final tapping = after?.chain ?? const <String>[];
   final key = HotspotExplorer.keyOf(frame.key, page: page, taps: tapping);
-  final first = await renderer.render(tester, frame, page: page, tapping: tapping);
+  final first = await renderer.render(
+    tester,
+    frame,
+    page: page,
+    tapping: tapping,
+    landsAt: landsAt,
+  );
   final firstDown = await FrameRenderer.unmount(tester);
-  final second = await renderer.render(tester, frame, page: page, tapping: tapping);
+  final second = await renderer.render(
+    tester,
+    frame,
+    page: page,
+    tapping: tapping,
+    landsAt: landsAt,
+  );
   final secondDown = await FrameRenderer.unmount(tester);
 
   final errors = [
@@ -208,7 +238,7 @@ Future<FrameRecord> _renderTwice(
   return FrameRecord(
     key: key,
     scenario: frame.scenario.name,
-    uri: frame.uri,
+    uri: landsAt ?? frame.uri,
     landing: first.landing,
     status: errors.isNotEmpty
         ? FrameStatus.error

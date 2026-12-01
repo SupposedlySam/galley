@@ -632,4 +632,129 @@ void main() {
       }
     });
   });
+
+  // Observed on the first adopting app: its recipe review screen shows a draft the editor built
+  // in memory, so mounted at its uri it showed an empty state, and the tap that reaches it led
+  // to that empty frame.
+  group('a screen only a tap opens (DESIGN D26)', () {
+    final draft = toyFrame('/draft');
+    ToyHost draftHost() => ToyHost(
+      screens: {'/draft': (_) => const DraftScreen(), '/review': (_) => const ReviewScreen()},
+    );
+    bool review(Uri uri) => uri.path == '/review';
+
+    Future<List<TapTarget>> targetsAfter(
+      WidgetTester tester,
+      FrameRenderer renderer,
+      List<String> taps, {
+      Uri? landsAt,
+    }) async {
+      final o = await onFrame(
+        tester,
+        draft,
+        () => renderer.render(tester, draft, tapping: taps, landsAt: landsAt),
+      );
+      await FrameRenderer.unmount(tester);
+      expect(o.errors, isEmpty);
+      return o.targets!;
+    }
+
+    testWidgets('a tap to it names the frame it is captured in, within the depth, only for the '
+        'screens the host names', (tester) async {
+      Future<Map<String, Lead>> explore({int depth = 1, bool Function(Uri)? only}) =>
+          onFrame(tester, draft, () async {
+            final renderer = rendererOf(draftHost());
+            final targets = (await renderer.render(tester, draft)).targets!;
+            await FrameRenderer.unmount(tester);
+            final explorer = only == null
+                ? HotspotExplorer(renderer, depth: depth)
+                : HotspotExplorer(renderer, depth: depth, opensByTapOnly: only);
+            return {
+              for (final h in await explorer.explore(tester, draft, targets)) h.label!: h.leads,
+            };
+          });
+
+      final named = await explore(only: review);
+      final ids = {
+        for (final t in await targetsAfter(tester, rendererOf(draftHost()), [])) t.label!: t.id,
+      };
+      expect(named.keys, ['Strong', 'Review']);
+      final toReview = named['Review']! as LeadsTo;
+      expect(toReview.uri, Uri.parse('/review'));
+      expect(toReview.after, HotspotExplorer.afterOf(ids['Review']!));
+      expect((named['Strong']! as ChangesHere).after, HotspotExplorer.afterOf(ids['Strong']!));
+
+      final unnamed = await explore();
+      expect((unnamed['Review']! as LeadsTo).after, isNull, reason: 'the host names no screen');
+      expect(unnamed['Strong']!.after, isNotNull);
+
+      final shallow = await explore(depth: 0, only: review);
+      expect([for (final l in shallow.values) l.after], [null, null], reason: 'none captured');
+      expect(shallow['Review'], isA<LeadsTo>());
+
+      // A screen the host does not name stays a tap to another screen, captured or not.
+      final elsewhere = await explore(only: (uri) => uri.path == '/home');
+      expect((elsewhere['Review']! as LeadsTo).after, isNull);
+    });
+
+    testWidgets('the screen after it renders where the tap went, and is an error anywhere else', (
+      tester,
+    ) async {
+      final renderer = rendererOf(draftHost());
+      final reviewId = (await targetsAfter(
+        tester,
+        renderer,
+        [],
+      )).firstWhere((t) => t.label == 'Review').id;
+      final at = await targetsAfter(tester, renderer, [reviewId], landsAt: Uri.parse('/review'));
+      expect([for (final t in at) t.label], ['Edit', 'Save', 'Start over', 'Done']);
+
+      final unexpected = await onFrame(
+        tester,
+        draft,
+        () => renderer.render(tester, draft, tapping: [reviewId]),
+      );
+      await FrameRenderer.unmount(tester);
+      expect(unexpected.errors, ['expected /draft, landed at /review']);
+      expect(unexpected.targets, isNull);
+    });
+
+    testWidgets('a tap back to the screen before, showing what it showed, goes back; one landing '
+        'there showing anything else goes to it', (tester) async {
+      final renderer = rendererOf(draftHost());
+      final opened = {for (final t in await targetsAfter(tester, renderer, [])) t.label!: t.id};
+      Future<Map<String, Lead>> leadsAfter(List<String> chain) async {
+        final targets = await targetsAfter(tester, renderer, chain, landsAt: Uri.parse('/review'));
+        final leads = <String, Lead>{};
+        for (final t in targets) {
+          leads[t.label!] = await onFrame(
+            tester,
+            draft,
+            () => renderer.follow(tester, draft, t, after: chain),
+          );
+          await FrameRenderer.unmount(tester);
+        }
+        return leads;
+      }
+
+      final mild = await leadsAfter([opened['Review']!]);
+      expect(mild.keys, ['Edit', 'Save', 'Start over', 'Done']);
+      expect(mild['Edit'], isA<GoesBack>());
+      expect(mild['Start over'], isA<GoesBack>(), reason: 'a fresh draft is the draft it left');
+      expect(mild['Save'], isA<ChangesHere>());
+      expect((mild['Done']! as LeadsTo).uri, Uri.parse('/home'));
+
+      // Strong chosen first: the screen before the last tap is the draft made strong.
+      final strong = await targetsAfter(tester, renderer, [opened['Strong']!]);
+      final review = strong.firstWhere((t) => t.label == 'Review').id;
+      final made = await leadsAfter([opened['Strong']!, review]);
+      expect(made['Edit'], isA<GoesBack>());
+      expect(
+        (made['Start over']! as LeadsTo).uri,
+        Uri.parse('/draft'),
+        reason: 'back at its uri, but not at what it showed',
+      );
+      expect(made['Save'], isA<ChangesHere>());
+    });
+  });
 }

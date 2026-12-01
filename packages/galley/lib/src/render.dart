@@ -104,6 +104,10 @@ final class FrameRenderer {
   /// D25), settling after each, before any of [tapping]: a page is a screen as the app opens
   /// it, scrolled, and its taps are made there.
   ///
+  /// It checks that the app landed at [landsAt], or at the frame's uri when that is null: a
+  /// chain of taps that went to a screen only a tap opens (DESIGN D26) lands at that screen's
+  /// uri, which the packer knows from the tap's lead.
+  ///
   /// It never throws for something the app did. A throw from `mount`, a build error, an
   /// `arrive` that fails, a page with nothing to scroll to, a tap not there or one that throws: each becomes an error in the
   /// outcome, and the frame becomes an error card. It does throw for Galley's own misuse, such
@@ -113,7 +117,9 @@ final class FrameRenderer {
     GalleyFrame frame, {
     int page = 0,
     List<String> tapping = const [],
+    Uri? landsAt,
   }) => _scoped(tester, (scope) async {
+    final expected = landsAt ?? frame.uri;
     final errors = scope.errors;
     final placeholder = scope.placeholder;
     final findings = <Finding>[];
@@ -132,13 +138,13 @@ final class FrameRenderer {
     }
 
     final landing = readLanding(tester);
-    if (landing case LandedAt() when !landing.isAt(frame.uri)) {
-      errors.add('expected ${frame.uri}, landed at ${landing.uri}');
+    if (landing case LandedAt() when !landing.isAt(expected)) {
+      errors.add('expected $expected, landed at ${landing.uri}');
     } else if (landing case LandingUnknown(:final reason)) {
       findings.add(
         Finding(
           kind: 'landing-unknown',
-          message: 'Galley could not check that this is ${frame.uri}: $reason',
+          message: 'Galley could not check that this is $expected: $reason',
         ),
       );
     }
@@ -219,6 +225,11 @@ final class FrameRenderer {
   /// explorer names as captured while the chain is within its depth. Since 0.5.15: before,
   /// these taps were not followed, and every flow on the first adopting app ended one tap deep.
   ///
+  /// The screen before the last of [after] can be at another uri, when that tap went to a
+  /// screen only a tap opens (DESIGN D26). A tap there that lands back at that uri, showing what
+  /// it showed, [GoesBack] too: an "Edit" on a review screen that returns to the draft. Landing
+  /// there showing anything else, it [LeadsTo] the uri, as any tap to another screen does.
+  ///
   /// With [page], [target] is on the screen scrolled that many pages down (DESIGN D25), and
   /// the frame is scrolled there, as [render] scrolls it, before any of [after].
   ///
@@ -252,9 +263,10 @@ final class FrameRenderer {
     }
     // The screen before the last of [after], to tell a tap that goes back to it.
     _Look? opened;
+    Landing? openedAt;
     for (final (i, id) in after.indexed) {
       // By place, not id: a chain can tap one target twice (ask, skip, ask again).
-      if (i == after.length - 1) opened = await _look(tester);
+      if (i == after.length - 1) (opened, openedAt) = (await _look(tester), readLanding(tester));
       try {
         await _tap(tester, id, scope.tickers);
       } on Object catch (e) {
@@ -280,6 +292,8 @@ final class FrameRenderer {
       case LandingUnknown(:final reason):
         return LeadUnknown(reason);
       case final LandedAt landed when !landed.isAt((before as LandedAt).uri):
+        final back = openedAt is LandedAt && landed.isAt(openedAt.uri);
+        if (back && await _look(tester) == opened) return const GoesBack();
         return LeadsTo(landed.uri);
       case LandedAt():
         final now = await _look(tester);

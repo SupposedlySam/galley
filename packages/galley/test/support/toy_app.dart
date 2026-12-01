@@ -58,9 +58,13 @@ class ToyDelegate extends RouterDelegate<Uri> with ChangeNotifier {
   @override
   Uri get currentConfiguration => _current;
 
-  /// Goes to [uri], as a tap in the app would.
-  void go(Uri uri) {
+  /// What a tap carried to the screen it went to, in memory: no uri holds it (DESIGN D26).
+  Object? carried;
+
+  /// Goes to [uri], as a tap in the app would, carrying [carried] there.
+  void go(Uri uri, {Object? carried}) {
     _current = uri;
+    this.carried = carried;
     notifyListeners();
   }
 
@@ -471,4 +475,81 @@ class SplitScreen extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// A draft built in memory, as the first adopting app's recipe editor builds one: a strength
+/// chosen in place, and "Review" taking the draft to [ReviewScreen], which only that tap opens
+/// (DESIGN D26). Opened again with a draft carried back, it shows that draft.
+class DraftScreen extends StatefulWidget {
+  const DraftScreen({super.key});
+
+  @override
+  State<DraftScreen> createState() => _DraftScreenState();
+}
+
+class _DraftScreenState extends State<DraftScreen> {
+  late var _strength =
+      (Router.of(context).routerDelegate as ToyDelegate).carried as String? ?? 'Mild';
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Column(
+        children: [
+          Text('Draft: $_strength'),
+          TextButton(
+            onPressed: () => setState(() => _strength = 'Strong'),
+            child: const Text('Strong'),
+          ),
+          ElevatedButton(
+            onPressed: () => (Router.of(context).routerDelegate as ToyDelegate).go(
+              Uri.parse('/review'),
+              carried: _strength,
+            ),
+            child: const Text('Review'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The draft [DraftScreen] carried here, with a way back to it ("Edit"), one to a fresh draft
+/// ("Start over"), a change in place ("Save") and a way out ("Done"). Opened at its uri, with nothing carried, it throws, as
+/// a screen that reads state no uri holds does.
+class ReviewScreen extends StatefulWidget {
+  const ReviewScreen({super.key});
+
+  @override
+  State<ReviewScreen> createState() => _ReviewScreenState();
+}
+
+class _ReviewScreenState extends State<ReviewScreen> {
+  var _saved = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final delegate = Router.of(context).routerDelegate as ToyDelegate;
+    final draft = delegate.carried as String? ?? (throw StateError('nothing to review'));
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            Text(_saved ? 'Saved: $draft' : 'Review: $draft'),
+            TextButton(
+              onPressed: () => delegate.go(Uri.parse('/draft'), carried: draft),
+              child: const Text('Edit'),
+            ),
+            TextButton(onPressed: () => setState(() => _saved = true), child: const Text('Save')),
+            // To the draft screen with nothing carried: a fresh draft, not the one reviewed.
+            TextButton(
+              onPressed: () => delegate.go(Uri.parse('/draft')),
+              child: const Text('Start over'),
+            ),
+            TextButton(onPressed: () => delegate.go(Uri.parse('/home')), child: const Text('Done')),
+          ],
+        ),
+      ),
+    );
+  }
 }

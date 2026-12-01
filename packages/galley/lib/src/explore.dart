@@ -26,10 +26,20 @@ import 'render.dart';
 /// each [ChangesHere] on a screen fewer than [depth] taps deep is [ChangesHere.captured] with
 /// the key of the screen after it ([FrameKey.afterTap] of [afterOf] its id), and the packer
 /// renders that frame. Deeper, it is a [ChangesHere] not captured, which the canvas says.
+///
+/// **So does a tap to a screen only a tap opens** (DESIGN D26): a [LeadsTo] whose uri
+/// [opensByTapOnly] says no uri opens with its state, within the same [depth], is
+/// [LeadsTo.captured] with the key of the screen after it, as a change in place is.
 final class HotspotExplorer {
   /// An explorer that follows targets with [renderer], at most [limit] per frame, naming
-  /// after-states up to [depth] taps deep. Throws an [ArgumentError] for a negative [depth].
-  HotspotExplorer(this.renderer, {this.limit = defaultLimit, this.depth = 1}) {
+  /// after-states up to [depth] taps deep, and the screens [opensByTapOnly] names among them.
+  /// Throws an [ArgumentError] for a negative [depth].
+  HotspotExplorer(
+    this.renderer, {
+    this.limit = defaultLimit,
+    this.depth = 1,
+    this.opensByTapOnly = _noUri,
+  }) {
     if (depth < 0) throw ArgumentError.value(depth, 'depth', 'must not be negative');
   }
 
@@ -42,6 +52,11 @@ final class HotspotExplorer {
   /// capture the first screens in the planner's order deeply and the last not at all, and
   /// change which with every screen added.
   final int depth;
+
+  /// Whether a screen is one only a tap opens ([GalleyHost.opensByTapOnly]).
+  final bool Function(Uri uri) opensByTapOnly;
+
+  static bool _noUri(Uri uri) => false;
 
   /// What a tap on the target [id] adds to a chain of taps ([FrameKey.afterTap]): the first 16
   /// hex digits of the SHA-256 of [id]. One tap deep, it is the [FrameKey.afterAxis] value.
@@ -103,9 +118,7 @@ final class HotspotExplorer {
         if (down.isNotEmpty) {
           lead = LeadUnknown('${_reached(lead)}taking the app down after threw: ${down.first}');
         }
-        if (lead is ChangesHere && after.length < depth) {
-          lead = ChangesHere.captured(here.afterTap(afterOf(target.id))[FrameKey.afterAxis]!);
-        }
+        if (after.length < depth) lead = _captured(lead, here.afterTap(afterOf(target.id)));
         _leads[cached] = lead;
       }
       hotspots.add(target.leading(lead));
@@ -118,6 +131,17 @@ final class HotspotExplorer {
   /// names a change in place on it from. A page before any tap (DESIGN D25).
   static FrameKey keyOf(FrameKey frame, {int page = 0, List<String> taps = const []}) =>
       taps.fold(frame.onPage(page), (key, id) => key.afterTap(afterOf(id)));
+
+  /// [lead] naming the frame [next] it is captured in, when it is a lead whose screen after is
+  /// captured: a change in place (D23), or a tap to a screen only a tap opens (D26).
+  Lead _captured(Lead lead, FrameKey next) {
+    final after = next[FrameKey.afterAxis]!;
+    return switch (lead) {
+      ChangesHere() => ChangesHere.captured(after),
+      LeadsTo(:final uri) when opensByTapOnly(uri) => LeadsTo.captured(uri, after),
+      _ => lead,
+    };
+  }
 
   static String _reached(Lead lead) => switch (lead) {
     LeadsTo(:final uri) => 'it went to $uri, and ',
