@@ -61,10 +61,11 @@ final class TreeRecorder {
     );
     final nodes = <WidgetNode>[WidgetNode(indexPath: const [], type: rootType, rect: bounds)];
     final childCounts = <String, int>{};
+    final clips = _Clips();
 
     void visit(Element element, List<int> parentPath) {
       var path = parentPath;
-      final node = _nodeFor(element, parentPath, childCounts);
+      final node = _nodeFor(element, parentPath, childCounts, clips);
       if (node != null) {
         nodes.add(node);
         path = node.indexPath;
@@ -85,7 +86,12 @@ final class TreeRecorder {
     return SourceLocation(_relative(location.file), location.line, location.column);
   }
 
-  WidgetNode? _nodeFor(Element element, List<int> parentPath, Map<String, int> childCounts) {
+  WidgetNode? _nodeFor(
+    Element element,
+    List<int> parentPath,
+    Map<String, int> childCounts,
+    _Clips clips,
+  ) {
     final location = locationOf(element.widget);
     if (location == null) return null;
     final box = element.renderObject;
@@ -102,6 +108,7 @@ final class TreeRecorder {
       key: stableKey(element.widget.key),
       semanticsLabel: _semanticsLabel(box),
       location: location,
+      visible: clips.visible(box, rect),
     );
   }
 
@@ -253,5 +260,51 @@ final class FramePixels {
     });
     if (pixels == null) throw StateError('capturing the frame did not complete');
     return pixels;
+  }
+}
+
+/// The clips each render object's ancestors paint it under, as one rectangle in the frame's
+/// logical pixels, found once per object for one recording.
+///
+/// From each parent's [RenderObject.describeApproximatePaintClip], which a render object that
+/// clips must answer as it paints: null for [Clip.none], so a child that overflows a stack that
+/// does not clip is seen where it overflows. Approximate as the framework's own semantics are:
+/// a rounded or a path clip is its bounding box.
+/// Rejected: an ancestor's box as the clip. A child may paint outside a parent that does not
+/// clip, and DESIGN D6 keeps such a child clickable where it is drawn.
+class _Clips {
+  final _clipOf = <RenderObject, Rect?>{};
+
+  /// The part of [rect], the box of [box], that its ancestors' clips leave: empty when they
+  /// leave none, and null when they leave all of it.
+  LogicalRect? visible(RenderObject box, Rect rect) {
+    final clip = _of(box);
+    if (clip == null) return null;
+    final seen = rect.intersect(clip);
+    if (seen == rect) return null;
+    if (seen.width <= 0 || seen.height <= 0) {
+      return LogicalRect(rect.left, rect.top, 0, 0);
+    }
+    return LogicalRect(seen.left, seen.top, seen.width, seen.height);
+  }
+
+  /// Every clip above [object], intersected, or null when none is.
+  Rect? _of(RenderObject object) {
+    if (_clipOf.containsKey(object)) return _clipOf[object];
+    final parent = object.parent;
+    Rect? clip;
+    if (parent != null) {
+      final above = _of(parent);
+      final own = switch (parent.describeApproximatePaintClip(object)) {
+        final r? => MatrixUtils.transformRect(parent.getTransformTo(null), r),
+        null => null,
+      };
+      clip = switch ((above, own)) {
+        (final a?, final o?) => a.intersect(o),
+        (final a?, null) => a,
+        (null, final o) => o,
+      };
+    }
+    return _clipOf[object] = clip;
   }
 }

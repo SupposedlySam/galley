@@ -307,3 +307,45 @@ class OpenedPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const ColoredBox(color: Color(0xFF3366CC));
 }
+
+/// A scroll view whose content runs on under a bar pinned below it, as on the first adopting
+/// app's brew screen, so the view clips the content where the bar is. A child of the bar pokes
+/// up out of it through a stack that does not clip, and is seen where it pokes.
+class ClippedScreen extends StatelessWidget {
+  const ClippedScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Directionality(
+    textDirection: TextDirection.ltr,
+    child: Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(key: ValueKey('top'), height: 100),
+                SizedBox(key: ValueKey('runs under'), height: 2000),
+                SizedBox(key: ValueKey('below'), height: 50),
+              ],
+            ),
+          ),
+        ),
+        SizedBox(
+          key: ValueKey('bar'),
+          height: 60,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                top: -20,
+                left: 0,
+                child: SizedBox(key: ValueKey('pokes up'), width: 50, height: 40),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
