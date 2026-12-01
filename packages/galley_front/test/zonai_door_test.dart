@@ -115,7 +115,7 @@ void main() {
       for (final body in refused) {
         final (status, text, _) = await ask('POST', '/db/many', body: body);
         expect(
-          (status, (jsonDecode(text) as Map)['error']['code']),
+          (status, ((jsonDecode(text) as Map)['error'] as Map)['code']),
           (400, 'not_offered'),
           reason: '$body',
         );
