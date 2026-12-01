@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.17
+
+- What is below the fold is captured as pages (DESIGN D25). Every frame records how far its
+  screen's main scroll view goes on (`FrameRecord.below`), and a host that overrides
+  `GalleyHost.scrollPages` gets that many pages of each screen, each scrolled down seven eighths
+  of the view from the one before, rendered twice and with its taps followed. It defaults to 0,
+  so a round is as it was in 0.5.16 but for `below`.
+
 ## 0.5.16
 
 - The screen after a chain of taps is captured, to a depth the host sets

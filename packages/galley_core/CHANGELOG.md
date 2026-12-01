@@ -4,6 +4,15 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.17
+
+- A page of a screen scrolled down is keyed by its frame's key plus `scroll=<n>` (DESIGN D25):
+  `FrameKey.scrollAxis`, `FrameKey.page` and `FrameKey.onPage`. A key with no `scroll` is
+  page 0, so no older round changes; a `scroll` that is not a whole number above 0 is refused.
+- `FrameRecord.below` says what is below a frame's view (`Below`): how many logical pixels its
+  main scroll view goes on, and whether the next page was captured. Null in a round packed
+  before 0.5.17, and on an error frame.
+
 ## 0.5.16
 
 - A chain of taps keys its frame by every tap in order: `after=<id1>.<id2>` (DESIGN D23).

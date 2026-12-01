@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.17
+
+- The canvas is pinned to 0.5.17's build. A frame with more below it shows “More below” at its
+  foot, and a page shows “Back up” at its head, both outside the phone; the mouse wheel, Page
+  Down and Page Up move a page. Where no page was captured the strip says how much was not. On
+  the board a page is a column, “scrolled down 1 page”.
+
 ## 0.5.16
 
 - The canvas is pinned to 0.5.16's build. A frame after a chain of taps is named with every

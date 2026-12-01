@@ -4,7 +4,7 @@ A design-review canvas for Flutter apps. Every screen × state × device of an a
 a **frame**. Reviewers pin marks to widgets, the marks are answered, and the reviewers verify
 the answers. Rounds stack, and nothing is erased.
 
-**Status: 0.5.16, the local loop, its canvas, and a server on zonai.** Galley renders and records a round of
+**Status: 0.5.17, the local loop, its canvas, and a server on zonai.** Galley renders and records a round of
 frames from inside an app's own `flutter test`, and `galley_cli` keeps rounds and marks in a local
 galley: pack, mark, pull, answer, verify, with every mark carried into the next round. `galley
 serve` serves that galley on this machine, with the canvas, where its owner marks the round in a
@@ -32,7 +32,7 @@ dev_dependencies:
     git:
       url: https://github.com/SupposedlySam/galley
       path: packages/galley
-      ref: v0.5.16
+      ref: v0.5.17
 ```
 
 Write one host in `test/`. It is the app's only Galley code:
@@ -110,7 +110,7 @@ dev_dependencies:
     git:
       url: https://github.com/SupposedlySam/galley
       path: packages/galley_cli
-      ref: v0.5.16
+      ref: v0.5.17
 ```
 
 Add `.galley/` to `.gitignore`. Otherwise the earlier rounds make every later round look as if
@@ -213,6 +213,12 @@ it is said and not captured; a host that wants a chain of taps captured, a sheet
 menu, overrides `afterTapDepth` (2 captures two taps deep). A host that wants fewer frames
 overrides `captureAfterTaps` to false, and the canvas then says what such a tap shows was not
 captured.
+
+Every frame records how far its screen's main scroll view goes on below the view. A host that
+wants it captured overrides `scrollPages` (0 by default): each page is the screen scrolled down
+seven eighths of its height again, captured as a frame of its own, with its taps followed
+(DESIGN D25). The canvas draws "More below" at a frame's foot and moves to the next page with it,
+the mouse wheel or Page Down; where no page was captured, it says how much was not.
 
 Galley picks the frames itself. Each screen is shown on the reference value of every axis, and
 then pairwise cover adds frames until every pair of values from two axes meets somewhere, with
