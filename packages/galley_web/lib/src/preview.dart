@@ -364,8 +364,13 @@ class _Stage extends StatelessWidget {
     StayedPut(lead: ChangesHere()) =>
       'Tapping ${_named(hotspot)} changes the screen in place (a dialog, a sheet, a menu or '
           'its own state). Galley did not capture what it shows.',
+    // Moved, when the frame shown is the screen after a tap. One that stayed is on the screen
+    // as the app opens it, which no tap came before.
+    StayedPut(lead: GoesBack()) =>
+      'Tapping ${_named(hotspot)} goes back to the screen before a tap, and this frame shows '
+          'none.',
     StayedPut(lead: StaysHere()) => 'Tapping ${_named(hotspot)} changed nothing Galley could see.',
-    // The reason in brackets: it often has a colon of its own ("not followed: ...").
+    // The reason in brackets: it often has a colon of its own ("did not open again: ...").
     StayedPut(lead: LeadUnknown(:final reason)) =>
       'Galley does not know what ${_named(hotspot)} does ($reason).',
     StayedPut(lead: LeadsTo()) => null,

@@ -408,6 +408,25 @@ void main() {
       expect(p.current.record.key, home());
     });
 
+    test('a tap on it that goes back moves to the frame it was captured from, on its device', () {
+      final p = PreviewSession(1, round(), home(on: small));
+      p.follow(menu);
+      expect(p.follow(doing(const GoesBack())), isA<Moved>());
+      expect(p.current.record.key, home(on: small));
+      expect(p.stayed, isNull);
+      // Remembered, as every tap that moves: back shows the screen after the tap again.
+      p.back();
+      expect(p.current.record.key, home(on: small, tapped: menu));
+    });
+
+    test('a tap that goes back, where no tap came before, stays put and says so', () {
+      final p = PreviewSession(1, round(), home());
+      final result = p.follow(doing(const GoesBack()));
+      expect((result as StayedPut).lead, isA<GoesBack>());
+      expect(p.current.record.key, home());
+      expect(p.canGoBack, isFalse);
+    });
+
     test('a tap whose capture the round lacks, or that was not captured, stays put', () {
       final p = PreviewSession(1, round(), home(scenario: 'empty'));
       // Captured, but not from this state.

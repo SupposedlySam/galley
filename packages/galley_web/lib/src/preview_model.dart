@@ -135,7 +135,8 @@ final class PreviewSession extends ChangeNotifier {
 
   /// What a tap on [hotspot] does to the preview. A [LeadsTo] a screen the round rendered moves
   /// there, and a [ChangesHere] the round captured moves to the frame of this one after it
-  /// (DESIGN D23); each is remembered for [back]. Anything else leaves the preview where it is
+  /// (DESIGN D23), and a [GoesBack] on such a frame moves to the frame it was captured from;
+  /// each is remembered for [back]. Anything else leaves the preview where it is
   /// and says why ([Moved], [NotRendered], [StayedPut]).
   ///
   /// One that leaves it is held as [stayed], for the page to say why.
@@ -146,6 +147,7 @@ final class PreviewSession extends ChangeNotifier {
         null => NotRendered(uri),
       },
       ChangesHere(:final after?) when _afterOf(after) != null => _changeTo(_afterOf(after)!),
+      GoesBack() when _before() != null => _changeTo(_before()!),
       final lead => StayedPut(lead),
     };
     if (result is! Moved) {
@@ -166,6 +168,14 @@ final class PreviewSession extends ChangeNotifier {
 
   RoundFrame? _afterOf(String after) =>
       _byKey[_current.record.key.withValue(FrameKey.afterAxis, after)];
+
+  /// The frame the one shown was captured from, before its tap: null when it shows no tap.
+  ///
+  /// The frame, not [back]'s last step: a reviewer who came to the screen after a tap by a link
+  /// has no step, and the tap still closes what the tap before opened.
+  RoundFrame? _before() => _current.record.key.values.containsKey(FrameKey.afterAxis)
+      ? _byKey[_current.record.key.without(FrameKey.afterAxis)]
+      : null;
 
   Moved _changeTo(RoundFrame after) {
     _show(after, remember: true);

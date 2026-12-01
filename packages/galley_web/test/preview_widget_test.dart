@@ -357,15 +357,24 @@ void main() {
     final notFollowed = spot(
       'inside#0',
       const LogicalRect(20, 460, 200, 40),
-      const LeadUnknown('not followed: Galley follows the taps of a screen as the app opens it'),
+      const LeadUnknown('the screen it is on did not open again: a timer'),
       label: 'Espresso',
+    );
+    final close = spot('close#0', const LogicalRect(20, 580, 200, 40), const GoesBack());
+    // On the screen as the app opens it a tap goes back to nothing: not one a round records,
+    // and said all the same.
+    final shut = spot(
+      'shut#0',
+      const LogicalRect(20, 640, 200, 40),
+      const GoesBack(),
+      label: 'Shut',
     );
     FakeGalley api({bool captured = true}) => FakeGalley(
       files: roundFiles(
         [home(), if (captured) opened],
         hotspots: {
-          home(): [menu, guide],
-          opened: [notFollowed],
+          home(): [menu, guide, shut],
+          opened: [notFollowed, close],
         },
         after: {opened: menu},
       ),
@@ -390,20 +399,40 @@ void main() {
         note(tester),
         'This is the screen after tapping \u201cMenu\u201d, as Galley captured it once it settled.',
       );
-      // Its own taps say they were not followed, naming what was tapped.
+      // One of its own taps Galley could not follow says why, naming what was tapped.
       await tapHotspot(tester, 'inside#0');
       expect(shownKey(tester), opened);
       expect(
         said(tester),
-        'Galley does not know what \u201cEspresso\u201d does (not followed: Galley follows the '
-        'taps of a screen as the app opens it).',
+        'Galley does not know what \u201cEspresso\u201d does (the screen it is on did not open '
+        'again: a timer).',
       );
+
+      // One that goes back shows the screen before the tap, and back returns to it again.
+      await tapHotspot(tester, 'close#0');
+      expect(shownKey(tester), home());
+      expect(said(tester), isNull);
+      expect(note(tester), isNull);
+      await tester.tap(find.byKey(const ValueKey('preview back')));
+      await tester.pump();
+      expect(shownKey(tester), opened);
 
       await tester.tap(find.byKey(const ValueKey('preview back')));
       await tester.pump();
       expect(shownKey(tester), home());
       expect(note(tester), isNull);
       expect(said(tester), isNull, reason: 'said for as long as it is true, and no longer');
+    });
+
+    testWidgets('a tap that goes back, on a screen no tap came before, says so', (tester) async {
+      await pumpCanvas(tester, api());
+      await preview(tester, home());
+      await tapHotspot(tester, 'shut#0');
+      expect(shownKey(tester), home());
+      expect(
+        said(tester),
+        'Tapping \u201cShut\u201d goes back to the screen before a tap, and this frame shows none.',
+      );
     });
 
     testWidgets('a tap that changed nothing says so, by name', (tester) async {
