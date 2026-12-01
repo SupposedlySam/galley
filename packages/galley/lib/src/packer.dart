@@ -93,7 +93,9 @@ void galley(GalleyHost host) {
                 device,
                 out,
                 after: (tap: tap, value: after),
-                hotspotsOf: (targets) async => [for (final t in targets) t.leading(_notFollowed)],
+                // Its own taps followed from it, one level: where each leads, and back to the
+                // screen before the tap. What they change in place is not captured again.
+                hotspotsOf: (targets) => explorer!.explore(tester, frame, targets, after: tap.id),
               ),
             );
           }
@@ -138,12 +140,6 @@ void galley(GalleyHost host) {
 
 void _writeJson(String path, JsonMap json) =>
     File(path).writeAsStringSync(const JsonEncoder.withIndent('  ').convert(json));
-
-/// What an after-state's own hotspots lead to: not followed. Said, never left empty.
-const _notFollowed = LeadUnknown(
-  'not followed: Galley follows the taps of a screen as the app opens it, not of what a tap '
-  'changed it to',
-);
 
 /// [frame] rendered twice and compared (DESIGN D4), with its hotspots from [hotspotsOf] when a
 /// round is kept. With [after], the screen after that tap (DESIGN D23), keyed with its

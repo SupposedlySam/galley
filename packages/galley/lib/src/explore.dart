@@ -57,13 +57,19 @@ final class HotspotExplorer {
 
   /// The hotspots of [frame], whose [targets] a render found: each with where its tap leads.
   ///
+  /// With [after], the targets are of the screen after that tap (DESIGN D23), and are
+  /// followed from there ([FrameRenderer.follow]). Its screen is another than the frame's, so a
+  /// tap is followed once for each, and a change in place there is never named as captured:
+  /// chains of taps are not built.
+  ///
   /// Leaves nothing mounted.
   Future<List<Hotspot>> explore(
     WidgetTester tester,
     GalleyFrame frame,
-    List<TapTarget> targets,
-  ) async {
-    final screen = screenOf(frame.key);
+    List<TapTarget> targets, {
+    String? after,
+  }) async {
+    final screen = after == null ? screenOf(frame.key) : '${screenOf(frame.key)}|after $after';
     final hotspots = <Hotspot>[];
     for (final (i, target) in targets.indexed) {
       if (i >= limit) {
@@ -75,14 +81,16 @@ final class HotspotExplorer {
       final cached = '$screen|${target.id}';
       var lead = _leads[cached];
       if (lead == null) {
-        lead = await renderer.follow(tester, frame, target);
+        lead = await renderer.follow(tester, frame, target, after: after);
         final down = await FrameRenderer.unmount(tester);
         // Where the tap went is not known to be a place the app can be left: a reviewer who
         // follows it would land on a screen that throws as it goes. Said, with where it went.
         if (down.isNotEmpty) {
           lead = LeadUnknown('${_reached(lead)}taking the app down after threw: ${down.first}');
         }
-        if (lead is ChangesHere && afterStates) lead = ChangesHere.captured(afterOf(target.id));
+        if (lead is ChangesHere && afterStates && after == null) {
+          lead = ChangesHere.captured(afterOf(target.id));
+        }
         _leads[cached] = lead;
       }
       hotspots.add(target.leading(lead));
@@ -94,6 +102,7 @@ final class HotspotExplorer {
     LeadsTo(:final uri) => 'it went to $uri, and ',
     ChangesHere() => 'it changed the screen, and ',
     StaysHere() => 'it changed nothing, and ',
+    GoesBack() => 'it went back to the screen before the tap, and ',
     LeadUnknown(:final reason) => '$reason; and ',
   };
 

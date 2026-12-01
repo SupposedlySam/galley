@@ -106,9 +106,10 @@ void main() {
           expect(open.label, 'Open', reason: '${r.key}');
           expect((open.leads as ChangesHere).after, HotspotExplorer.afterOf(open.id));
         case '/opening':
-          // The screen after it: its button is there still, and not followed, saying so.
+          // The screen after it: its button is there still, followed from there. The panel
+          // is open already, so it changes nothing.
           final open = r.hotspots!.single;
-          expect((open.leads as LeadUnknown).reason, startsWith('not followed: '));
+          expect(open.leads, isA<StaysHere>(), reason: '${r.key}');
         case '/home':
           // The one button, found on both devices with one id, and followed: it does nothing.
           final go = r.hotspots!.single;

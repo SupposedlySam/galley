@@ -192,7 +192,14 @@ final class FrameRenderer {
   /// change is below it. Rejected: reading the
   /// `Navigator`'s routes, which a page pushed outside the router changes and a dialog does
   /// too, so a dialog would read as another screen.
-  Future<Lead> follow(WidgetTester tester, GalleyFrame frame, TapTarget target) =>
+  ///
+  /// With [after], the id of one of the frame's targets, [target] is a target of the screen
+  /// after that tap (DESIGN D23), and is tapped there: the frame opened, [after] tapped and
+  /// settled as [render] does, and then [target]. A screen that comes back to what it showed
+  /// before [after] [GoesBack]; one that changes to anything else [ChangesHere], not captured,
+  /// since chains of taps are not built. Since 0.5.15: before, these taps were not followed,
+  /// and every flow on the first adopting app ended one tap deep.
+  Future<Lead> follow(WidgetTester tester, GalleyFrame frame, TapTarget target, {String? after}) =>
       _scoped(tester, (scope) async {
         try {
           await _open(tester, frame, scope.tickers);
@@ -202,29 +209,47 @@ final class FrameRenderer {
         if (scope.errors.isNotEmpty) {
           return LeadUnknown('the frame did not open again to tap it: ${scope.errors.first}');
         }
+        // The screen before [after], to tell a tap that goes back to it.
+        _Look? opened;
+        if (after != null) {
+          opened = await _look(tester);
+          try {
+            await _tap(tester, after, scope.tickers);
+          } on Object catch (e) {
+            return LeadUnknown('the screen it is on did not open again: $e');
+          }
+          if (scope.errors.isNotEmpty) {
+            return LeadUnknown('the screen it is on did not open again: ${scope.errors.first}');
+          }
+        }
         final before = readLanding(tester);
         if (before case LandingUnknown(:final reason)) return LeadUnknown(reason);
         final again = finder.find(tester).where((t) => t.id == target.id).firstOrNull;
         if (again == null) return const LeadUnknown('it was not there when the frame opened again');
-        final pixels = (await FramePixels.capture(tester)).digest;
-        final widgets = _shape(recorder.record(tester));
+        final here = await _look(tester);
         try {
-          await tester.tapAt(again.middle);
+          await tester.tapAt(again.tapPoint);
           await _settle(tester, scope.tickers);
         } on Object catch (e) {
           return LeadUnknown('tapping it threw: $e');
         }
         if (scope.errors.isNotEmpty) return LeadUnknown('tapping it threw: ${scope.errors.first}');
-        return switch (readLanding(tester)) {
-          LandingUnknown(:final reason) => LeadUnknown(reason),
-          final LandedAt after when !after.isAt((before as LandedAt).uri) => LeadsTo(after.uri),
-          LandedAt() =>
-            (await FramePixels.capture(tester)).digest == pixels &&
-                    _shape(recorder.record(tester)) == widgets
-                ? const StaysHere()
-                : const ChangesHere(),
-        };
+        switch (readLanding(tester)) {
+          case LandingUnknown(:final reason):
+            return LeadUnknown(reason);
+          case final LandedAt landed when !landed.isAt((before as LandedAt).uri):
+            return LeadsTo(landed.uri);
+          case LandedAt():
+            final now = await _look(tester);
+            if (now == here) return const StaysHere();
+            if (now == opened) return const GoesBack();
+            return const ChangesHere();
+        }
       });
+
+  /// What the screen shows now, as [follow] compares it.
+  Future<_Look> _look(WidgetTester tester) async =>
+      ((await FramePixels.capture(tester)).digest, _shape(recorder.record(tester)));
 
   /// [tree] as one string, to tell whether a tap changed the app's widgets.
   static String _shape(FrameTree tree) => jsonEncode([for (final n in tree.nodes) n.toJson()]);
@@ -278,7 +303,7 @@ final class FrameRenderer {
     if (target == null) {
       throw StateError('the tap $id, which this frame shows the screen after, was not there');
     }
-    await tester.tapAt(target.middle);
+    await tester.tapAt(target.tapPoint);
     return _settle(tester, tickers);
   }
 
@@ -417,3 +442,7 @@ final class _Scope {
   final placeholder = NetworkPlaceholder();
   final tickers = ValueNotifier(true);
 }
+
+/// A screen as [FrameRenderer.follow] compares it: the digest of its pixels, and the app's
+/// widgets, for a change out of view (since 0.5.6).
+typedef _Look = (String pixels, String widgets);

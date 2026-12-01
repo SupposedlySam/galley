@@ -228,6 +228,91 @@ void main() {
     });
   });
 
+  // Observed on the first adopting app: every tap on a screen after a tap was left unknown,
+  // so a flow ended one tap deep, and "Don't skip" in a "Skip this week" dialog said Galley did
+  // not know what it did.
+  group('FrameRenderer.follow, on the screen after a tap', () {
+    ToyHost askingHost() => ToyHost(screens: {'/asking': (_) => const AskingScreen()});
+
+    testWidgets('each of its taps leads where it goes, and one back to the screen before', (
+      tester,
+    ) async {
+      final frame = toyFrame('/asking');
+      final renderer = rendererOf(askingHost());
+      final skip = (await onFrame(
+        tester,
+        frame,
+        () => renderer.render(tester, frame),
+      )).targets!.single;
+      await FrameRenderer.unmount(tester);
+      final targets = (await onFrame(
+        tester,
+        frame,
+        () => renderer.render(tester, frame, tapping: skip.id),
+      )).targets!;
+      await FrameRenderer.unmount(tester);
+      // The population: the barrier, the dialog's four, and not the button under the barrier.
+      expect([for (final t in targets) t.label], ['Dismiss', "Don't skip", 'Skip', 'Help', 'Wait']);
+      // The barrier is as large as the screen, and its middle is on the dialog: it is tapped
+      // where nothing covers it, and the dialog's buttons at their middles.
+      final barrier = targets.first;
+      expect(barrier.at, isNotNull);
+      final (r, p) = (barrier.rect, barrier.tapPoint);
+      expect(p.dx >= r.left && p.dx < r.left + r.width, isTrue);
+      expect(p.dy >= r.top && p.dy < r.top + r.height, isTrue);
+      expect([for (final t in targets.skip(1)) t.at], everyElement(isNull));
+
+      final leads = <String, Lead>{};
+      for (final t in targets) {
+        leads[t.label!] = await onFrame(
+          tester,
+          frame,
+          () => renderer.follow(tester, frame, t, after: skip.id),
+        );
+        await FrameRenderer.unmount(tester);
+      }
+      expect(leads['Dismiss'], isA<GoesBack>(), reason: 'a tap outside the dialog closes it');
+      expect(leads["Don't skip"], isA<GoesBack>());
+      expect(leads['Skip'], isA<ChangesHere>(), reason: 'a third state, not the one before');
+      expect((leads['Skip']! as ChangesHere).after, isNull);
+      expect((leads['Help']! as LeadsTo).uri, Uri.parse('/home'));
+      expect(leads['Wait'], isA<StaysHere>());
+    });
+
+    testWidgets('a tap on a screen as the app opens it never goes back: there is no tap before', (
+      tester,
+    ) async {
+      final frame = toyFrame('/taps');
+      final renderer = rendererOf(tapHost());
+      final targets = (await onFrame(tester, frame, () => renderer.render(tester, frame))).targets!;
+      await FrameRenderer.unmount(tester);
+      final idle = targets.firstWhere((t) => t.label == 'Idle');
+      expect(
+        await onFrame(tester, frame, () => renderer.follow(tester, frame, idle)),
+        isA<StaysHere>(),
+      );
+      await FrameRenderer.unmount(tester);
+    });
+
+    testWidgets('the tap before not there is unknown, saying so', (tester) async {
+      final frame = toyFrame('/asking');
+      final renderer = rendererOf(askingHost());
+      final skip = (await onFrame(
+        tester,
+        frame,
+        () => renderer.render(tester, frame),
+      )).targets!.single;
+      await FrameRenderer.unmount(tester);
+      final lead = await onFrame(
+        tester,
+        frame,
+        () => renderer.follow(tester, frame, skip, after: 'lib/nowhere.dart:1:1#0'),
+      );
+      expect((lead as LeadUnknown).reason, contains('lib/nowhere.dart:1:1#0'));
+      await FrameRenderer.unmount(tester);
+    });
+  });
+
   group('FrameRenderer.render, after a tap (DESIGN D23)', () {
     testWidgets('captures the screen as the tap changed it, at the frame\'s own uri', (
       tester,
@@ -382,6 +467,48 @@ void main() {
       );
       final off = await explore(after: false);
       expect((off.firstWhere((h) => h.label == 'Count 0').leads as ChangesHere).after, isNull);
+    });
+
+    testWidgets('the taps of a screen after a tap are followed from there, once per screen, and '
+        'none is captured again', (tester) async {
+      final host = ToyHost(screens: {'/asking': (_) => const AskingScreen()});
+      final renderer = rendererOf(host);
+      final explorer = HotspotExplorer(renderer);
+      final frame = toyFrame('/asking');
+      final skip = (await onFrame(
+        tester,
+        frame,
+        () => renderer.render(tester, frame),
+      )).targets!.single;
+      await FrameRenderer.unmount(tester);
+
+      Future<List<Hotspot>> exploreAfter(GalleyFrame frame) => onFrame(tester, frame, () async {
+        final targets = (await renderer.render(tester, frame, tapping: skip.id)).targets!;
+        await FrameRenderer.unmount(tester);
+        return explorer.explore(tester, frame, targets, after: skip.id);
+      });
+
+      final phone = await exploreAfter(frame);
+      expect(
+        [for (final h in phone) h.leads.runtimeType],
+        [GoesBack, GoesBack, ChangesHere, LeadsTo, StaysHere],
+      );
+      // A change in place there is said, and not named as captured: chains are not built.
+      expect((phone[2].leads as ChangesHere).after, isNull);
+
+      // Another device of the screen: the render only, the taps were followed on the phone.
+      final before = host.mounts;
+      await exploreAfter(toyFrame('/asking', device: 'small-phone', scale: '2.0'));
+      expect(host.mounts - before, 1);
+
+      // The screen as the app opens it is another screen to the explorer: its tap is followed
+      // there, and leads to the screen after it, captured.
+      final opened = await onFrame(tester, frame, () async {
+        final targets = (await renderer.render(tester, frame)).targets!;
+        await FrameRenderer.unmount(tester);
+        return explorer.explore(tester, frame, targets);
+      });
+      expect((opened.single.leads as ChangesHere).after, HotspotExplorer.afterOf(skip.id));
     });
 
     test('a tap\'s after value is its id\'s, the same every round, and a key can hold it', () {

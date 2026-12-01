@@ -349,3 +349,53 @@ class ClippedScreen extends StatelessWidget {
     ),
   );
 }
+
+/// A button that asks before it acts, in a dialog, as the first adopting app's "Skip this week"
+/// does. The dialog's buttons are the taps of the screen after the first: one goes back to the
+/// screen before it, one changes the screen to a third state, one leads elsewhere, and one
+/// does nothing.
+class AskingScreen extends StatefulWidget {
+  const AskingScreen({super.key});
+
+  @override
+  State<AskingScreen> createState() => _AskingScreenState();
+}
+
+class _AskingScreenState extends State<AskingScreen> {
+  var _skipped = false;
+
+  void _ask() => showDialog<void>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: const Text('Skip this week?'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog), child: const Text("Don't skip")),
+        TextButton(
+          onPressed: () {
+            setState(() => _skipped = true);
+            Navigator.pop(dialog);
+          },
+          child: const Text('Skip'),
+        ),
+        TextButton(
+          onPressed: () =>
+              (Router.of(context).routerDelegate as ToyDelegate).go(Uri.parse('/home')),
+          child: const Text('Help'),
+        ),
+        TextButton(onPressed: () {}, child: const Text('Wait')),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Column(
+        children: [
+          ElevatedButton(onPressed: _ask, child: const Text('Skip this week')),
+          Text(_skipped ? 'Skipped' : 'Coming this week'),
+        ],
+      ),
+    ),
+  );
+}

@@ -7,8 +7,9 @@ import 'capture.dart';
 
 /// A place a tap acts on, found in a rendered frame and not yet followed.
 final class TapTarget {
-  /// A target with identity [id] at [rect], labelled [label].
-  const TapTarget({required this.id, required this.rect, this.label});
+  /// A target with identity [id] at [rect], labelled [label], tapped at [at], or at the
+  /// middle of [rect] when it is null.
+  const TapTarget({required this.id, required this.rect, this.label, this.at});
 
   /// Its identity across the frames of one screen ([Hotspot.id]).
   final String id;
@@ -19,8 +20,12 @@ final class TapTarget {
   /// What a screen reader says for it, or null.
   final String? label;
 
-  /// Where a tap lands: its middle.
-  Offset get middle => Offset(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  /// Where it is tapped, in logical pixels, when not the middle of [rect]: a point of it
+  /// that nothing on top of it takes the tap at ([HotspotFinder]).
+  final Offset? at;
+
+  /// Where a tap lands: [at], or the middle of [rect].
+  Offset get tapPoint => at ?? Offset(rect.left + rect.width / 2, rect.top + rect.height / 2);
 
   /// The hotspot this target is, once a tap found where it [leads].
   Hotspot leading(Lead leads) => Hotspot(id: id, rect: rect, label: label, leads: leads);
@@ -81,7 +86,7 @@ final class HotspotFinder {
       if (data.flagsCollection.isHidden || node.isInvisible) return;
       if (data.hasAction(SemanticsAction.tap)) {
         final whole = MatrixUtils.transformRect(transform, node.rect).intersect(bounds);
-        final rect = _whereTapped(contributors[node.id], whole);
+        final (rect, carrier) = _whereTapped(contributors[node.id], whole);
         if (!rect.isEmpty) {
           final base = _baseOf(owners[node.id]);
           final n = counts[base] ?? 0;
@@ -91,6 +96,7 @@ final class HotspotFinder {
               id: '$base#$n',
               rect: LogicalRect(rect.left, rect.top, rect.width, rect.height),
               label: data.label.isEmpty ? null : data.label,
+              at: carrier == null ? null : _uncovered(tester, rect, carrier),
             ),
           );
         }
@@ -163,7 +169,9 @@ final class HotspotFinder {
   ///
   /// [whole] when no render object is found to carry the tap, or its rect is not in the view:
   /// a tap there is what was done before, and the result says whether it led anywhere.
-  static Rect _whereTapped(List<RenderObject>? contributors, Rect whole) {
+  ///
+  /// Also returns that render object, the carrier, or null when none was found.
+  static (Rect, RenderObject?) _whereTapped(List<RenderObject>? contributors, Rect whole) {
     for (final r in (contributors ?? const <RenderObject>[]).reversed) {
       final config = SemanticsConfiguration();
       // Protected, as only the framework builds the configurations; read here on a fresh one,
@@ -175,9 +183,38 @@ final class HotspotFinder {
         r.getTransformTo(null),
         r.semanticBounds,
       ).intersect(whole);
-      return rect.isEmpty || rect.contains(whole.center) ? whole : rect;
+      return (rect.isEmpty || rect.contains(whole.center) ? whole : rect, r);
     }
-    return whole;
+    return (whole, null);
+  }
+
+  /// A point of [rect] where a tap reaches [carrier], when its middle does not: null when the
+  /// middle does, or when no point tried does, and then the middle is tapped as before.
+  ///
+  /// A widget on top can take a tap at a target's middle. Observed: a dialog's barrier is a
+  /// target, "Dismiss", as large as the screen, and its middle is on the dialog, so tapping it
+  /// read "changes nothing" where a user's tap outside the dialog closes it. The first adopting
+  /// app's round has the barrier on 36 of its screens after a tap. The points tried are the
+  /// middles of an 8 × 8 grid of the rect, row by row from the top.
+  ///
+  /// Rejected: calling the node's tap action, for the reason [_whereTapped] gives. Not done: the
+  /// hotspot is still drawn as the whole rect, so in the preview a click on the dialog's own
+  /// text, which a device ignores, is a tap on the barrier.
+  static Offset? _uncovered(WidgetTester tester, Rect rect, RenderObject carrier) {
+    bool reaches(Offset point) =>
+        tester.hitTestOnBinding(point).path.any((entry) => entry.target == carrier);
+    if (reaches(rect.center)) return null;
+    const cells = 8;
+    for (var row = 0; row < cells; row++) {
+      for (var column = 0; column < cells; column++) {
+        final point = Offset(
+          rect.left + rect.width * (column + 0.5) / cells,
+          rect.top + rect.height * (row + 0.5) / cells,
+        );
+        if (reaches(point)) return point;
+      }
+    }
+    return null;
   }
 
   /// The app widget [owner] was built under, as `file:line:column` and its key.
