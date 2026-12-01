@@ -39,7 +39,7 @@ void main() {
   test('pack, mark, pack again: the mark is found exactly where it was', () async {
     final pack = ['pack', '--test', 'test/e2e/toy_round.dart', '--flutter', flutter];
     expect(await galley(pack), 0, reason: '$err');
-    expect('$out', contains('Round 1: 20 of 20 planned frames, 4 errors.'));
+    expect('$out', contains('Round 1: 30 of 30 planned frames, 4 errors.'));
     expect('$out', contains('Rendered from '), reason: 'round.json was read');
     // The drifting and the leaving frames, on two devices: each failed its own test.
     expect('$out', contains('The galley test exited 1: each error frame failed its test.'));
@@ -57,7 +57,7 @@ void main() {
     );
 
     expect(await galley(pack), 0, reason: '$err');
-    expect('$out', contains('Round 2: 20 of 20 planned frames, 4 errors.'));
+    expect('$out', contains('Round 2: 30 of 30 planned frames, 4 errors.'));
     expect('$out', contains('Marks: 1 carried. 1 exact, 0 moved'));
     final image = File(
       '${g.roundPath(2)}/${(await g.readRound(2)).round.frame(key)!.record.image}',
@@ -75,8 +75,8 @@ void main() {
     );
     expect(
       changes,
-      hasLength(20),
-      reason: 'the population looked at, the screens after two taps and the pages among them',
+      hasLength(30),
+      reason: 'the population looked at, the screens after two taps, the pages among them and the screens only a tap opens',
     );
     expect(changes, everyElement(isA<FrameSame>()));
   }, timeout: const Timeout(Duration(minutes: 10)));

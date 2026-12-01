@@ -220,6 +220,11 @@ seven eighths of its height again, captured as a frame of its own, with its taps
 (DESIGN D25). The canvas draws "More below" at a frame's foot and moves to the next page with it,
 the mouse wheel or Page Down; where no page was captured, it says how much was not.
 
+A screen that shows state the screen before it built in memory (a draft to review) has nothing
+to show when mounted at its uri. A host names it with `opensByTapOnly` and leaves its uri out of
+every scenario: each tap that goes there, within `afterTapDepth`, is captured as the screen after
+the tap, landing at that uri, with its own taps followed (DESIGN D26).
+
 Galley picks the frames itself. Each screen is shown on the reference value of every axis, and
 then pairwise cover adds frames until every pair of values from two axes meets somewhere, with
 the screen counted as an axis (DESIGN D9).

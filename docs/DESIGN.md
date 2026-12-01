@@ -1758,3 +1758,44 @@ again, linked from the frame rather than scrolled into it.
   are not captured. Only their `Below` is recorded, for the main scroll view.
 - **An app that scrolls on its own** (a list that jumps to today) is paged from where it settled,
   not from its top.
+
+## D26 · A screen only a tap opens is captured after the tap (2026-12-01)
+
+The adopting app's recipe review shows a draft the editor built in memory. Mounted at its uri
+it has nothing to show, so its frame was an empty state no user sees, and the tap that reaches
+it, "Review", led there. `arrive` (D2′) cannot fix that for one frame without scripting the
+editor for every scenario, and the frame it gave would still be one draft, not the one the
+reviewer just made. The app's owner proposed the shape built here, and chose the name.
+
+- **The host names such a screen** (`GalleyHost.opensByTapOnly(Uri)`, false by default), and
+  drops its uri from every scenario's screens. A tap that goes there, on a screen fewer than
+  `afterTapDepth` taps deep, is captured as a change in place is (D23): the screen after the
+  tap is a frame keyed by its frame's key plus the tap, `after=<id>`, and the lead names it
+  (`LeadsTo.captured`). Its own taps are followed from there, to the depth.
+  - Rejected: a list of uris. A screen whose uri carries an id (`/plans/42/review`) would be
+    listed once per id; a question names it once, by its path.
+  - Rejected: Galley refusing a uri a scenario declares when the host says only a tap opens it.
+    The two declarations would then be a conflict for the app to settle, where one is enough;
+    a uri left in a scenario is rendered as before, empty state and all.
+- **A consumer asks the lead whether its screen after was captured** (`Lead.after`, null on
+  every lead but a captured `ChangesHere` or `LeadsTo`), not which kind it is. The record's
+  check that its key and tap agree, the preview's move, the packer's capture and the board's
+  naming read it the same for both kinds, and carry-forward follows the tap's site and label as
+  in D23, whatever the tap did.
+  - Rejected: a third kind of lead. It would say what `LeadsTo` says, a tap to another uri,
+    and every switch over leads would grow a case that does what another does.
+- **The frame lands where the tap went.** The packer passes the uri of the last captured
+  `LeadsTo` in the chain to the render (`FrameRenderer.render`'s `landsAt`), which checks the
+  app landed there, and the record's `uri` is that screen's. A capture at any other uri is an
+  error card, as a frame that lands elsewhere always is.
+- **Back is one tap back across a navigation too.** A tap on the review that lands at the uri
+  of the screen before the last tap, showing what it showed ("Edit", back to the draft), is a
+  `GoesBack`, and the preview moves to that frame. One that lands there showing anything else
+  ("Start over", a fresh draft after a strong one) `LeadsTo` that uri, as any tap to another
+  screen does.
+
+### Not done
+- **A screen only a tap opens is not reached by a link.** The preview's screen list and a tap to
+  its uri from elsewhere find no frame of it: only the tap that was captured shows it, said as a
+  screen this round did not render.
+- **Past the depth, a tap there is a `LeadsTo` not captured**, said as a screen not rendered.
