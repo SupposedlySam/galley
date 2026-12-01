@@ -61,6 +61,38 @@ void main() {
     expect(p.canGoBack, isFalse);
   });
 
+  // Said beside the frame, in the band kept for notes, not in a snackbar: one laid over the
+  // phone, and gone in four seconds (observed on the first adopting app).
+  test('a tap that stayed is held until the preview shows a frame again, and no longer', () {
+    final p = PreviewSession(1, round(), key('home'));
+    var told = 0;
+    p.addListener(() => told++);
+    expect(p.stayed, isNull);
+
+    final still = doing(const StaysHere());
+    p.follow(still);
+    expect(p.stayed?.hotspot, same(still));
+    expect(p.stayed?.result, isA<StayedPut>());
+    expect(told, 1, reason: 'the page is told, so it says it');
+
+    final nowhere = to('/nowhere');
+    p.follow(nowhere);
+    expect(p.stayed?.hotspot, same(nowhere), reason: 'the last tap, not the first');
+    expect(p.stayed?.result, isA<NotRendered>());
+
+    for (final (what, move) in <(String, void Function())>[
+      ('a tap that moved', () => p.follow(to('/settings'))),
+      ('back', p.back),
+      ('a variation', () => p.choose('device', 'small-phone')),
+      ('a link', () => p.show(key('settings'))),
+    ]) {
+      p.follow(still);
+      expect(p.stayed, isNotNull, reason: 'before $what');
+      move();
+      expect(p.stayed, isNull, reason: what);
+    }
+  });
+
   test('refuses to open on a frame the round does not have', () {
     expect(() => PreviewSession(1, round(), key('nowhere')), throwsArgumentError);
   });
@@ -187,10 +219,11 @@ void main() {
 
     expect(p.current.record.key, key('home'));
     expect(p.canGoBack, isFalse);
-    expect(told, 0);
-    // Positive control: a tap that moves does tell.
+    // Each is told, as the reason it stayed ([PreviewSession.stayed]) changed; the frame did
+    // not.
+    expect(told, 4);
     p.follow(to('/settings'));
-    expect(told, 1);
+    expect(told, 5);
   });
 
   test('a tap is matched on the uri the router reported, query included', () {

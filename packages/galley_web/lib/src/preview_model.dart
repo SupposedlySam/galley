@@ -137,14 +137,32 @@ final class PreviewSession extends ChangeNotifier {
   /// there, and a [ChangesHere] the round captured moves to the frame of this one after it
   /// (DESIGN D23); each is remembered for [back]. Anything else leaves the preview where it is
   /// and says why ([Moved], [NotRendered], [StayedPut]).
-  TapResult follow(Hotspot hotspot) => switch (hotspot.leads) {
-    LeadsTo(:final uri) => switch (_screenAt(uri)) {
-      final screen? => _moveTo(screen),
-      null => NotRendered(uri),
-    },
-    ChangesHere(:final after?) when _afterOf(after) != null => _changeTo(_afterOf(after)!),
-    final lead => StayedPut(lead),
-  };
+  ///
+  /// One that leaves it is held as [stayed], for the page to say why.
+  TapResult follow(Hotspot hotspot) {
+    final result = switch (hotspot.leads) {
+      LeadsTo(:final uri) => switch (_screenAt(uri)) {
+        final screen? => _moveTo(screen),
+        null => NotRendered(uri),
+      },
+      ChangesHere(:final after?) when _afterOf(after) != null => _changeTo(_afterOf(after)!),
+      final lead => StayedPut(lead),
+    };
+    if (result is! Moved) {
+      _stayed = (hotspot: hotspot, result: result);
+      notifyListeners();
+    }
+    return result;
+  }
+
+  /// The last tap that left the preview where it was, and what it did instead, until the
+  /// preview shows a frame again ([_show]): null when there is none.
+  ///
+  /// Held here, not in a snackbar: the page says it beside the frame, in the band kept for
+  /// notes, for as long as it is true. A snackbar was laid over the phone and gone in four
+  /// seconds (observed on the first adopting app).
+  ({Hotspot hotspot, TapResult result})? get stayed => _stayed;
+  ({Hotspot hotspot, TapResult result})? _stayed;
 
   RoundFrame? _afterOf(String after) =>
       _byKey[_current.record.key.withValue(FrameKey.afterAxis, after)];
@@ -214,6 +232,7 @@ final class PreviewSession extends ChangeNotifier {
   void _show(RoundFrame f, {required bool remember}) {
     if (remember && f != _current) _history.add(_current);
     _current = f;
+    _stayed = null;
     // The tap shown is the one asked for from here on, and none when none is shown: it is
     // never asked for where it is not ([differs]).
     _askTapOf(f);

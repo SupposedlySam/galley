@@ -133,6 +133,7 @@ class _Bar extends StatelessWidget {
             child: Text(
               shown.board.nameOf(session.current.record.key),
               key: const ValueKey('preview name'),
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleSmall,
             ),
@@ -197,6 +198,10 @@ class _Stage extends StatelessWidget {
   Widget build(BuildContext context) {
     final frame = session.current;
     final record = frame.record;
+    final said = switch (session.stayed) {
+      (:final hotspot, :final result) => _saidOf(hotspot, result),
+      null => null,
+    };
     final notes = [
       if (record.after case final tap?)
         // Said: a screen a tap changed must not pass for the screen as the app opens it.
@@ -221,17 +226,44 @@ class _Stage extends StatelessWidget {
       if (record.hotspots case [] when view.tool == CanvasTool.move)
         'Galley found nothing on this frame that a tap acts on.',
     ];
+    // The notes are laid over a band the frame never takes, not above the frame: stacked
+    // above it, a note pushed the frame down and shrank it as it came and went, so the phone
+    // jumped between two clicks and the second landed somewhere else (observed on the first
+    // adopting app). More notes than the band holds scroll inside it, over the margin.
     return ColoredBox(
       color: const Color(0xFFE9E9E9),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Stack(
         children: [
-          for (final (i, n) in notes.indexed) _Note(n, key: ValueKey('preview note $i')),
-          Expanded(child: LayoutBuilder(builder: (context, c) => _frame(context, c.biggest))),
+          Positioned.fill(
+            top: notesBand,
+            child: LayoutBuilder(builder: (context, c) => _frame(context, c.biggest)),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: notesBand + _margin),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // What the last tap did instead, first: the reviewer just did it.
+                    if (said != null) _Note(said, key: const ValueKey('preview said')),
+                    for (final (i, n) in notes.indexed) _Note(n, key: ValueKey('preview note $i')),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
+
+  /// The height kept above the frame for notes, whether there are any or not: two notes of a
+  /// line each.
+  static const notesBand = 72.0;
 
   Widget _frame(BuildContext context, Size size) {
     final frame = session.current;
@@ -276,7 +308,7 @@ class _Stage extends StatelessWidget {
                       hotspots: hotspots,
                       scale: s,
                       outlined: view.showHotspots,
-                      onTap: (h) => _tap(context, h),
+                      onTap: _tap,
                       onMiss: (x, y) =>
                           model.tried(record.key, TriedWidget.at(frame.tree, x, y)).ignore(),
                     )
@@ -306,39 +338,38 @@ class _Stage extends StatelessWidget {
     );
   }
 
-  /// Follows [hotspot], and says why when the preview cannot go where it leads.
+  /// Follows [hotspot]. Why the preview could not go where it leads is said in the notes, as
+  /// long as it stays ([PreviewSession.stayed], [_saidOf]).
   ///
   /// A tap not followed is kept as a place tried (DESIGN D22): the owner learns where a
   /// reviewer expected the app to go. Kept on the frame it was tapped on, read before
   /// following it. Whether it was kept is not said to the reviewer: the log is the owner's,
   /// and a tap that failed to be kept is sent again the next time ([CanvasModel.tried]).
-  void _tap(BuildContext context, Hotspot hotspot) {
+  void _tap(Hotspot hotspot) {
     final on = session.current.record.key;
     final result = session.follow(hotspot);
     if (result is! Moved) model.tried(on, TriedHotspot(hotspot)).ignore();
-    final said = switch (result) {
-      Moved() => null,
-      NotRendered(:final uri) => 'This goes to $uri, which this round did not render.',
-      // A tap a frame of this round shows the screen after moved there ([PreviewSession]).
-      // One that stayed was captured for another frame of the screen and not this one, or
-      // not captured at all, and the two are said apart.
-      StayedPut(lead: ChangesHere(after: _?)) =>
-        'Tapping ${_named(hotspot)} changes the screen in place. Galley captured what it '
-            'shows, but this round has no frame of it here.',
-      StayedPut(lead: ChangesHere()) =>
-        'Tapping ${_named(hotspot)} changes the screen in place (a dialog, a sheet, a menu or '
-            'its own state). Galley did not capture what it shows.',
-      StayedPut(lead: StaysHere()) =>
-        'Tapping ${_named(hotspot)} changed nothing Galley could see.',
-      StayedPut(lead: LeadUnknown(:final reason)) =>
-        'Galley does not know what ${_named(hotspot)} does: $reason.',
-      StayedPut(lead: LeadsTo()) => null,
-    };
-    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
-    if (said != null) {
-      messenger.showSnackBar(SnackBar(content: Text(said), duration: const Duration(seconds: 4)));
-    }
   }
+
+  /// Why a tap on [hotspot] left the preview where it is, or null when nothing need be said.
+  static String? _saidOf(Hotspot hotspot, TapResult result) => switch (result) {
+    Moved() => null,
+    NotRendered(:final uri) => 'This goes to $uri, which this round did not render.',
+    // A tap a frame of this round shows the screen after moved there ([PreviewSession]).
+    // One that stayed was captured for another frame of the screen and not this one, or
+    // not captured at all, and the two are said apart.
+    StayedPut(lead: ChangesHere(after: _?)) =>
+      'Tapping ${_named(hotspot)} changes the screen in place. Galley captured what it '
+          'shows, but this round has no frame of it here.',
+    StayedPut(lead: ChangesHere()) =>
+      'Tapping ${_named(hotspot)} changes the screen in place (a dialog, a sheet, a menu or '
+          'its own state). Galley did not capture what it shows.',
+    StayedPut(lead: StaysHere()) => 'Tapping ${_named(hotspot)} changed nothing Galley could see.',
+    // The reason in brackets: it often has a colon of its own ("not followed: ...").
+    StayedPut(lead: LeadUnknown(:final reason)) =>
+      'Galley does not know what ${_named(hotspot)} does ($reason).',
+    StayedPut(lead: LeadsTo()) => null,
+  };
 }
 
 /// [hotspot] by its name ([tapName]), or "this", the one under the reviewer's cursor, when it

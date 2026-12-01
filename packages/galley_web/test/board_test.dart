@@ -174,6 +174,63 @@ void main() {
       final gone = keyOf('home', pixel7, more: {FrameKey.afterAxis: 'cccc000011112222'});
       expect(board.nameOf(gone), 'home · base · after tapping cccc000011112222 · pixel-7');
     });
+
+    // Observed on the first adopting app: a card merges its children's semantics, so a tap on
+    // it had every line in the card for a label, and the preview's title ran to several.
+    test('is named on one line when its tap\'s label is many', () {
+      final card = Hotspot(
+        id: 'lib/x.dart:4:4#0',
+        rect: const LogicalRect(0, 0, 10, 10),
+        label: 'Espresso\nTwo shots, 36 g out\nPull',
+        leads: ChangesHere.captured('dddd000011112222'),
+      );
+      final named = Board.of([frameOf('home', pixel7), after(card, pixel7)]);
+      expect(
+        named.nameOf(after(card, pixel7).record.key),
+        'home · base · after tapping \u201cEspresso\u201d · pixel-7',
+      );
+      expect(tapName(card, unnamed: 'this'), '\u201cEspresso\u201d');
+      final blank = Hotspot(id: 'b', rect: card.rect, label: ' \n', leads: const StaysHere());
+      expect(
+        tapName(blank, unnamed: 'this'),
+        'this',
+        reason: 'a label with no words names nothing',
+      );
+    });
+  });
+
+  group('start', () {
+    final menu = Hotspot(
+      id: 'm',
+      rect: const LogicalRect(0, 0, 10, 10),
+      leads: ChangesHere.captured('aaaa000011112222'),
+    );
+    RoundFrame root({DeviceProfile? on, Hotspot? after}) => frameOf(
+      'root',
+      on ?? pixel7,
+      uri: Uri.parse('/'),
+      more: {FrameKey.afterAxis: ?(after?.leads as ChangesHere?)?.after},
+      after: after,
+    );
+
+    test("is the app's root as it opens, wherever the round lists it", () {
+      final b = Board.of([frameOf('settings', pixel7), root(after: menu), root(on: small), root()]);
+      expect(b.start, root(on: small).record.key, reason: 'the first column with it, first');
+      expect(b.start, isNot(root(after: menu).record.key));
+    });
+    test('is the first frame when the round has no root', () {
+      final b = Board.of([frameOf('settings', pixel7), frameOf('menu', pixel7)]);
+      expect(b.start, keyOf('settings', pixel7));
+    });
+    test('is not a root with a query, or a route named root', () {
+      final b = Board.of([
+        frameOf('a', pixel7),
+        frameOf('b', pixel7, uri: Uri.parse('/?tab=2')),
+        frameOf('root', pixel7),
+      ]);
+      expect(b.start, keyOf('a', pixel7));
+    });
+    test('is none for no frames', () => expect(Board.of(const []).start, isNull));
   });
 
   test('a flow is the first segment of the screen, or says there is no screen', () {

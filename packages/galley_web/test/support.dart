@@ -100,6 +100,7 @@ Map<String, Object?> roundFiles(
   Map<FrameKey, String> pixels = const {},
   Map<FrameKey, List<Hotspot>> hotspots = const {},
   Map<FrameKey, Hotspot> after = const {},
+  Map<FrameKey, Uri> uris = const {},
 }) {
   final records = [for (final (i, _) in keys.indexed) 'records/$i.json'];
   return {
@@ -115,6 +116,7 @@ Map<String, Object?> roundFiles(
         pixels: pixels[k],
         hotspots: hotspots[k],
         after: after[k],
+        uri: uris[k],
       ).toJson(),
       'trees/$i.json': treeWithButton(pixel7).toJson(),
     },

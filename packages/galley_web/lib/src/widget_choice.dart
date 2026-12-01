@@ -50,8 +50,12 @@ final class WidgetChoice {
   /// Never the widget's type: `Padding` or `_HeroCard` is the app's structure, not what is on
   /// the screen. Observed: the composer offered `FilledButton · App` to designers, who asked
   /// what to pick. Rejected: the type as the last resort, which is that.
+  ///
+  /// A label is shown by its first line, cut ([shortLabel]): a section's or a card's label is
+  /// every line in it.
   static String describe({String? label, String? key, String? kind, LogicalRect? size}) {
-    final named = label != null ? '"$label"' : key;
+    final short = label == null ? null : shortLabel(label);
+    final named = short != null ? '"$short"' : key;
     if (named == null && kind == null) return size == null ? 'an area' : 'area ${_size(size)}';
     return [?named, ?kind].join(' · ');
   }

@@ -99,6 +99,14 @@ class _CanvasPageState extends State<CanvasPage> {
     super.dispose();
   }
 
+  /// Where the toolbar's Preview and `P` open: the open comment's frame, else the frame the
+  /// reviewer is looking at ([BoardViewState.frameLookedAt]), else where the app starts
+  /// ([Board.start]).
+  FrameKey? _previewFrom(Shown shown) =>
+      widget.model.selectedMark?.carried.frame ??
+      _board.currentState?.frameLookedAt() ??
+      shown.board.start;
+
   /// Opens the preview on [frame], with the Interact tool in hand: a reviewer opens it to click
   /// through, and a comment half placed on the board stays on the board.
   void _openPreview(FrameKey frame) {
@@ -214,7 +222,7 @@ class _CanvasPageState extends State<CanvasPage> {
     } else if (physical == PhysicalKeyboardKey.keyC) {
       act = shift ? () => _view.showPins = !_view.showPins : () => _view.tool = CanvasTool.comment;
     } else if (physical == PhysicalKeyboardKey.keyP && !shift && !previewing) {
-      final at = widget.model.selectedMark?.carried.frame ?? board?.frameInView();
+      final at = _previewFrom(state);
       act = at == null ? null : () => _openPreview(at);
     } else if (physical == PhysicalKeyboardKey.digit1 && shift) {
       act = board?.fit;
@@ -288,8 +296,7 @@ class _CanvasPageState extends State<CanvasPage> {
         zoomTo: (s) => _board.currentState?.zoomTo(s),
         fit: () => _board.currentState?.fit(),
         preview: () {
-          final at = widget.model.selectedMark?.carried.frame ?? _board.currentState?.frameInView();
-          if (at != null) _openPreview(at);
+          if (_previewFrom(shown) case final at?) _openPreview(at);
         },
       ),
       Expanded(

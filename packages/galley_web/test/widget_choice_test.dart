@@ -61,6 +61,29 @@ void main() {
       expect(titleOf([_n('Padding', field, key: '[<3>]')]), 'area 320 × 89', reason: 'a position');
     });
 
+    // Observed on the first adopting app: a section merges its children's semantics, so its
+    // label is every line in it, and a thread named its widget in fifteen lines.
+    test('a label of many lines is its first line, cut to a line a designer reads at once', () {
+      const merged =
+          'Pick your brewer and your coffee. We do the math, then pour along with you, step by '
+          'step.\nYour usual pour over\nVariation 3\nGrinder\nGrams';
+      expect(
+        titleOf([_n('Column', field, label: merged)]),
+        '"Pick your brewer and your coffee. We do the math, then pour…"',
+      );
+      expect(titleOf([_n('FilledButton', field, label: 'Start\nbrewing')]), '"Start" · button');
+      expect(
+        titleOf([_n('FilledButton', field, label: '\n  Start brewing ')]),
+        '"Start brewing" · button',
+        reason: 'the first line with words on it',
+      );
+      expect(
+        titleOf([_n('FilledButton', field, label: '${'x' * 60}\nmore')]),
+        '"${'x' * 60}" · button',
+        reason: 'a line of exactly the limit is not cut',
+      );
+    });
+
     test('a kind is taken from the first widget in the box that has one', () {
       expect(titleOf([_n('Padding', field, i: 1), _n('MyPrimaryButton', field)]), 'button');
     });

@@ -44,6 +44,21 @@ class HotspotLayer extends StatefulWidget {
   /// How long a click that hit nothing shows every hotspot.
   static const flash = Duration(milliseconds: 700);
 
+  /// The widest a hotspot's tooltip is: without it, a long reason made one line as wide as
+  /// the canvas (observed on the first adopting app).
+  static const tipWidth = 320.0;
+
+  /// [hotspot]'s tooltip: what it is on a line, as the thread names a widget
+  /// ([shortLabel], so a card's merged label is its first line), and what it does
+  /// on the next. Lines, not [Hotspot.described]'s one line: a reader takes in the name first.
+  static String tipOf(Hotspot hotspot) {
+    final name = switch (hotspot.label) {
+      final l? => shortLabel(l),
+      null => null,
+    };
+    return name == null ? hotspot.does : '$name\n${hotspot.does}';
+  }
+
   @override
   State<HotspotLayer> createState() => _HotspotLayerState();
 }
@@ -101,7 +116,8 @@ class _HotspotLayerState extends State<HotspotLayer> {
               onEnter: (_) => _hover(i),
               onExit: (_) => _hover(null),
               child: Tooltip(
-                message: h.described,
+                message: HotspotLayer.tipOf(h),
+                constraints: const BoxConstraints(maxWidth: HotspotLayer.tipWidth),
                 waitDuration: const Duration(milliseconds: 500),
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,

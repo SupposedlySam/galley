@@ -123,6 +123,16 @@ String? snack(WidgetTester tester) => switch (find.byType(SnackBar).evaluate().t
   _ => null,
 };
 
+/// What the preview says about the last tap that left it where it was, or null when it says
+/// nothing.
+String? said(WidgetTester tester) => switch (find
+    .descendant(of: find.byKey(const ValueKey('preview said')), matching: find.byType(Text))
+    .evaluate()
+    .toList()) {
+  [final e] => (e.widget as Text).data,
+  _ => null,
+};
+
 void main() {
   testWidgets('opens from a frame on the board, and goes back to the board at that frame', (
     tester,
@@ -144,7 +154,7 @@ void main() {
     expect(find.byType(PreviewView), findsNothing);
     final board = tester.state<BoardViewState>(find.byType(BoardView));
     // Back where the preview was, not where it opened, and large enough to comment on.
-    expect(board.frameInView(), settings());
+    expect(board.frameLookedAt(), settings());
     expect(board.scale, greaterThan(BoardViewState.thumbnailBelow));
   });
 
@@ -169,6 +179,41 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
     await tester.pump();
     expect(shownKey(tester), settings());
+  });
+
+  // Asked for by the first adopting app: from the fitted board, the frame nearest the middle
+  // was a screen deep in a flow, not where a user starts.
+  testWidgets("opens on the app's start when no frame is drawn large enough to be looked at", (
+    tester,
+  ) async {
+    final root = keyOf('root', pixel7);
+    final rest = [
+      for (final s in ['a', 'b', 'c', 'd']) keyOf(s, pixel7),
+    ];
+    await pumpCanvas(
+      tester,
+      FakeGalley(files: roundFiles([root, ...rest], uris: {root: Uri.parse('/')})),
+    );
+    final board = tester.state<BoardViewState>(find.byType(BoardView));
+    board.fit();
+    await tester.pump();
+    expect(board.scale, lessThan(BoardViewState.thumbnailBelow), reason: 'fitted: thumbnails');
+    expect(board.frameLookedAt(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('preview')));
+    await tester.pump();
+    expect(shownKey(tester), root);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump();
+    // Positive control: a frame drawn large enough is the one looked at, and P opens it.
+    board.showFrame(rest[2]);
+    await tester.pump();
+    expect(board.frameLookedAt(), rest[2]);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+    await tester.pump();
+    expect(shownKey(tester), rest[2]);
   });
 
   testWidgets('opens from a thread on the board', (tester) async {
@@ -246,11 +291,18 @@ void main() {
     await pumpCanvas(tester, api);
     await preview(tester, empty);
     expect(find.byKey(const ValueKey('preview note 0')), findsNothing);
+    Rect phone() => tester.getRect(
+      find.descendant(of: find.byType(PreviewView), matching: find.byType(FrameTile)),
+    );
+    final before = phone();
 
     await tapHotspot(tester, 'go#0');
     expect(shownKey(tester), keyOf('settings', pixel7));
     // Moved, so no snackbar: the note says what the move did.
-    expect(snack(tester), isNull);
+    expect(said(tester), isNull);
+    // Observed on the first adopting app: the note pushed the stage down and the phone shrank
+    // and jumped as it came and went, so the next click landed somewhere else.
+    expect(phone(), before, reason: 'a note does not move the phone, on the same device');
     expect(
       tester
           .widget<Text>(
@@ -273,14 +325,14 @@ void main() {
     await pumpCanvas(tester, apiOf());
     await preview(tester, home());
 
-    final said = <String?>[];
+    final told = <String?>[];
     for (final id in ['sheet#0', 'away#0', 'idle#0']) {
       await tapHotspot(tester, id);
-      await tester.pump(const Duration(milliseconds: 750));
-      said.add(snack(tester));
+      told.add(said(tester));
       expect(shownKey(tester), home(), reason: id);
+      expect(snack(tester), isNull, reason: 'said beside the phone, not over it');
     }
-    expect(said, [
+    expect(told, [
       'Tapping this changes the screen in place (a dialog, a sheet, a menu or its own state). '
           'Galley did not capture what it shows.',
       'This goes to /checkout, which this round did not render.',
@@ -333,7 +385,7 @@ void main() {
 
       await tapHotspot(tester, 'menu#0');
       expect(shownKey(tester), opened);
-      expect(snack(tester), isNull);
+      expect(said(tester), isNull);
       expect(
         note(tester),
         'This is the screen after tapping \u201cMenu\u201d, as Galley captured it once it settled.',
@@ -342,15 +394,16 @@ void main() {
       await tapHotspot(tester, 'inside#0');
       expect(shownKey(tester), opened);
       expect(
-        snack(tester),
-        'Galley does not know what \u201cEspresso\u201d does: not followed: Galley follows the '
-        'taps of a screen as the app opens it.',
+        said(tester),
+        'Galley does not know what \u201cEspresso\u201d does (not followed: Galley follows the '
+        'taps of a screen as the app opens it).',
       );
 
       await tester.tap(find.byKey(const ValueKey('preview back')));
       await tester.pump();
       expect(shownKey(tester), home());
       expect(note(tester), isNull);
+      expect(said(tester), isNull, reason: 'said for as long as it is true, and no longer');
     });
 
     testWidgets('a tap that changed nothing says so, by name', (tester) async {
@@ -358,7 +411,7 @@ void main() {
       await preview(tester, home());
       await tapHotspot(tester, 'guide#0');
       expect(shownKey(tester), home());
-      expect(snack(tester), 'Tapping \u201cBrew guide\u201d changed nothing Galley could see.');
+      expect(said(tester), 'Tapping \u201cBrew guide\u201d changed nothing Galley could see.');
     });
 
     testWidgets('a capture the round lacks is said, and the preview stays', (tester) async {
@@ -367,7 +420,7 @@ void main() {
       await tapHotspot(tester, 'menu#0');
       expect(shownKey(tester), home());
       expect(
-        snack(tester),
+        said(tester),
         'Tapping \u201cMenu\u201d changes the screen in place. Galley captured what it shows, but '
         'this round has no frame of it here.',
       );
@@ -569,12 +622,34 @@ void main() {
   testWidgets('a hotspot says what it does when hovered', (tester) async {
     await pumpCanvas(tester, apiOf());
     await preview(tester, home());
-    // The words are the core's (Hotspot.described, tested there): here, that they are shown.
+    // What it does is the core's words (Hotspot.does, tested there): here, that they are shown.
     final tips = tester.widgetList<Tooltip>(
       find.descendant(of: find.byType(HotspotLayer), matching: find.byType(Tooltip)),
     );
-    expect(tips.map((t) => t.message), [for (final h in _homeSpots) h.described]);
-    expect(tips.first.message, 'Settings: goes to /settings');
+    expect(tips.map((t) => t.message), [for (final h in _homeSpots) HotspotLayer.tipOf(h)]);
+    expect(tips.first.message, 'Settings\ngoes to /settings');
+    // Observed on the first adopting app: a tooltip as wide as the canvas, one long line.
+    expect(tips.map((t) => t.constraints?.maxWidth), everyElement(HotspotLayer.tipWidth));
+  });
+
+  test('a hotspot\'s tooltip names it in a line, and says what it does in the next', () {
+    Hotspot spot(String? label, Lead leads) =>
+        Hotspot(id: 'h', rect: const LogicalRect(0, 0, 10, 10), label: label, leads: leads);
+    expect(HotspotLayer.tipOf(spot(null, const StaysHere())), 'changes nothing Galley could see');
+    // A merged label, as a card's: its first line, cut (shortLabel).
+    expect(
+      HotspotLayer.tipOf(spot('Espresso\nTwo shots\nPull', const LeadUnknown('it threw'))),
+      'Espresso\nnot known (it threw)',
+    );
+    expect(
+      HotspotLayer.tipOf(spot('${'x' * 70}\nmore', LeadsTo(Uri.parse('/a')))),
+      '${'x' * 60}…\ngoes to /a',
+    );
+    expect(
+      HotspotLayer.tipOf(spot('\n ', LeadsTo(Uri.parse('/a')))),
+      'goes to /a',
+      reason: 'a label with no words names nothing',
+    );
   });
 
   testWidgets('a thread opened in the preview shows its frame there', (tester) async {
@@ -615,12 +690,6 @@ void main() {
     /// The page linking to [key] in round [n], as the canvas writes it.
     Uri linkTo(FrameKey key, {int n = 1}) => PreviewLink.to(page, n: n, frame: key);
 
-    /// What the snack bar says, or null.
-    String? said(WidgetTester tester) => switch (find.byType(SnackBar).evaluate()) {
-      final e when e.isEmpty => null,
-      final e => ((e.single.widget as SnackBar).content as Text).data,
-    };
-
     testWidgets('follows the preview: opened, moved, varied, closed; keeping the rest', (
       tester,
     ) async {
@@ -648,7 +717,7 @@ void main() {
 
       expect(find.byType(PreviewView), findsOneWidget);
       expect(shownKey(tester), home(on: small, platform: 'ios'));
-      expect(said(tester), isNull);
+      expect(snack(tester), isNull);
       expect(address.replaced, isEmpty, reason: 'it already says what is shown');
 
       // And clicks on from there, as one opened from the board does.
@@ -665,7 +734,7 @@ void main() {
 
       expect(shownKey(tester), home());
       expect(
-        said(tester),
+        snack(tester),
         'This link was made in round 1. This is the same frame in round 2, '
         'the latest.',
       );
@@ -681,7 +750,7 @@ void main() {
 
       expect(find.byType(PreviewView), findsNothing);
       expect(find.byType(BoardView), findsOneWidget);
-      expect(said(tester), 'This link is to a frame round 1 does not have: $gone');
+      expect(snack(tester), 'This link is to a frame round 1 does not have: $gone');
       expect(address.uri, page);
     });
 
@@ -690,8 +759,8 @@ void main() {
       await pumpCanvas(tester, apiOf(), address: address);
 
       expect(find.byType(PreviewView), findsNothing);
-      expect(said(tester), startsWith("This link's preview could not be read: "));
-      expect(said(tester), contains('is not axis=value'));
+      expect(snack(tester), startsWith("This link's preview could not be read: "));
+      expect(snack(tester), contains('is not axis=value'));
       expect(address.uri, page);
     });
 

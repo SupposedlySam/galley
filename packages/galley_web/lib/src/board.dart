@@ -179,9 +179,30 @@ final class Board {
   /// Only the uri `/` is `home`; a route `/root` keeps its id.
   static String screenName(FrameRecord record) =>
       record.screenName ??
-      (record.uri.pathSegments.every((s) => s.isEmpty) && !record.uri.hasQuery
-          ? 'home'
-          : record.key.values['screen'] ?? '(no screen)');
+      (opensAtRoot(record) ? 'home' : record.key.values['screen'] ?? '(no screen)');
+
+  /// Whether [record]'s screen is the app's root, the uri `/` with no query: where the app
+  /// starts.
+  static bool opensAtRoot(FrameRecord record) =>
+      record.uri.pathSegments.every((s) => s.isEmpty) && !record.uri.hasQuery;
+
+  /// Where a preview opened from no frame in particular starts: the app's root ([opensAtRoot])
+  /// as the app opens it, not after a tap, in the first column that has it; else the board's
+  /// first frame. Null for a board with no frames.
+  ///
+  /// Asked for by the first adopting app: a preview opened from the fitted board started on
+  /// whichever frame was nearest the middle, a screen deep in a flow, not where a user starts.
+  FrameKey? get start {
+    final tiles = [
+      for (final row in rows)
+        for (final column in row.columns) ...column.tiles,
+    ];
+    for (final t in tiles) {
+      final r = t.frame.record;
+      if (opensAtRoot(r) && r.after == null) return r.key;
+    }
+    return tiles.firstOrNull?.frame.record.key;
+  }
 
   /// A row's heading: the name of the screen whose id is the flow's (`/bloom` for `bloom`),
   /// when the row has it, or the flow's id.
@@ -221,8 +242,14 @@ final class Board {
 
 /// [tap] as a reviewer knows it: what a screen reader says for it, quoted, or [unnamed] when
 /// it says nothing.
+///
+/// By its label's first line, cut as the thread names a widget ([shortLabel]): a
+/// card merges its children's semantics, so a tap on one has every line in it for a label.
 String tapName(Hotspot tap, {required String unnamed}) => switch (tap.label) {
-  final label? => '\u201c$label\u201d',
+  final label? => switch (shortLabel(label)) {
+    final short? => '\u201c$short\u201d',
+    null => unnamed,
+  },
   null => unnamed,
 };
 

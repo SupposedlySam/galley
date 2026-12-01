@@ -71,12 +71,23 @@ class BoardViewState extends State<BoardView> {
       ..scaleByDouble(s, s, s, 1);
   }
 
-  /// The frame whose middle is nearest the middle of the view: the one a reviewer is looking
-  /// at, which the toolbar's Preview opens. Null before the board is laid out, or when it has
-  /// no frames.
-  FrameKey? frameInView() {
+  /// The frame whose middle is nearest the middle of the view, when it is drawn large enough
+  /// to comment on ([_markable]): the one a reviewer is looking at, which the toolbar's Preview
+  /// opens. Null before the board is laid out, when it has no frames, and when the nearest is
+  /// a thumbnail.
+  ///
+  /// Not the nearest thumbnail: on the fitted board the frame in the middle is wherever the
+  /// layout put it, which is no frame the reviewer chose (observed on the first adopting app).
+  /// The page opens [Board.start] instead.
+  FrameKey? frameLookedAt() {
     final viewport = _viewport;
     if (viewport == null) return null;
+    final key = _nearestMiddle(viewport);
+    final tile = key == null ? null : _board.tileOf(key);
+    return tile != null && _markable(tile, scale, viewport) ? key : null;
+  }
+
+  FrameKey? _nearestMiddle(Size viewport) {
     final inverse = Matrix4.inverted(_transform.value);
     final c = MatrixUtils.transformPoint(inverse, Offset(viewport.width / 2, viewport.height / 2));
     FrameKey? nearest;
