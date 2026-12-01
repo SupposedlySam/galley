@@ -1,3 +1,4 @@
+import 'below.dart';
 import 'device.dart';
 import 'frame_key.dart';
 import 'geometry.dart';
@@ -156,6 +157,7 @@ final class FrameRecord {
     this.tree,
     List<Hotspot>? hotspots,
     this.after,
+    this.below,
   }) : errors = List.unmodifiable(errors),
        findings = List.unmodifiable(findings),
        hotspots = hotspots == null ? null : List.unmodifiable(hotspots) {
@@ -167,6 +169,12 @@ final class FrameRecord {
     }
     if (status == FrameStatus.error && hotspots != null) {
       throw ArgumentError('frame $key: an error record with hotspots, from a render that failed');
+    }
+    if (status == FrameStatus.error && below != null) {
+      throw ArgumentError(
+        'frame $key: an error record with what is below it, from a render that '
+        'failed',
+      );
     }
     final digest = pixels;
     if (digest != null && image == null) {
@@ -219,6 +227,7 @@ final class FrameRecord {
         tree: r.optionalString('tree'),
         hotspots: r.readOptionalList('hotspots', Hotspot.fromJson),
         after: r.readOptional('after', Hotspot.fromJson),
+        below: r.readOptional('below', Below.fromJson),
       );
     } on ArgumentError catch (e) {
       throw FormatException('$context: ${e.message}');
@@ -286,6 +295,12 @@ final class FrameRecord {
   /// this frame's [FrameKey.afterAxis]: the record refuses any other.
   final Hotspot? after;
 
+  /// What is below the frame's view (DESIGN D25): how far its main scroll view goes on, and
+  /// whether the next page down is a frame of the round. Null on an error frame, whose view is
+  /// not its screen, and in a round packed before 0.5.17, which did not read it; 0, never
+  /// null, when nothing is below.
+  final Below? below;
+
   /// The frame [after] was tapped on, or null for a frame no tap made: in a chain of taps, the
   /// screen after the taps before it ([FrameKey.beforeTap]).
   FrameKey? get before => after == null ? null : key.beforeTap;
@@ -307,5 +322,6 @@ final class FrameRecord {
     if (tree != null) 'tree': tree,
     if (hotspots case final h?) 'hotspots': [for (final s in h) s.toJson()],
     if (after case final a?) 'after': a.toJson(),
+    if (below case final b?) 'below': b.toJson(),
   };
 }

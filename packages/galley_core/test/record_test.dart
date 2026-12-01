@@ -5,6 +5,7 @@ FrameRecord _record({
   FrameStatus status = FrameStatus.rendered,
   List<String> errors = const [],
   Landing? landing,
+  Below? below,
 }) => FrameRecord(
   key: FrameKey({'screen': 'home', 'device': 'pixel-7'}),
   scenario: 'base',
@@ -21,6 +22,7 @@ FrameRecord _record({
   image: 'frames/x.png',
   pixels: _digest,
   tree: 'trees/x.json',
+  below: below,
 );
 
 final _digest = 'ab' * 32;
@@ -97,6 +99,60 @@ void main() {
           reason: field,
         );
       }
+    });
+  });
+
+  group('what is below the fold (DESIGN D25)', () {
+    test('round-trips, captured or not, and nothing below is 0, not absent', () {
+      for (final below in [Below(0), Below(412.5), Below(412.5, captured: true)]) {
+        final back = FrameRecord.fromJson(_record(below: below).toJson(), 'r');
+        expect(back.below, below);
+        expect(back.toJson()['below'], below.toJson());
+      }
+      expect(_record(below: Below(0)).toJson()['below'], {'extent': 0.0, 'captured': false});
+      expect(Below(1).more, isTrue);
+      expect(Below(0).more, isFalse);
+    });
+
+    test('a record packed before 0.5.17 has none, and says it was not read', () {
+      final older = _record().toJson();
+      expect(older, isNot(contains('below')));
+      expect(FrameRecord.fromJson(older, 'r').below, isNull);
+    });
+
+    test('a negative extent, or a next page captured with nothing below, is refused', () {
+      expect(() => Below(-1), throwsArgumentError);
+      expect(() => Below(0, captured: true), throwsArgumentError);
+      expect(
+        () => FrameRecord.fromJson(
+          _record().toJson()..['below'] = {'extent': -2, 'captured': false},
+          'r',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => FrameRecord.fromJson(_record().toJson()..['below'] = {'captured': true}, 'r'),
+        throwsFormatException,
+      );
+      expect(
+        () => FrameRecord.fromJson(_record().toJson()..['below'] = {'extent': 0}, 'r'),
+        throwsFormatException,
+        reason: 'whether the next page was captured is never defaulted',
+      );
+      expect(
+        () => FrameRecord.fromJson(
+          _record().toJson()..['below'] = {'extent': 0, 'captured': true},
+          'r',
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('an error record reads nothing below: its view is not a screen', () {
+      expect(
+        () => _record(status: FrameStatus.error, errors: ['boom'], below: Below(0)),
+        throwsArgumentError,
+      );
     });
   });
 

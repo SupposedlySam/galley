@@ -3,6 +3,7 @@
 library;
 
 export 'src/anchor.dart';
+export 'src/below.dart';
 export 'src/changes.dart';
 export 'src/commit.dart';
 export 'src/device.dart';

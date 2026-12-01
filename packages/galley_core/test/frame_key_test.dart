@@ -75,6 +75,47 @@ void main() {
     });
   });
 
+  group('a page below the fold (DESIGN D25)', () {
+    final opened = FrameKey({'screen': 'home', 'device': 'pixel-7'});
+
+    test('a key with no scroll is page 0, as every round before pages wrote it', () {
+      expect(opened.page, 0);
+      expect(FrameKey.parse('device=pixel-7;screen=home').page, 0);
+    });
+
+    test('onPage sets the page, keeps every other axis, and page 0 drops the axis', () {
+      final two = opened.onPage(2);
+      expect(two[FrameKey.scrollAxis], '2');
+      expect(two.page, 2);
+      expect(two.without(FrameKey.scrollAxis), opened);
+      expect(two.onPage(1).page, 1);
+      expect(two.onPage(0), opened);
+      expect(two.onPage(0).values, isNot(contains(FrameKey.scrollAxis)));
+      // A tap after a page keeps the page: the screen scrolled, then tapped.
+      final tapped = opened.onPage(1).afterTap('a1');
+      expect(
+        [tapped.page, tapped.taps],
+        [
+          1,
+          ['a1'],
+        ],
+      );
+      expect(tapped.beforeTap, opened.onPage(1));
+    });
+
+    test('a page that is not a whole number above 0 is refused', () {
+      expect(() => opened.onPage(-1), throwsArgumentError);
+      for (final bad in ['0', '-1', '01', '1.5', 'one', '']) {
+        expect(
+          () => FrameKey({'screen': 'home', 'scroll': bad}),
+          throwsArgumentError,
+          reason: '"$bad"',
+        );
+      }
+      expect(() => FrameKey.parse('screen=home;scroll=0'), throwsFormatException);
+    });
+  });
+
   for (final bad in [
     '',
     'screen',

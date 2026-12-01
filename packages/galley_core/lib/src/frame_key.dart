@@ -24,6 +24,9 @@ final class FrameKey {
     if (values[afterAxis]?.split(tapSeparator).contains('') ?? false) {
       throw ArgumentError.value(values[afterAxis], 'value of axis "$afterAxis"', _tapsRule);
     }
+    if (values[scrollAxis] case final page? when !_page.hasMatch(page)) {
+      throw ArgumentError.value(page, 'value of axis "$scrollAxis"', _pageRule);
+    }
     final sorted = SplayTreeMap<String, String>.of(values);
     return FrameKey._(UnmodifiableMapView(sorted), _canonical(sorted));
   }
@@ -111,6 +114,29 @@ final class FrameKey {
     final chain => withValue(afterAxis, chain.take(chain.length - 1).join(tapSeparator)),
   };
 
+  /// The axis that says how many pages below the fold a frame shows its screen scrolled
+  /// (DESIGN D25): absent on page 0, the screen as it opens, and a whole number above 0
+  /// otherwise. Set by Galley, never by a host.
+  ///
+  /// A page is scrolled before any tap: `after=a1;scroll=1` is the screen scrolled down a page,
+  /// then tapped. Rejected: a pixel offset as the value, which differs on every device and text
+  /// scale, so one page would be a different key on each and the preview could not keep it as a
+  /// reviewer changes device.
+  static const scrollAxis = 'scroll';
+
+  /// How many pages below the fold this key's screen is scrolled: 0 for none.
+  int get page => switch (values[scrollAxis]) {
+    final n? => int.parse(n),
+    null => 0,
+  };
+
+  /// The key of this key's screen scrolled [page] pages down: every other axis the same, and no
+  /// [scrollAxis] for page 0. Throws an [ArgumentError] for a negative [page].
+  FrameKey onPage(int page) {
+    if (page < 0) throw ArgumentError.value(page, 'page', 'must not be negative');
+    return page == 0 ? without(scrollAxis) : withValue(scrollAxis, '$page');
+  }
+
   /// Whether [id] may be an axis id or a value id: letters, digits, `_`, `-` and `.`.
   ///
   /// `=` and `;` are the canonical form's separators, so they are excluded. So is
@@ -141,6 +167,8 @@ final class FrameKey {
   static final _id = RegExp(r'^[A-Za-z0-9_.\-]+$');
   static const _idRule = 'must be letters, digits, "_", "-" or "."';
   static const _tapsRule = 'is taps joined by "$tapSeparator", and none of them may be empty';
+  static final _page = RegExp(r'^[1-9][0-9]*$');
+  static const _pageRule = 'is a whole number above 0, with no leading 0';
   static const _pairSeparator = ';';
   static const _valueSeparator = '=';
 
