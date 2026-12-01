@@ -1501,9 +1501,34 @@ owner before it was built, and four notes of theirs are answered below.
   frame), taps the hotspot at its middle, and settles as a frame does before the capture. A
   reveal that animates open is caught at its end, not halfway (the owner's note 3). A tap
   whose target is not there, or that throws, makes the frame an error naming it.
-- **Its own taps are recorded and not followed.** Each one's lead is `LeadUnknown("not
-  followed: …")`: an unknown, never nothing (principle 1). Following them would multiply the
-  cost again, and chains of taps (after X, then Y) are not built.
+- **Its own taps are followed, one level (0.5.15).** Until 0.5.15 each one's lead was
+  `LeadUnknown("not followed: …")`. The adopting app's reviewers then met a dialog whose
+  "Don't skip" Galley said it did not know, and a flow that ended one tap deep. Each tap is now
+  followed as D21 follows a screen's, once per screen after that tap
+  (`HotspotExplorer.explore(after:)`): the frame is opened, the tap before is made again, and
+  then this one. It leads to another uri (`LeadsTo`), changes nothing (`StaysHere`), changes
+  the screen to what it was before the tap before (`GoesBack`, `{"same": "before"}`), or
+  changes it to anything else (`ChangesHere`, not captured). "Before" and "nothing" are each
+  judged by both the pixels and the widgets' shape, as `StaysHere` is.
+  - Rejected: recording a tap that closes a dialog as `ChangesHere`. It is true, and it tells a
+    reviewer nothing about where they are. The preview moves back to the frame captured
+    before, and a reviewer can follow the flow both ways.
+  - Measured on the adopting app's round 1 (270 records): its 115 after-frames are 83 screens
+    after a tap, with 595 taps among them, at most 24 on one. The base screens have 313. Each
+    follow is a mount, so a round follows about 2.9 times as many taps as it did. Its time on
+    that app is not measured. `captureAfterTaps: false` turns this off along with the
+    after-frames.
+  - Not done: chains. A tap on a screen after a tap that changes it again is a `ChangesHere`
+    and is not captured. Capturing it would key a frame by two taps, and the cost would
+    multiply once more.
+- **A target is tapped where nothing covers it.** A dialog's barrier is a semantics node,
+  "Dismiss", as large as the screen, and its middle is on the dialog. Tapped there, it read
+  "changes nothing". `HotspotFinder` taps a target at its middle when a hit test there reaches
+  the render object carrying its tap. Otherwise it uses the first of an 8 × 8 grid of points
+  where one does (`TapTarget.at`). Measured: the barrier is on 36 of the adopting app's
+  after-frames.
+  - Not done: the hotspot is still drawn as the whole rect. In the preview, a click on the
+    dialog's text, which a device ignores, is a tap on the barrier.
 - **The host can turn it off** (`GalleyHost.captureAfterTaps`, on by default; the owner's note
   2). On that round it costs +114 frames (+74%). Off, a lead is a plain `ChangesHere`, and the
   canvas says what it shows was not captured, as before 0.5.11. A round planned that way plans
@@ -1566,8 +1591,8 @@ rounds. The owner approved the rule before it was built, and added its second ca
   would not be carried forward.
 - **A mark follows its tap only on the screen it was tapped on** (above). A tap moved to
   another screen, or a screen whose own key changed, leaves the mark `Retired`.
-- **A tap on a screen a tap changed** is not followed (above), and taps that lead to another
-  screen get no after-frame: they land on a frame already.
+- **A tap on a screen a tap changed** is followed, and what it changes is not captured
+  (above). Taps that lead to another screen get no after-frame: they land on a frame already.
 
 ## D24 · A mark can be pinned again (2026-11-30)
 
