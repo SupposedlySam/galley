@@ -1799,3 +1799,44 @@ reviewer just made. The app's owner proposed the shape built here, and chose the
   its uri from elsewhere find no frame of it: only the tap that was captured shows it, said as a
   screen this round did not render.
 - **Past the depth, a tap there is a `LeadsTo` not captured**, said as a screen not rendered.
+
+## D27 · What a round's frames cost is measured (2026-12-01)
+
+On the adopting app, capturing two taps deep (D23) turned a 26-minute round into one that had
+done 32 of 385 cold opens after 30 minutes, and a single cold open took four to five minutes.
+Its owner read that off test timestamps by hand, and suggested two remedies. Neither the
+timestamps nor the remedies could say where the time went: the app's mounts, a screen that never
+settles waited out again on every render through it, or the renders themselves. A remedy
+chosen before that is known may cut the wrong cost, so the cost is measured first.
+
+- **The renderer meters itself** (`CostMeter`, beside `FrameRenderer`): each render and each
+  follow, the real time in `GalleyHost.mount`, each settle that ended, each that ran out the
+  settle budget and froze the screen (a *freeze*), and each capture of the screen. A settle with
+  tickers already stopped pumps once and is a settle, not a freeze. The packer takes the meter's
+  totals before and after each frame, and keeps capture (two renders and the compare) apart from
+  explore (following its taps).
+- **The costs go in `costs.json`, beside the round, and in the summary.** One entry per kept frame,
+  each with its wall time, renders, follows, and the time in mounts, settles, freezes and
+  captures. What is left of the wall time went to taps, scrolls, layout and Galley's own reading.
+  The summary says the round's total, the share spent waiting out frozen screens, and the five
+  costliest frames.
+  - Rejected: a figure per frame in its record. Wall time differs on every run, and a round is
+    compared on its records, so every frame would read as changed on every visit. A stored round
+    reads only the files its index lists, so `costs.json` is ignored by everything that compares.
+- **Measured here, before choosing a remedy:** on a plain screen with a spinner, one freeze costs
+  about 11 ms warm (about 100 pumps of 100 ms of fake time, each paying semantics, compositing,
+  painting and layout). That is far too little to make a four-minute cold open by itself, so the
+  app's own costs per pump, or its mounts, must be most of it. The figures from the app decide.
+- **Remedies rejected while the costs are unknown:**
+  - **Not following taps on a frozen frame.** It would leave every lead there unknown, and an
+    unknown is never nothing; a frozen screen's taps are as much the app as any other.
+  - **A shorter settle budget.** A screen that settles in 9 s would freeze instead, and its pixels
+    would change.
+  - **Doubling the step as the wait goes on** (about 17 times fewer pumps). Fake time would jump
+    over an app's own timers (a toast hiding at 3 s), so a frame that settles today could change.
+
+### Not done
+- **No remedy yet.** One is chosen from the adopting app's `costs.json`, and recorded here.
+- **The costs are wall time on whatever else the machine was doing.** The freeze share is a
+  ratio, so it says more under load than the seconds do; neither is a benchmark.
+- **The canvas does not show costs.** They are for whoever packs the round, not for reviewers.

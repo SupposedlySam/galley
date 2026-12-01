@@ -225,6 +225,12 @@ to show when mounted at its uri. A host names it with `opensByTapOnly` and leave
 every scenario: each tap that goes there, within `afterTapDepth`, is captured as the screen after
 the tap, landing at that uri, with its own taps followed (DESIGN D26).
 
+`GALLEY_OUT` also gets `costs.json`: what each frame cost in wall time, rendering it twice apart
+from following its taps, split into the app's mounts, settles, screens that never settled and
+were waited out to the 10 s budget, and captures. The summary says the round's total, the share
+spent waiting out screens that never settled, and the five costliest frames (DESIGN D27). Nothing
+compares it, so it never makes a frame read as changed.
+
 Galley picks the frames itself. Each screen is shown on the reference value of every axis, and
 then pairwise cover adds frames until every pair of values from two axes meets somewhere, with
 the screen counted as an axis (DESIGN D9).
