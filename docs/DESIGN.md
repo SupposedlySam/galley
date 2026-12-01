@@ -1515,9 +1515,12 @@ owner before it was built, and four notes of theirs are answered below.
     before, and a reviewer can follow the flow both ways.
   - Measured on the adopting app's round 1 (270 records): its 115 after-frames are 83 screens
     after a tap, with 595 taps among them, at most 24 on one. The base screens have 313. Each
-    follow is a mount, so a round follows about 2.9 times as many taps as it did. Its time on
-    that app is not measured. `captureAfterTaps: false` turns this off along with the
-    after-frames.
+    follow is a mount, so a round follows about 2.9 times as many taps as it did. Measured by
+    the app's owner on a later tree (307 frames, 132 after a tap; one run each, on one
+    machine): the round took 510.7 s against 219.7 s on 0.5.14, so 877 follows cost 291 s,
+    about 0.33 s each. Of the 877, which were all unknown before: 462 change the screen again
+    (chains, not captured), 236 lead to a route, 98 change nothing and 81 go back. Its owner
+    kept it on. `captureAfterTaps: false` turns this off along with the after-frames.
   - Not done: chains. A tap on a screen after a tap that changes it again is a `ChangesHere`
     and is not captured. Capturing it would key a frame by two taps, and the cost would
     multiply once more.
