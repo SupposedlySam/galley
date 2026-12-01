@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:galley_core/galley_core.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'board.dart';
@@ -12,6 +13,7 @@ import 'hotspot_layer.dart';
 import 'preview_model.dart';
 import 'side_panel.dart';
 import 'toolbar.dart';
+import 'wheel_pager.dart';
 
 /// The preview: one frame at a time, as large as fits, clicked through as the app is used, with
 /// its variations beside it (DESIGN D21).
@@ -58,7 +60,10 @@ class PreviewView extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
-                child: _Stage(model: model, view: view, shown: shown, session: session),
+                child: _WheelPaging(
+                  session: session,
+                  child: _Stage(model: model, view: view, shown: shown, session: session),
+                ),
               ),
               const VerticalDivider(width: 1),
               SizedBox(
@@ -194,6 +199,10 @@ class _Stage extends StatelessWidget {
 
   static const _margin = 24.0;
 
+  /// The room kept above the frame and below it for the fold's strips ([_FoldStrip]), whether a
+  /// frame has one or not: kept, as the notes' band is, so the phone does not jump between pages.
+  static const _strip = 36.0;
+
   @override
   Widget build(BuildContext context) {
     final frame = session.current;
@@ -276,7 +285,10 @@ class _Stage extends StatelessWidget {
       0.05,
       math.min(
         1.0,
-        math.min((size.width - 2 * _margin) / tileW, (size.height - 2 * _margin) / tileH),
+        math.min(
+          (size.width - 2 * _margin) / tileW,
+          (size.height - 2 * (_margin + _strip)) / tileH,
+        ),
       ),
     );
     final left = (size.width - tileW * s) / 2, top = (size.height - tileH * s) / 2;
@@ -317,6 +329,19 @@ class _Stage extends StatelessWidget {
             ),
           ),
         ),
+        // The fold, beside the frame and not over it: a strip laid over the screen hid what a
+        // reviewer would comment on, and the hotspots under it.
+        if (session.previousPageFrame != null)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: top - _strip,
+            height: _strip,
+            child: _FoldStrip.up(onPressed: session.previousPage),
+          ),
+        if (_FoldStrip.below(record.below, session.nextPageFrame, session.nextPage)
+            case final strip?)
+          Positioned(left: 0, right: 0, top: top + tileH * s, height: _strip, child: strip),
         if (draft != null && draft.frame == record.key)
           Builder(
             builder: (context) {
@@ -376,6 +401,88 @@ class _Stage extends StatelessWidget {
       'Galley does not know what ${_named(hotspot)} does ($reason).',
     StayedPut(lead: LeadsTo()) => null,
   };
+}
+
+/// The mouse wheel over the preview, moving a page at a time ([WheelPager], DESIGN D25).
+class _WheelPaging extends StatefulWidget {
+  const _WheelPaging({required this.session, required this.child});
+
+  final PreviewSession session;
+  final Widget child;
+
+  @override
+  State<_WheelPaging> createState() => _WheelPagingState();
+}
+
+class _WheelPagingState extends State<_WheelPaging> {
+  final _pager = WheelPager();
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerSignal: (event) {
+      if (event is! PointerScrollEvent) return;
+      switch (_pager.feed(event.scrollDelta.dy, event.timeStamp)) {
+        case 1:
+          widget.session.nextPage();
+        case -1:
+          widget.session.previousPage();
+      }
+    },
+    child: widget.child,
+  );
+}
+
+/// A strip at the fold of the frame shown (DESIGN D25): at its foot when there is more below,
+/// and at its head when it is a page below another.
+///
+/// Where the round captured the page below, the strip moves to it. Where it did not, the strip
+/// says so, and how far the screen goes on: a screen cut at the fold must not pass for one that
+/// ends there.
+class _FoldStrip extends StatelessWidget {
+  const _FoldStrip._({super.key, required this.child});
+
+  /// The strip at the head of a page, moving up to the one above it.
+  _FoldStrip.up({required VoidCallback onPressed})
+    : this._(
+        key: const ValueKey('preview back up'),
+        child: TextButton.icon(
+          onPressed: onPressed,
+          icon: const Icon(Icons.arrow_upward, size: 16),
+          label: const Text('Back up'),
+        ),
+      );
+
+  /// The strip at the foot of a frame [below] says has more below, or null when it has none
+  /// or the round measured none (one packed before 0.5.17). With [next], the page below, it
+  /// moves there by [onNext]; without, it says that page was not captured.
+  static _FoldStrip? below(Below? below, RoundFrame? next, VoidCallback onNext) {
+    if (below == null || !below.more) return null;
+    if (next != null) {
+      return _FoldStrip._(
+        key: const ValueKey('preview more below'),
+        child: TextButton.icon(
+          onPressed: onNext,
+          icon: const Icon(Icons.arrow_downward, size: 16),
+          label: const Text('More below'),
+        ),
+      );
+    }
+    return _FoldStrip._(
+      key: const ValueKey('preview not captured below'),
+      child: Tooltip(
+        message: "How many pages are captured is set by the app's GalleyHost.scrollPages.",
+        child: Text(
+          'About ${below.extent.round()} pt more below, which this round did not capture.',
+          style: const TextStyle(fontSize: 13, color: Color(0xFF5F5F5F)),
+        ),
+      ),
+    );
+  }
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Center(child: child);
 }
 
 /// [hotspot] by its name ([tapName]), or "this", the one under the reviewer's cursor, when it

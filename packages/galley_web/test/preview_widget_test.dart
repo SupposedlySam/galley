@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:galley_core/galley_core.dart';
@@ -869,6 +870,115 @@ void main() {
       await tester.pump();
       expect(find.byType(PreviewView), findsNothing);
       expect(address.uri, page);
+    });
+  });
+
+  group('a page below the fold (DESIGN D25)', () {
+    // A long home on the Pixel 7, captured two pages down, the second with more below it not
+    // captured; on the small phone, one page, and nothing measured below it (a round packed
+    // before 0.5.17).
+    FrameKey long({int page = 0, DeviceProfile? on}) =>
+        keyOf('home', on ?? pixel7, more: {if (page > 0) FrameKey.scrollAxis: '$page'});
+    FakeGalley api() => FakeGalley(
+      files: roundFiles(
+        [long(page: 1), long(), long(on: small), keyOf('settings', pixel7)],
+        below: {
+          long(): Below(1200, captured: true),
+          long(page: 1): Below(504.4),
+          keyOf('settings', pixel7): Below(0),
+        },
+      ),
+    );
+    Finder strip(String which) => find.byKey(ValueKey('preview $which'));
+    String name(WidgetTester tester) =>
+        tester.widget<Text>(find.byKey(const ValueKey('preview name'))).data!;
+
+    testWidgets('a strip at the foot moves down, one at the head moves back up, and the last '
+        'says what it did not capture', (tester) async {
+      await pumpCanvas(tester, api());
+      await preview(tester, long());
+      expect(strip('more below'), findsOneWidget);
+      expect(strip('back up'), findsNothing, reason: 'the first page: nothing above');
+      expect(strip('not captured below'), findsNothing);
+      // Beside the frame, not over it: nothing of the phone is hidden.
+      final frame = tester.getRect(find.byType(FrameTile));
+      expect(tester.getRect(strip('more below')).top, greaterThanOrEqualTo(frame.bottom));
+      // And within the window: the room for it is kept, not taken from below the stage. The
+      // window is short enough here that the frame's height sets its scale.
+      expect(
+        tester.getRect(strip('more below')).bottom,
+        lessThanOrEqualTo(tester.view.physicalSize.height),
+      );
+
+      await tester.tap(strip('more below'));
+      await tester.pump();
+      expect(shownKey(tester), long(page: 1));
+      expect(name(tester), startsWith('home · base · scrolled down 1 page'));
+      expect(strip('more below'), findsNothing);
+      expect(tester.getRect(strip('back up')).bottom, lessThanOrEqualTo(frame.top));
+      expect(
+        find.descendant(of: strip('not captured below'), matching: find.byType(Text)),
+        findsOneWidget,
+      );
+      expect(
+        find.text('About 504 pt more below, which this round did not capture.'),
+        findsOneWidget,
+      );
+      // The phone stays where it was: the strips' room is kept on every page.
+      expect(tester.getRect(find.byType(FrameTile)), frame);
+
+      await tester.tap(strip('back up'));
+      await tester.pump();
+      expect(shownKey(tester), long());
+      expect(
+        tester.widget<IconButton>(find.byKey(const ValueKey('preview back'))).onPressed,
+        isNull,
+        reason: 'a page moved is not a step back',
+      );
+    });
+
+    testWidgets('a frame that ends at the fold, or measured nothing below, has no strip', (
+      tester,
+    ) async {
+      await pumpCanvas(tester, api());
+      for (final key in [keyOf('settings', pixel7), long(on: small)]) {
+        await preview(tester, key);
+        expect(shownKey(tester), key);
+        expect(strip('more below'), findsNothing, reason: '$key');
+        expect(strip('not captured below'), findsNothing, reason: '$key');
+        expect(strip('back up'), findsNothing, reason: '$key');
+        await tester.tap(find.byKey(const ValueKey('preview close')));
+        await tester.pump();
+      }
+    });
+
+    testWidgets('the wheel moves a page at a time, and so do Page Down and Page Up', (
+      tester,
+    ) async {
+      await pumpCanvas(tester, api());
+      await preview(tester, long());
+      final pointer = TestPointer(1, PointerDeviceKind.mouse);
+      pointer.hover(tester.getCenter(find.byType(FrameTile)));
+      Future<void> wheel(double dy, int ms) async {
+        await tester.sendEventToBinding(
+          pointer.scroll(Offset(0, dy), timeStamp: Duration(milliseconds: ms)),
+        );
+        await tester.pump();
+      }
+
+      await wheel(100, 0);
+      expect(shownKey(tester), long(page: 1));
+      await wheel(100, 1000);
+      expect(shownKey(tester), long(page: 1), reason: 'the last page captured');
+      await wheel(-100, 2000);
+      expect(shownKey(tester), long());
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      await tester.pump();
+      expect(shownKey(tester), long(page: 1));
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+      await tester.pump();
+      expect(shownKey(tester), long());
     });
   });
 }

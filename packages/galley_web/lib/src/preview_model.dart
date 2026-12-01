@@ -26,6 +26,12 @@ import 'package:material_ui/material_ui.dart';
 /// the menu open there, or on the nearest device that has it, said in [differs]. The screen's
 /// own state outranks it: a state the tap was never captured in shows as itself.
 ///
+/// A page below the fold ([FrameKey.scrollAxis], DESIGN D25) is the same kind: reached by
+/// [nextPage] and [previousPage], as a user scrolls, never offered in [axes], and kept where the
+/// round has it when a variation is chosen. It outranks the tap, since a tap's frame is on the
+/// page it was tapped on. Moving a page is not remembered for [back]: a reviewer who scrolls
+/// and steps back goes to the screen before, as a user's back button does, not up the page.
+///
 /// Pure, with no widgets: the page draws it and a test drives it.
 final class PreviewSession extends ChangeNotifier {
   /// A preview of [frames], round [n], opened on [start].
@@ -51,7 +57,11 @@ final class PreviewSession extends ChangeNotifier {
   /// The axes that belong to a screen ([PreviewSession]): its state, and its variant.
   static const local = ['scenario', 'variant'];
 
-  /// The order the nearest frame is looked for in, after [local]: what changes a screen most
+  /// The screen's own axes in the order they outrank one another: its state and variant, then
+  /// its page, then the tap, made on that page.
+  static const _stateOrder = [...local, FrameKey.scrollAxis, FrameKey.afterAxis];
+
+  /// The order the nearest frame is looked for in, after [_stateOrder]: what changes a screen most
   /// first. A frame on the asked-for device at the wrong text scale is nearer than one at the
   /// asked-for scale on another device. Axes the app adds come after these, by name.
   static const _globalOrder = ['device', 'platform', 'text-scale', 'brightness', 'locale'];
@@ -67,8 +77,8 @@ final class PreviewSession extends ChangeNotifier {
   /// The axes whose value in [current] is not the one asked for, each with the value asked
   /// for: empty when the frame is exactly what was asked.
   ///
-  /// Never the tap a frame was captured after ([FrameKey.afterAxis]): the one asked for is
-  /// always the one shown ([_show]).
+  /// Never the tap a frame was captured after ([FrameKey.afterAxis]), nor its page: the one
+  /// asked for is always the one shown ([_show]).
   Map<String, String> get differs => {
     for (final MapEntry(:key, :value) in _wanted.entries)
       if (_current.record.key.values[key] != value) key: value,
@@ -91,12 +101,13 @@ final class PreviewSession extends ChangeNotifier {
 
   /// The axes other than the screen that the round's frames take more than one value on, in
   /// the order [local] then the nearest-frame order: what a reviewer can change. Not the tap
-  /// a frame was captured after, which is reached by tapping ([follow]).
+  /// a frame was captured after, which is reached by tapping ([follow]), nor its page, reached
+  /// by scrolling ([nextPage]).
   List<String> get axes {
     final values = <String, Set<String>>{};
     for (final f in frames) {
       for (final MapEntry(:key, :value) in f.record.key.values.entries) {
-        if (key != FrameKey.screenAxis && key != FrameKey.afterAxis) {
+        if (!_reached.contains(key)) {
           (values[key] ??= {}).add(value);
         }
       }
@@ -106,6 +117,10 @@ final class PreviewSession extends ChangeNotifier {
         if (value.length > 1) key,
     ]);
   }
+
+  /// The axes a reviewer reaches by using the screen, not by choosing: its id, its page and the
+  /// taps it was captured after.
+  static const _reached = {FrameKey.screenAxis, FrameKey.scrollAxis, FrameKey.afterAxis};
 
   /// Whether [axis] belongs to a screen, or to the reviewer ([PreviewSession]).
   static bool isLocal(String axis) => local.contains(axis);
@@ -190,6 +205,31 @@ final class PreviewSession extends ChangeNotifier {
     return Moved(_current);
   }
 
+  /// The frame of the page below [current], when the round captured it: null on the last page
+  /// captured, and on a frame after a tap, whose page below is never captured (DESIGN D25).
+  RoundFrame? get nextPageFrame => _byKey[_current.record.key.onPage(_current.record.key.page + 1)];
+
+  /// The frame of the page above [current]: null on the first page, and on a frame after a tap,
+  /// whose page above is the frame it was tapped on with the tap not made.
+  RoundFrame? get previousPageFrame => switch (_current.record.key.page) {
+    0 => null,
+    final page => _byKey[_current.record.key.onPage(page - 1)],
+  };
+
+  /// Moves to the page below, as a user scrolls down. Returns false, changing nothing, when the
+  /// round has none ([nextPageFrame]).
+  bool nextPage() => _scrollTo(nextPageFrame);
+
+  /// Moves to the page above, as a user scrolls up. Returns false, changing nothing, when the
+  /// round has none ([previousPageFrame]).
+  bool previousPage() => _scrollTo(previousPageFrame);
+
+  bool _scrollTo(RoundFrame? page) {
+    if (page == null) return false;
+    _show(page, remember: false);
+    return true;
+  }
+
   /// Whether there is a step to go [back] to.
   bool get canGoBack => _history.isNotEmpty;
 
@@ -201,8 +241,9 @@ final class PreviewSession extends ChangeNotifier {
     for (final axis in local) {
       if (previous.record.key.values[axis] case final v?) _wanted[axis] = v;
     }
-    // The tap it showed, or none: the screen as the app opened it is not the screen after a tap.
-    _askTapOf(previous);
+    // The page and the tap it showed, or none: the screen as the app opened it is neither
+    // scrolled nor tapped.
+    _askStateOf(previous);
     _notKept = const {};
     _show(_nearest(_screenOf(previous))!, remember: false);
   }
@@ -251,28 +292,32 @@ final class PreviewSession extends ChangeNotifier {
     if (remember && f != _current) _history.add(_current);
     _current = f;
     _stayed = null;
-    // The tap shown is the one asked for from here on, and none when none is shown: it is
-    // never asked for where it is not ([differs]).
-    _askTapOf(f);
+    // The page and the tap shown are the ones asked for from here on, and none when none is
+    // shown: neither is asked for where it is not ([differs]).
+    _askStateOf(f);
     notifyListeners();
   }
 
-  /// Asks for the tap [f] was captured after, or for none when it was not.
-  void _askTapOf(RoundFrame f) {
-    if (f.record.key.values[FrameKey.afterAxis] case final after?) {
-      _wanted[FrameKey.afterAxis] = after;
-    } else {
-      _wanted.remove(FrameKey.afterAxis);
+  /// Asks for the page [f] is on and the tap it was captured after, or for none of either when
+  /// it has none.
+  void _askStateOf(RoundFrame f) {
+    for (final axis in const [FrameKey.scrollAxis, FrameKey.afterAxis]) {
+      if (f.record.key.values[axis] case final value?) {
+        _wanted[axis] = value;
+      } else {
+        _wanted.remove(axis);
+      }
     }
   }
 
   /// The frame of [screen] nearest to [_wanted]: the one matching the most important axes, in
-  /// [local], then the tap, then nearest-frame order, and among equals the first in the round.
+  /// [local], then the page, then the tap, then nearest-frame order, and among equals the first
+  /// in the round.
   ///
-  /// The tap is scored when none is asked for too, so the screen as the app opens it is
-  /// nearer than one a tap changed, whatever the round's order.
+  /// The page and the tap are scored when none is asked for too, so the screen as the app opens
+  /// it is nearer than one scrolled or a tap changed, whatever the round's order.
   RoundFrame? _nearest(String screen) {
-    final order = _ordered({..._wanted.keys, FrameKey.afterAxis}.toList());
+    final order = _ordered({..._wanted.keys, FrameKey.scrollAxis, FrameKey.afterAxis}.toList());
     RoundFrame? best;
     List<bool>? bestScore;
     for (final f in _onScreen(screen)) {
@@ -297,8 +342,11 @@ final class PreviewSession extends ChangeNotifier {
   String? _screenAt(Uri uri) {
     String? found;
     for (final f in frames) {
-      // A frame captured after a tap is not where a tap to its screen lands (DESIGN D23).
-      if (f.record.after != null || !LandedAt(f.record.uri).isAt(uri)) continue;
+      // A frame captured after a tap is not where a tap to its screen lands (DESIGN D23), nor
+      // one scrolled down: a screen opens at its top (DESIGN D25).
+      if (f.record.after != null || f.record.key.page != 0 || !LandedAt(f.record.uri).isAt(uri)) {
+        continue;
+      }
       final screen = _screenOf(f);
       if (f.record.key.values['scenario'] == _wanted['scenario']) return screen;
       found ??= screen;
@@ -315,10 +363,10 @@ final class PreviewSession extends ChangeNotifier {
 
   static List<String> _ordered(List<String> axes) {
     int rank(String a) {
-      final l = [...local, FrameKey.afterAxis].indexOf(a);
+      final l = _stateOrder.indexOf(a);
       if (l >= 0) return l;
       final g = _globalOrder.indexOf(a);
-      return g >= 0 ? local.length + 1 + g : local.length + 1 + _globalOrder.length;
+      return _stateOrder.length + (g >= 0 ? g : _globalOrder.length);
     }
 
     return axes..sort((a, b) {

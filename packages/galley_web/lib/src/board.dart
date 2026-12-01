@@ -154,14 +154,18 @@ final class Board {
   ].join(' · ');
 
   /// The column [key]'s frame is in, by id: what groups it.
-  static String _stateOf(FrameKey key) =>
-      [?key.values['screen'], ?key.values['scenario'], ?key.values[FrameKey.afterAxis]].join(' · ');
+  static String _stateOf(FrameKey key) => [
+    ?key.values['screen'],
+    ?key.values['scenario'],
+    ?key.values[FrameKey.scrollAxis],
+    ?key.values[FrameKey.afterAxis],
+  ].join(' · ');
 
   /// Every frame on the board, by key: what names the taps a frame was captured after.
   final Map<FrameKey, FrameRecord> _records;
 
-  /// The column's heading: the screen as the reviewer knows it, then the scenario, then the
-  /// taps it was captured after ([tapsName]).
+  /// The column's heading: the screen as the reviewer knows it, then the scenario, then how far
+  /// down it is ([pageName]), then the taps it was captured after ([tapsName]).
   static String _stateName(
     FrameKey key,
     FrameRecord? record,
@@ -169,6 +173,7 @@ final class Board {
   ) => [
     if (key.values['screen'] case final id?) record == null ? id : screenName(record),
     ?key.values['scenario'],
+    if (key.page > 0) pageName(key.page),
     if (key.taps.isNotEmpty) 'after tapping ${tapsName(key, recordOf)}',
   ].join(' · ');
 
@@ -235,8 +240,16 @@ final class Board {
 
   static const _deviceAxis = 'device';
 
-  static const _stateAxes = {'screen', 'scenario', FrameKey.afterAxis};
+  // The page is a state, as the tap is (DESIGN D25): a column of its own, named in its heading,
+  // and never a caption's variation.
+  static const _stateAxes = {'screen', 'scenario', FrameKey.scrollAxis, FrameKey.afterAxis};
 }
+
+/// How far down [page] is, as a reviewer reads it: `scrolled down 1 page` (DESIGN D25).
+///
+/// By pages, not pixels: a page is what the reviewer moved by, and the same page is a
+/// different number of pixels on each device.
+String pageName(int page) => 'scrolled down $page ${page == 1 ? 'page' : 'pages'}';
 
 /// The taps [key] was captured after ([FrameKey.taps]), first to last, as a reviewer knows
 /// them: `“Menu”, then “Oat”` (DESIGN D23).

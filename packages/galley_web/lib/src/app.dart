@@ -35,6 +35,15 @@ class GalleyCanvasApp extends StatelessWidget {
 Widget galleyApp(Widget home) => MaterialApp(
   title: 'Galley',
   debugShowCheckedModeBanner: false,
+  // Page Down and Page Up are the canvas's: in the preview they move a page below the fold
+  // (DESIGN D25, [_CanvasPageState._key]). Flutter's own binding for them scrolls the
+  // primary scroll view as well, and the preview has several: it threw, and on the web it
+  // would have scrolled the side panel under the reviewer as the page moved.
+  shortcuts: {
+    ...WidgetsApp.defaultShortcuts,
+    const SingleActivator(LogicalKeyboardKey.pageDown): const DoNothingAndStopPropagationIntent(),
+    const SingleActivator(LogicalKeyboardKey.pageUp): const DoNothingAndStopPropagationIntent(),
+  },
   // Roboto is bundled (fonts/), not fetched: the canvas loads nothing from outside the
   // machine it is served from (DESIGN D14), and on the web Flutter otherwise fetches Roboto
   // from Google's font CDN when a page first draws text.
@@ -202,7 +211,8 @@ class _CanvasPageState extends State<CanvasPage> {
   /// The canvas's shortcuts (DESIGN D20), Figma's where Figma has one: `V` and `C` for the
   /// tools, `Shift+C` for the pins, `Shift+1` to fit, `Shift+0` for 100%, `+` and `-` to zoom,
   /// `P` to preview the frame in the middle of the view (or the comment's open), and `Esc` to
-  /// back out one step. Returns whether the key was the canvas's.
+  /// back out one step. In the preview, `Page Down` and `Page Up` move a page below the fold
+  /// (DESIGN D25). Returns whether the key was the canvas's.
   bool _key(KeyEvent event) {
     if (event is! KeyDownEvent || !mounted) return false;
     final state = widget.model.state;
@@ -224,6 +234,10 @@ class _CanvasPageState extends State<CanvasPage> {
     } else if (physical == PhysicalKeyboardKey.keyP && !shift && !previewing) {
       final at = _previewFrom(state);
       act = at == null ? null : () => _openPreview(at);
+    } else if (key == LogicalKeyboardKey.pageDown && previewing) {
+      act = () => _previewOf(state)!.nextPage();
+    } else if (key == LogicalKeyboardKey.pageUp && previewing) {
+      act = () => _previewOf(state)!.previousPage();
     } else if (physical == PhysicalKeyboardKey.digit1 && shift) {
       act = board?.fit;
     } else if (physical == PhysicalKeyboardKey.digit0 && shift) {

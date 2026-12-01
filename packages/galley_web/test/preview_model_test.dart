@@ -499,4 +499,122 @@ void main() {
       expect(p.current.record.key, home(on: small, tapped: menu));
     });
   });
+
+  group('a page below the fold (DESIGN D25)', () {
+    // A long home: three pages on the Pixel 7 and two on the small phone, each captured as far
+    // as the host asked; on the Pixel 7's second page, a tap that opens a panel, captured. The
+    // pages are listed before the first, so no test passes by the round's order alone.
+    final open = Hotspot(
+      id: 'lib/x.dart:7:7#0',
+      rect: const LogicalRect(0, 0, 10, 10),
+      label: 'Open',
+      leads: ChangesHere.captured('aaaa000011112222'),
+    );
+    FrameKey home({int page = 0, DeviceProfile? on, Hotspot? tapped}) => keyOf(
+      'home',
+      on ?? pixel7,
+      more: {
+        if (page > 0) FrameKey.scrollAxis: '$page',
+        if (tapped != null) FrameKey.afterAxis: (tapped.leads as ChangesHere).after!,
+      },
+    );
+    RoundFrame page(int n, DeviceProfile on, {Hotspot? tapped}) {
+      final key = home(page: n, on: on, tapped: tapped);
+      return RoundFrame(recordOf(key, on, after: tapped), null);
+    }
+
+    List<RoundFrame> round() => [
+      page(2, pixel7),
+      page(1, pixel7, tapped: open),
+      page(1, pixel7),
+      page(1, small),
+      page(0, pixel7),
+      page(0, small),
+      frameOf('settings', pixel7),
+      frameOf('settings', small),
+    ];
+
+    test('moves a page down and up, and stops at either end of what was captured', () {
+      final p = PreviewSession(1, round(), home());
+      expect(p.previousPageFrame, isNull);
+      expect(p.previousPage(), isFalse);
+      expect(p.current.record.key, home());
+
+      expect(p.nextPage(), isTrue);
+      expect(p.current.record.key, home(page: 1));
+      expect(p.nextPage(), isTrue);
+      expect(p.current.record.key, home(page: 2));
+      expect(p.nextPageFrame, isNull);
+      expect(p.nextPage(), isFalse, reason: 'the last page captured');
+      expect(p.current.record.key, home(page: 2));
+
+      expect(p.previousPage(), isTrue);
+      expect(p.current.record.key, home(page: 1));
+      expect(p.differs, isEmpty);
+      expect(p.notKept, isEmpty);
+    });
+
+    test('a page moved is not a step back: back goes to the screen before', () {
+      final p = PreviewSession(1, round(), keyOf('settings', pixel7));
+      p.follow(to('/home'));
+      p.nextPage();
+      p.nextPage();
+      expect(p.canGoBack, isTrue);
+      p.back();
+      expect(p.current.record.key, keyOf('settings', pixel7));
+      expect(p.canGoBack, isFalse);
+    });
+
+    test('a tap on a page moves to the screen after it on that page, and back returns there', () {
+      final p = PreviewSession(1, round(), home());
+      p.nextPage();
+      expect(p.follow(open), isA<Moved>());
+      expect(p.current.record.key, home(page: 1, tapped: open));
+      // Its own page below and above were never captured: the frame tapped is not a page.
+      expect(p.nextPageFrame, isNull);
+      expect(p.previousPageFrame, isNull);
+      p.back();
+      expect(p.current.record.key, home(page: 1));
+    });
+
+    test('a device chosen keeps the page where the round has it, and says where not', () {
+      final p = PreviewSession(1, round(), home());
+      p.nextPage();
+      p.choose('device', small.id);
+      expect(p.current.record.key, home(page: 1, on: small));
+      expect(p.differs, isEmpty);
+
+      // The small phone has no third page: the page outranks the device, as a tap does.
+      p.choose('device', pixel7.id);
+      p.nextPage();
+      p.choose('device', small.id);
+      expect(p.current.record.key, home(page: 2));
+      expect(p.differs, {'device': small.id});
+    });
+
+    test('a screen opens at its top, though its pages come first in the round', () {
+      final p = PreviewSession(1, round(), keyOf('settings', small));
+      expect(p.follow(to('/home')), isA<Moved>());
+      expect(p.current.record.key, home(on: small));
+      // And from a page of another screen, the one moved to opens at its top too.
+      final q = PreviewSession(1, [...round(), frameOf('settings', pixel7)], home(page: 2));
+      q.follow(to('/settings'));
+      expect(q.current.record.key, keyOf('settings', pixel7));
+      expect(q.wanted, isNot(contains(FrameKey.scrollAxis)));
+    });
+
+    test('is not a variation to choose', () {
+      final p = PreviewSession(1, round(), home());
+      expect(p.axes, ['device']);
+      expect(p.axes, isNot(contains(FrameKey.scrollAxis)));
+    });
+
+    test('a link opens on a page, and asks for it', () {
+      final p = PreviewSession(1, round(), keyOf('settings', pixel7));
+      expect(p.show(home(page: 2)), isTrue);
+      expect(p.wanted[FrameKey.scrollAxis], '2');
+      expect(p.previousPage(), isTrue);
+      expect(p.current.record.key, home(page: 1));
+    });
+  });
 }

@@ -231,6 +231,64 @@ void main() {
     });
   });
 
+  group('a page below the fold (DESIGN D25)', () {
+    final open = Hotspot(
+      id: 'lib/x.dart:7:7#0',
+      rect: const LogicalRect(0, 0, 10, 10),
+      label: 'Open',
+      leads: ChangesHere.captured('aaaa000011112222'),
+    );
+    RoundFrame page(int n, DeviceProfile on, {Hotspot? tapped}) => frameOf(
+      'home',
+      on,
+      more: {
+        if (n > 0) FrameKey.scrollAxis: '$n',
+        if (tapped != null) FrameKey.afterAxis: (tapped.leads as ChangesHere).after!,
+      },
+      after: tapped,
+    );
+    // As the packer writes them: each page, then the screens after its taps.
+    final board = Board.of([
+      page(0, pixel7),
+      page(1, pixel7),
+      page(1, pixel7, tapped: open),
+      page(2, pixel7),
+      page(0, small),
+      page(1, small),
+    ]);
+
+    test('is a column of its own after its screen, headed with how far down, by pages', () {
+      expect(
+        [for (final c in board.rows.single.columns) c.state],
+        [
+          'home · base',
+          'home · base · scrolled down 1 page',
+          'home · base · scrolled down 1 page · after tapping \u201cOpen\u201d',
+          'home · base · scrolled down 2 pages',
+        ],
+      );
+      expect(
+        [for (final t in board.rows.single.columns[1].tiles) t.frame.record.key],
+        [page(1, pixel7).record.key, page(1, small).record.key],
+      );
+    });
+
+    test('is never a caption, and is named with its page before its tap', () {
+      expect(board.varying, ['device']);
+      expect(board.rows.single.columns[1].tiles.map((t) => t.caption), ['Pixel 7', 'Small phone']);
+      expect(
+        board.nameOf(page(1, pixel7, tapped: open).record.key),
+        'home · base · scrolled down 1 page · after tapping \u201cOpen\u201d · pixel-7',
+      );
+      expect(board.nameOf(page(0, pixel7).record.key), 'home · base · pixel-7');
+    });
+
+    test('names a page by pages, one or many', () {
+      expect(pageName(1), 'scrolled down 1 page');
+      expect(pageName(3), 'scrolled down 3 pages');
+    });
+  });
+
   group('start', () {
     final menu = Hotspot(
       id: 'm',
