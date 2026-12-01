@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.14
+
+- The recorder records the part of each widget its ancestors' clips leave, from the render
+  tree's `describeApproximatePaintClip` (DESIGN D6). `Clip.none` clips nothing.
+
 ## 0.5.13
 
 No change; released with 0.5.13.

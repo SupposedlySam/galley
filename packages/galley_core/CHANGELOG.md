@@ -4,6 +4,17 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.14
+
+- A widget its ancestors clip has its `visible` part, the clip of its rect, in `WidgetNode`
+  (absent when nothing clips it). `allAt`, `deepestAt` and `deepestContaining` find a widget only
+  where it is seen, so a click on a bar over a scroll view's clipped content finds the bar
+  (DESIGN D6). Pins and re-anchoring still use the whole rect.
+- `shortLabel` names a widget by the first line of its label with words on it, cut at
+  `labelLength` (60) characters: a card's merged semantics label ran to 15 lines.
+- `Hotspot.does` says what a tap does on its own, and `described` reads "label — does", with an
+  unknown's reason in brackets, so a reason with its own colon no longer stacks colons.
+
 ## 0.5.13
 
 - A mark can be pinned again (DESIGN D24). `Repinned` is an event that records the round, the

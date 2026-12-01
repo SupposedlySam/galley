@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.14
+
+- `galley tried` lists each tap on one line, a long or many-line label by its first line.
+- The canvas is pinned to 0.5.14's build. A click finds the widget the reader sees, not one
+  clipped under it. P opens the preview on the start frame when no frame is looked at. A hotspot's
+  tooltip is two lines and at most 320 px wide. A tap that did not move the preview is said in a
+  band above the frame, not in a snackbar over it (DESIGN D21).
+
 ## 0.5.13
 
 - A mark pinned again through `galley serve` is judged against the directory's rounds, listed
