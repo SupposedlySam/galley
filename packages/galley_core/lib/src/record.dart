@@ -286,8 +286,9 @@ final class FrameRecord {
   /// this frame's [FrameKey.afterAxis]: the record refuses any other.
   final Hotspot? after;
 
-  /// The frame [after] was tapped on, or null for a frame no tap made.
-  FrameKey? get before => after == null ? null : key.without(FrameKey.afterAxis);
+  /// The frame [after] was tapped on, or null for a frame no tap made: in a chain of taps, the
+  /// screen after the taps before it ([FrameKey.beforeTap]).
+  FrameKey? get before => after == null ? null : key.beforeTap;
 
   /// The JSON form [FrameRecord.fromJson] reads.
   JsonMap toJson() => {

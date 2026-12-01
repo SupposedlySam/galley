@@ -186,6 +186,18 @@ void main() {
       expect(_record().toJson(), isNot(contains('after')));
     });
 
+    test('two taps deep, names the frame one tap back, not the screen as the app opens it', () {
+      final second = _spot(ChangesHere.captured('a1.b2'), label: 'Oat milk');
+      final r = after(key: FrameKey({'screen': 'home', 'after': 'a1.b2'}), tapped: second);
+      expect(r.before, FrameKey({'screen': 'home', 'after': 'a1'}));
+      expect(FrameRecord.fromJson(r.toJson(), 'r').before, r.before);
+      // The key holds the whole chain, and the tap's lead must name it all.
+      expect(
+        () => after(key: FrameKey({'screen': 'home', 'after': 'a1.b2'}), tapped: tap),
+        throwsArgumentError,
+      );
+    });
+
     test('its key and its tap agree, or it is refused', () {
       // The population: each way they can disagree.
       final cases = <String, (FrameKey, Hotspot?)>{

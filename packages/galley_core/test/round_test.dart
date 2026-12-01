@@ -569,6 +569,39 @@ void main() {
       expect(noBefore.placement, isA<Retired>());
     });
 
+    test('on a chain of taps, it follows its own tap from the screen one tap back', () {
+      // The first tap opened a sheet; the mark is on the screen after a second tap there.
+      final sheet = tap('lib/home.dart:40:12#0', 'aaaa', label: 'Brew guide');
+      final onSheet = RoundFrame(frameRecord(afterKey('aaaa'), after: sheet), withBuy(buyRect));
+      Hotspot second(String id, String after, String label) => tap(id, 'aaaa.$after', label: label);
+      RoundFrame chained(Hotspot t) => RoundFrame(
+        frameRecord(afterKey((t.leads as ChangesHere).after!), after: t),
+        withBuy(buyRect),
+      );
+      final oat = second('lib/sheet.dart:10:4#0', 'bbbb', 'Oat milk');
+      final mark = Carried.raised(markOn('m', afterKey('aaaa.bbbb')), tap: oat);
+
+      final moved = second('lib/sheet.dart:14:4#0', 'cccc', 'Oat milk');
+      final other = second('lib/sheet.dart:20:4#0', 'dddd', 'Whole milk');
+      // A tap at the site on the screen as the app opens it is not one tap back from the mark.
+      final opened = tap('lib/sheet.dart:30:4#0', 'eeee', label: 'Oat milk');
+      final c = Round([before, onSheet, chained(other), chained(moved), afterFrame(opened)])
+          .carry(mark);
+      expect(_located(c).isExact, isTrue);
+      expect(c.frame, afterKey('aaaa.cccc'));
+      expect(c.tap, same(moved));
+
+      // Not followed: a mark whose first tap moved too. Its screen one tap back is gone.
+      final firstMoved = tap('lib/home.dart:44:12#0', 'ffff', label: 'Brew guide');
+      final lost = Round([
+        before,
+        RoundFrame(frameRecord(afterKey('ffff'), after: firstMoved), withBuy(buyRect)),
+        chained(tap('lib/sheet.dart:14:4#0', 'ffff.cccc', label: 'Oat milk')),
+      ]).carry(mark);
+      expect(lost.placement, isA<Retired>());
+      expect(lost.frame, afterKey('aaaa.bbbb'));
+    });
+
     test('a mark whose tap is not known is retired, as before 0.5.12', () {
       final moved = tap('lib/home.dart:44:12#0', 'bbbb', label: 'Brew guide');
       final c = Round([before, afterFrame(moved)])

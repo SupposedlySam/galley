@@ -406,9 +406,10 @@ final class Round {
   /// the screen by its image, which every visual change moves.
   Carried? _followTap(Carried previous, Hotspot tap) {
     final key = previous.frame;
-    // A frame no tap made is its own key without the axis, which is not here either.
-    final before = key.without(FrameKey.afterAxis);
-    if (!_byKey.containsKey(before)) return null;
+    // One tap back: in a chain, the screen after the taps before this one, and the mark follows
+    // only its own tap's move. A frame no tap made has none to follow.
+    final before = key.beforeTap;
+    if (before == null || !_byKey.containsKey(before)) return null;
     final atSite = [
       for (final f in _byKey.values)
         if (f.record.before == before && f.record.after!.site == tap.site) f,

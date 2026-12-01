@@ -21,6 +21,9 @@ final class FrameKey {
         throw ArgumentError.value(value, 'value of axis "$key"', _idRule);
       }
     }
+    if (values[afterAxis]?.split(tapSeparator).contains('') ?? false) {
+      throw ArgumentError.value(values[afterAxis], 'value of axis "$afterAxis"', _tapsRule);
+    }
     final sorted = SplayTreeMap<String, String>.of(values);
     return FrameKey._(UnmodifiableMapView(sorted), _canonical(sorted));
   }
@@ -68,10 +71,45 @@ final class FrameKey {
 
   final String _canonicalForm;
 
-  /// The axis that says which tap a frame shows its screen after (DESIGN D23): absent on a
+  /// The axis that says which taps a frame shows its screen after (DESIGN D23): absent on a
   /// frame as the app opens it, and on a frame of the screen after a tap that changed it in
   /// place, the [ChangesHere.after] of that tap. Set by Galley, never by a host.
+  ///
+  /// Its value is the chain of taps, first to last, each one's own value joined by
+  /// [tapSeparator]: `a1.b2` is the screen after `b2` was tapped on the screen after `a1`.
+  /// So a round before chains, whose values are one tap each, reads unchanged.
   static const afterAxis = 'after';
+
+  /// What joins the taps of a chain in an [afterAxis] value: `.`, which an id may hold and a
+  /// tap's own value (16 hex digits) never does. Rejected: a second axis per tap
+  /// (`after-2=b2`), which a canvas grouping its columns by axis would have to know runs on
+  /// without end, and which spells one chain over several axes a reader must put in order.
+  static const tapSeparator = '.';
+
+  /// The taps this key's screen is after, first to last: empty for a screen as the app opens
+  /// it.
+  List<String> get taps => values[afterAxis]?.split(tapSeparator) ?? const [];
+
+  /// The key of the screen after [tap] on this key's screen: every other axis the same, and
+  /// [tap] last in the chain. Throws an [ArgumentError] when [tap] is not an id, or holds
+  /// [tapSeparator], which would read as two taps.
+  FrameKey afterTap(String tap) {
+    if (!isValidId(tap) || tap.contains(tapSeparator)) {
+      throw ArgumentError.value(tap, 'tap', '$_idRule, and not "$tapSeparator"');
+    }
+    return withValue(afterAxis, [...taps, tap].join(tapSeparator));
+  }
+
+  /// The key of the screen the last of [taps] was tapped on, or null for a screen no tap made.
+  ///
+  /// What a tap that goes back returns to, and the frame a mark on this one followed its tap
+  /// from. One tap back, not to the screen as the app opens it: a dialog's "Cancel" on a
+  /// screen a tab already changed brings back that tab.
+  FrameKey? get beforeTap => switch (taps) {
+    [] => null,
+    [_] => without(afterAxis),
+    final chain => withValue(afterAxis, chain.take(chain.length - 1).join(tapSeparator)),
+  };
 
   /// Whether [id] may be an axis id or a value id: letters, digits, `_`, `-` and `.`.
   ///
@@ -102,6 +140,7 @@ final class FrameKey {
 
   static final _id = RegExp(r'^[A-Za-z0-9_.\-]+$');
   static const _idRule = 'must be letters, digits, "_", "-" or "."';
+  static const _tapsRule = 'is taps joined by "$tapSeparator", and none of them may be empty';
   static const _pairSeparator = ';';
   static const _valueSeparator = '=';
 
