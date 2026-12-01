@@ -14,10 +14,12 @@ WidgetNode node(
   String? key,
   String? label,
   SourceLocation? at,
+  LogicalRect? visible,
 }) => WidgetNode(
   indexPath: path,
   type: type,
   rect: rect,
+  visible: visible,
   key: key,
   semanticsLabel: label,
   location: at,

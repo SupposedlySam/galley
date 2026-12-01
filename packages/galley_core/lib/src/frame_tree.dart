@@ -21,6 +21,7 @@ final class WidgetNode {
     this.key,
     this.semanticsLabel,
     this.location,
+    this.visible,
   }) : indexPath = List.unmodifiable(indexPath);
 
   /// Reads the form [toJson] writes.
@@ -33,6 +34,7 @@ final class WidgetNode {
       key: r.optionalString('key'),
       semanticsLabel: r.optionalString('semantics'),
       location: r.readOptional('location', SourceLocation.fromJson),
+      visible: r.readOptional('visible', LogicalRect.fromJson),
     );
   }
 
@@ -44,6 +46,18 @@ final class WidgetNode {
 
   /// The widget's box, in the frame's logical pixels.
   final LogicalRect rect;
+
+  /// The part of [rect] its ancestors' clips leave to be seen, in the frame's logical pixels:
+  /// empty when they leave none. Null when no ancestor clips it, so all of [rect] can be.
+  ///
+  /// Kept beside [rect], not in its place: a mark's pin is an offset in the whole box, and
+  /// re-anchoring matches boxes (D6), which a scroll that moves the clip must not change.
+  /// Null too in a tree recorded before 0.5.14, which did not look: such a tree is hit as it
+  /// always was, by boxes alone.
+  final LogicalRect? visible;
+
+  /// Where on the frame this widget can be seen, and so clicked: [visible], or all of [rect].
+  LogicalRect get seen => visible ?? rect;
 
   /// The widget's key as the app wrote it, or null when it has none.
   final String? key;
@@ -62,6 +76,7 @@ final class WidgetNode {
     if (key != null) 'key': key,
     if (semanticsLabel != null) 'semantics': semanticsLabel,
     if (location != null) 'location': location!.toJson(),
+    if (visible != null) 'visible': visible!.toJson(),
   };
 
   @override
@@ -130,6 +145,10 @@ final class FrameTree {
 
   /// The deepest node whose box contains the point ([x], [y]), or null when none does.
   ///
+  /// The box as it can be seen ([WidgetNode.seen]): a scroll view's content that runs on under
+  /// a bar pinned below it is deeper than the bar, and with whole boxes a click on the bar's
+  /// button found content the reader could not see (observed on the first adopting app).
+  ///
   /// This is what the pin tool snaps to. Among nodes of equal depth, the one painted last
   /// (later in pre-order) wins, because it is the one on top.
   WidgetNode? deepestAt(double x, double y) => allAt(x, y).firstOrNull;
@@ -143,7 +162,7 @@ final class FrameTree {
   List<WidgetNode> allAt(double x, double y) {
     final at = [
       for (final (i, node) in nodes.indexed)
-        if (_contains(node.rect, x, y)) (i, node),
+        if (_contains(node.seen, x, y)) (i, node),
     ];
     at.sort((a, b) {
       final depth = b.$2.indexPath.length.compareTo(a.$2.indexPath.length);
@@ -159,11 +178,12 @@ final class FrameTree {
   /// The deepest node whose box holds all of [region], or null when none does.
   ///
   /// This names the culprit of a region that changed: the smallest widget that could have drawn
-  /// all of it. Ties go to the later node, the one on top, the same as in [deepestAt].
+  /// all of it, as it can be seen ([WidgetNode.seen]). Ties go to the later node, the one on top,
+  /// the same as in [deepestAt].
   WidgetNode? deepestContaining(LogicalRect region) {
     WidgetNode? best;
     for (final node in nodes) {
-      final r = node.rect;
+      final r = node.seen;
       if (region.left < r.left ||
           region.top < r.top ||
           region.right > r.right ||

@@ -48,11 +48,19 @@ void main() {
       root,
       node([0], 'Column', rect: const LogicalRect(0, 0, 400, 300)),
       node([0, 0], 'Text', key: 'title', label: 'Title', at: loc(4, 7)),
+      node(
+        [0, 1],
+        'Card',
+        rect: const LogicalRect(0, 250, 400, 100),
+        visible: const LogicalRect(0, 250, 400, 50),
+      ),
     ]);
     final back = FrameTree.fromJson(t.toJson(), 'tree');
     expect(back.toJson(), t.toJson());
     expect(back.at([0, 0])?.key, 'title');
     expect(back.at([9]), isNull);
+    expect(back.at([0, 1])?.visible, const LogicalRect(0, 250, 400, 50));
+    expect(back.at([0, 0])?.visible, isNull, reason: 'a node no ancestor clips has no visible');
   });
 
   group('deepestAt', () {
@@ -97,6 +105,48 @@ void main() {
         expect(t.allAt(x, y).first, same(t.deepestAt(x, y)), reason: '$x,$y');
       }
       expect(t.allAt(500, 900), isEmpty);
+    });
+  });
+
+  // Observed on the first adopting app: a bar pinned below a scroll view, and the view's content
+  // running on under the bar, clipped by the view. The content is deeper than the bar, so with
+  // boxes alone a click on the bar's button found the content the reader could not see.
+  group('a widget its ancestors clip', () {
+    final t = tree([
+      root,
+      node([0], 'Scroll', rect: const LogicalRect(0, 0, 400, 500)),
+      node(
+        [0, 0],
+        'Column',
+        rect: const LogicalRect(0, 0, 400, 1200),
+        visible: const LogicalRect(0, 0, 400, 500),
+      ),
+      node(
+        [0, 0, 0],
+        'Card',
+        rect: const LogicalRect(0, 450, 400, 100),
+        visible: const LogicalRect(0, 450, 400, 50),
+      ),
+      node(
+        [0, 0, 0, 0],
+        'Label',
+        rect: const LogicalRect(10, 520, 100, 20),
+        visible: const LogicalRect(10, 520, 0, 0),
+      ),
+      node([1], 'Bar', rect: const LogicalRect(0, 500, 400, 60)),
+    ]);
+    List<String> at(double x, double y) => [for (final n in t.allAt(x, y)) n.type];
+
+    test('is not under a point its clip leaves out', () {
+      expect(at(50, 530), ['Bar', 'App']);
+      expect(t.deepestAt(50, 530)?.type, 'Bar');
+    });
+    test('is under a point inside what its clip leaves', () {
+      expect(at(50, 470), ['Card', 'Column', 'Scroll', 'App']);
+    });
+    test('is not what drew a region its clip leaves out', () {
+      expect(t.deepestContaining(const LogicalRect(10, 505, 20, 10))?.type, 'Bar');
+      expect(t.deepestContaining(const LogicalRect(10, 455, 20, 10))?.type, 'Card');
     });
   });
 
