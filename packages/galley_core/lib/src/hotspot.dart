@@ -90,6 +90,7 @@ final class Hotspot {
     ChangesHere(after: null) => 'changes this screen (Galley did not capture how)',
     ChangesHere() => 'changes this screen',
     StaysHere() => 'changes nothing Galley could see',
+    GoesBack() => 'goes back to the screen before the tap',
     LeadUnknown(:final reason) => 'not known ($reason)',
   };
 
@@ -119,10 +120,11 @@ sealed class Lead {
       (null, 'changed', null) when after != null => _captured(after, context),
       (null, 'changed', null) => const ChangesHere(),
       (null, 'unchanged', null) => const StaysHere(),
+      (null, 'before', null) => const GoesBack(),
       (null, null, final String why) => LeadUnknown(why),
       _ => throw FormatException(
-        '$context: exactly one of "to", "same" ("changed" or "unchanged") and "unknown" is '
-        'required',
+        '$context: exactly one of "to", "same" ("changed", "unchanged" or "before") and '
+        '"unknown" is required',
       ),
     };
   }
@@ -197,6 +199,28 @@ final class StaysHere extends Lead {
 
   @override
   String toString() => 'nothing visible';
+}
+
+/// The router stayed where it was, and the screen went back to what it showed before the tap
+/// that the hotspot's frame is the screen after (DESIGN D23): a sheet's Cancel, a menu's
+/// close, a dialog's "Don't skip".
+///
+/// Only a hotspot of such a frame leads back: on a screen as the app opens it there is no tap
+/// before to go back to. Found by comparing the pixels and the app's widgets with the screen
+/// before that tap, as [StaysHere] compares them with the screen before its own.
+///
+/// Rejected: recording it as a [ChangesHere], whose frame is not captured. It is a dead end
+/// in the preview, where the reviewer knows the screen it shows (observed on the first
+/// adopting app: "Don't skip" on a "Skip this week" dialog said Galley did not know).
+final class GoesBack extends Lead {
+  /// Goes back to the screen before the tap.
+  const GoesBack();
+
+  @override
+  JsonMap toJson() => {'same': 'before'};
+
+  @override
+  String toString() => 'back to before the tap';
 }
 
 /// Galley did not find out, for [reason]: the tap threw, the app has no router to read, or

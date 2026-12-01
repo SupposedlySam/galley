@@ -26,6 +26,7 @@ void main() {
             LeadsTo(Uri.parse('/settings')),
             const ChangesHere(),
             const StaysHere(),
+            const GoesBack(),
             const LeadUnknown('it threw'),
           ])
             _spot(l).described,
@@ -34,6 +35,7 @@ void main() {
           'Go — goes to /settings',
           'Go — changes this screen (Galley did not capture how)',
           'Go — changes nothing Galley could see',
+          'Go — goes back to the screen before the tap',
           'Go — not known (it threw)',
         ],
       );
@@ -73,12 +75,14 @@ void main() {
         LeadsTo(Uri.parse('/orders/7?tab=a')),
         const ChangesHere(),
         const StaysHere(),
+        const GoesBack(),
         const LeadUnknown('the tap threw'),
       ];
       final back = [for (final l in leads) Hotspot.fromJson(_spot(l).toJson(), 'h').leads];
       expect(back.map((l) => l.runtimeType), leads.map((l) => l.runtimeType));
       expect((back[0] as LeadsTo).uri, Uri.parse('/orders/7?tab=a'));
-      expect((back[3] as LeadUnknown).reason, 'the tap threw');
+      expect((back[4] as LeadUnknown).reason, 'the tap threw');
+      expect(const GoesBack().toJson(), {'same': 'before'});
       final h = Hotspot.fromJson(_spot(const StaysHere()).toJson(), 'h');
       expect(
         (h.id, h.rect, h.label),
@@ -103,6 +107,7 @@ void main() {
         {'same': 'changed', 'after': 'a;b'},
         {'same': 'changed', 'after': ''},
         {'same': 'unchanged', 'after': 'a1'},
+        {'same': 'before', 'after': 'a1'},
         {'to': '/a', 'after': 'a1'},
         {'unknown': 'x', 'after': 'a1'},
       ]) {
