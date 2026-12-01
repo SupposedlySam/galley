@@ -248,7 +248,7 @@ void main() {
       final targets = (await onFrame(
         tester,
         frame,
-        () => renderer.render(tester, frame, tapping: skip.id),
+        () => renderer.render(tester, frame, tapping: [skip.id]),
       )).targets!;
       await FrameRenderer.unmount(tester);
       // The population: the barrier, the dialog's four, and not the button under the barrier.
@@ -267,7 +267,7 @@ void main() {
         leads[t.label!] = await onFrame(
           tester,
           frame,
-          () => renderer.follow(tester, frame, t, after: skip.id),
+          () => renderer.follow(tester, frame, t, after: [skip.id]),
         );
         await FrameRenderer.unmount(tester);
       }
@@ -275,6 +275,46 @@ void main() {
       expect(leads["Don't skip"], isA<GoesBack>());
       expect(leads['Skip'], isA<ChangesHere>(), reason: 'a third state, not the one before');
       expect((leads['Skip']! as ChangesHere).after, isNull);
+      expect((leads['Help']! as LeadsTo).uri, Uri.parse('/home'));
+      expect(leads['Wait'], isA<StaysHere>());
+    });
+
+    testWidgets('three taps deep, a tap goes back to the screen one tap back, not the first', (
+      tester,
+    ) async {
+      final frame = toyFrame('/asking');
+      final renderer = rendererOf(askingHost());
+      Future<List<TapTarget>> targetsAfter(List<String> taps) async {
+        final targets = (await onFrame(
+          tester,
+          frame,
+          () => renderer.render(tester, frame, tapping: taps),
+        )).targets!;
+        await FrameRenderer.unmount(tester);
+        return targets;
+      }
+
+      final ask = (await targetsAfter([])).single;
+      final skip = (await targetsAfter([ask.id])).firstWhere((t) => t.label == 'Skip');
+      // Skipped, and asked again: the dialog, now over "Skipped".
+      final chain = [ask.id, skip.id, ask.id];
+      final asked = await targetsAfter(chain);
+      expect([for (final t in asked) t.label], ['Dismiss', "Don't skip", 'Skip', 'Help', 'Wait']);
+      final leads = <String, Lead>{};
+      for (final t in asked) {
+        leads[t.label!] = await onFrame(
+          tester,
+          frame,
+          () => renderer.follow(tester, frame, t, after: chain),
+        );
+        await FrameRenderer.unmount(tester);
+      }
+      // Back to "Skipped", the screen before the last tap. Read against the screen before the
+      // first, it would be a change.
+      expect(leads["Don't skip"], isA<GoesBack>());
+      expect(leads['Dismiss'], isA<GoesBack>());
+      // Skipping again, once skipped, closes the dialog on the same "Skipped": back too.
+      expect(leads['Skip'], isA<GoesBack>());
       expect((leads['Help']! as LeadsTo).uri, Uri.parse('/home'));
       expect(leads['Wait'], isA<StaysHere>());
     });
@@ -306,7 +346,7 @@ void main() {
       final lead = await onFrame(
         tester,
         frame,
-        () => renderer.follow(tester, frame, skip, after: 'lib/nowhere.dart:1:1#0'),
+        () => renderer.follow(tester, frame, skip, after: ['lib/nowhere.dart:1:1#0']),
       );
       expect((lead as LeadUnknown).reason, contains('lib/nowhere.dart:1:1#0'));
       await FrameRenderer.unmount(tester);
@@ -326,7 +366,7 @@ void main() {
       final after = await onFrame(
         tester,
         frame,
-        () => renderer.render(tester, frame, tapping: count.id),
+        () => renderer.render(tester, frame, tapping: [count.id]),
       );
       expect(after.errors, isEmpty);
       expect((after.landing as LandedAt).uri, Uri.parse('/taps'));
@@ -346,7 +386,7 @@ void main() {
       final after = await onFrame(
         tester,
         frame,
-        () => renderer.render(tester, frame, tapping: open.id),
+        () => renderer.render(tester, frame, tapping: [open.id]),
       );
       expect(after.errors, isEmpty);
       expect(after.frozen, isFalse);
@@ -366,7 +406,7 @@ void main() {
       final missing = await onFrame(
         tester,
         frame,
-        () => renderer.render(tester, frame, tapping: 'lib/nowhere.dart:1:1#0'),
+        () => renderer.render(tester, frame, tapping: ['lib/nowhere.dart:1:1#0']),
       );
       expect(missing.errors.single, contains('lib/nowhere.dart:1:1#0'));
       expect(missing.errors.single, contains('was not there'));
@@ -376,7 +416,7 @@ void main() {
       final threw = await onFrame(
         tester,
         frame,
-        () => renderer.render(tester, frame, tapping: thrower.id),
+        () => renderer.render(tester, frame, tapping: [thrower.id]),
       );
       expect(threw.errors, isNotEmpty);
       expect(threw.errors.join(), contains('boom'));
@@ -455,7 +495,7 @@ void main() {
         final renderer = rendererOf(tapHost());
         final targets = (await renderer.render(tester, frame)).targets!;
         await FrameRenderer.unmount(tester);
-        return HotspotExplorer(renderer, afterStates: after).explore(tester, frame, targets);
+        return HotspotExplorer(renderer, depth: after ? 1 : 0).explore(tester, frame, targets);
       });
       final on = await explore(after: true);
       final count = on.firstWhere((h) => h.label == 'Count 0');
@@ -470,7 +510,7 @@ void main() {
     });
 
     testWidgets('the taps of a screen after a tap are followed from there, once per screen, and '
-        'none is captured again', (tester) async {
+        'at the default depth none is captured again', (tester) async {
       final host = ToyHost(screens: {'/asking': (_) => const AskingScreen()});
       final renderer = rendererOf(host);
       final explorer = HotspotExplorer(renderer);
@@ -483,9 +523,9 @@ void main() {
       await FrameRenderer.unmount(tester);
 
       Future<List<Hotspot>> exploreAfter(GalleyFrame frame) => onFrame(tester, frame, () async {
-        final targets = (await renderer.render(tester, frame, tapping: skip.id)).targets!;
+        final targets = (await renderer.render(tester, frame, tapping: [skip.id])).targets!;
         await FrameRenderer.unmount(tester);
-        return explorer.explore(tester, frame, targets, after: skip.id);
+        return explorer.explore(tester, frame, targets, after: [skip.id]);
       });
 
       final phone = await exploreAfter(frame);
@@ -493,7 +533,7 @@ void main() {
         [for (final h in phone) h.leads.runtimeType],
         [GoesBack, GoesBack, ChangesHere, LeadsTo, StaysHere],
       );
-      // A change in place there is said, and not named as captured: chains are not built.
+      // A change in place there is said, and not named as captured: past the default depth.
       expect((phone[2].leads as ChangesHere).after, isNull);
 
       // Another device of the screen: the render only, the taps were followed on the phone.
@@ -509,6 +549,53 @@ void main() {
         return explorer.explore(tester, frame, targets);
       });
       expect((opened.single.leads as ChangesHere).after, HotspotExplorer.afterOf(skip.id));
+    });
+
+    testWidgets('a change in place is captured up to the host\'s depth, each value the chain of '
+        'its taps, and said past it', (tester) async {
+      final frame = toyFrame('/asking');
+      Future<(List<Hotspot>, List<Hotspot>)> exploreAt(int depth) async {
+        final renderer = rendererOf(ToyHost(screens: {'/asking': (_) => const AskingScreen()}));
+        final explorer = HotspotExplorer(renderer, depth: depth);
+        Future<List<Hotspot>> at(List<String> taps) => onFrame(tester, frame, () async {
+          final targets = (await renderer.render(tester, frame, tapping: taps)).targets!;
+          await FrameRenderer.unmount(tester);
+          return explorer.explore(tester, frame, targets, after: taps);
+        });
+        final opened = await at([]);
+        return (opened, await at([opened.single.id]));
+      }
+
+      Lead skipOf(List<Hotspot> dialog) => dialog.firstWhere((h) => h.label == 'Skip').leads;
+      final ask = HotspotExplorer.afterOf;
+
+      final (opened2, dialog2) = await exploreAt(2);
+      final askId = opened2.single.id;
+      final skipId = dialog2.firstWhere((h) => h.label == 'Skip').id;
+      expect((opened2.single.leads as ChangesHere).after, ask(askId));
+      expect(
+        (skipOf(dialog2) as ChangesHere).after,
+        '${ask(askId)}.${ask(skipId)}',
+        reason: 'the chain: the frame after asking, then skipping',
+      );
+      expect(
+        frame.key.afterTap(ask(askId)).afterTap(ask(skipId))[FrameKey.afterAxis],
+        (skipOf(dialog2) as ChangesHere).after,
+      );
+      // Only the changes in place: the others lead as they did.
+      expect(
+        [for (final h in dialog2) h.leads.runtimeType],
+        [GoesBack, GoesBack, ChangesHere, LeadsTo, StaysHere],
+      );
+
+      final (opened1, dialog1) = await exploreAt(1);
+      expect((opened1.single.leads as ChangesHere).after, ask(askId));
+      expect((skipOf(dialog1) as ChangesHere).after, isNull, reason: 'past the depth: said');
+
+      final (opened0, _) = await exploreAt(0);
+      expect((opened0.single.leads as ChangesHere).after, isNull, reason: 'none captured');
+
+      expect(() => HotspotExplorer(rendererOf(tapHost()), depth: -1), throwsArgumentError);
     });
 
     test('a tap\'s after value is its id\'s, the same every round, and a key can hold it', () {

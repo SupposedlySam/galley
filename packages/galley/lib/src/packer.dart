@@ -56,7 +56,7 @@ void galley(GalleyHost host) {
       recorder: TreeRecorder(packageRoot: cwd, sourceRoots: host.sourceRoots),
       fonts: fonts,
     );
-    if (out != null) explorer = HotspotExplorer(renderer, afterStates: host.captureAfterTaps);
+    if (out != null) explorer = HotspotExplorer(renderer, depth: host.afterTapDepth);
     if (out != null) {
       for (final d in ['frames', 'trees', 'records']) {
         Directory('${out.path}/$d').createSync(recursive: true);
@@ -82,24 +82,29 @@ void galley(GalleyHost host) {
         );
         made.add(record);
         // Each tap that changed the screen in place, captured as a frame of its own (DESIGN
-        // D23), in the same test: its tap is known only once the frame is explored.
-        for (final tap in [...?record.hotspots]) {
-          if (tap.leads case ChangesHere(:final after?)) {
-            made.add(
-              await _renderTwice(
+        // D23), in the same test: its tap is known only once the frame is explored. Its own
+        // taps are followed from it, and those it changes in place are captured in turn: the
+        // explorer names one captured only within the host's depth, which bounds this.
+        Future<void> captureAfter(FrameRecord tapped, List<String> taps) async {
+          for (final tap in [...?tapped.hotspots]) {
+            if (tap.leads case ChangesHere(:final after?)) {
+              final chain = [...taps, tap.id];
+              final next = await _renderTwice(
                 tester,
                 renderer,
                 frame,
                 device,
                 out,
-                after: (tap: tap, value: after),
-                // Its own taps followed from it, one level: where each leads, and back to the
-                // screen before the tap. What they change in place is not captured again.
-                hotspotsOf: (targets) => explorer!.explore(tester, frame, targets, after: tap.id),
-              ),
-            );
+                after: (tap: tap, value: after, chain: chain),
+                hotspotsOf: (targets) => explorer!.explore(tester, frame, targets, after: chain),
+              );
+              made.add(next);
+              await captureAfter(next, chain);
+            }
           }
         }
+
+        await captureAfter(record, const []);
       } finally {
         undo();
       }
@@ -142,9 +147,10 @@ void _writeJson(String path, JsonMap json) =>
     File(path).writeAsStringSync(const JsonEncoder.withIndent('  ').convert(json));
 
 /// [frame] rendered twice and compared (DESIGN D4), with its hotspots from [hotspotsOf] when a
-/// round is kept. With [after], the screen after that tap (DESIGN D23), keyed with its
-/// [FrameKey.afterAxis] value: rendered twice too, so an after-state that differs between runs is an error with
-/// the widget named, not noise in the review.
+/// round is kept. With [after], the screen after its [chain] of taps, the last of them [tap]
+/// (DESIGN D23), keyed with its [FrameKey.afterAxis] value: rendered twice too, so an
+/// after-state that differs between runs is an error with the widget named, not noise in the
+/// review.
 Future<FrameRecord> _renderTwice(
   WidgetTester tester,
   FrameRenderer renderer,
@@ -152,9 +158,9 @@ Future<FrameRecord> _renderTwice(
   DeviceProfile device,
   Directory? out, {
   required Future<List<Hotspot>> Function(List<TapTarget> targets)? hotspotsOf,
-  ({Hotspot tap, String value})? after,
+  ({Hotspot tap, String value, List<String> chain})? after,
 }) async {
-  final tapping = after?.tap.id;
+  final tapping = after?.chain ?? const <String>[];
   final key = after == null ? frame.key : frame.key.withValue(FrameKey.afterAxis, after.value);
   final first = await renderer.render(tester, frame, tapping: tapping);
   final firstDown = await FrameRenderer.unmount(tester);

@@ -88,90 +88,94 @@ final class FrameRenderer {
 
   /// Renders [frame] in [tester]'s view, which the axes have already set up.
   ///
-  /// With [tapping], the id of one of the frame's targets, it renders the screen after that
-  /// tap instead (DESIGN D23): the frame opened as for itself, the target found again by its
-  /// id, tapped in its middle as [follow] taps it, and settled again before the capture, as
-  /// the frame itself is. Settled, because a tap that opens a panel animates it open, and a
-  /// capture mid-animation is a frame that renders differently twice.
+  /// With [tapping], the ids of taps in order, it renders the screen after them instead (DESIGN
+  /// D23): the frame opened as for itself, and each target found again by its id on the screen
+  /// the taps before it left, tapped where [follow] taps it, and settled, before the next tap
+  /// and before the capture, as the frame itself is. Settled, because a tap that opens a panel
+  /// animates it open, and a capture mid-animation is a frame that renders differently twice.
   ///
   /// It never throws for something the app did. A throw from `mount`, a build error, an
   /// `arrive` that fails, a tap not there or one that throws: each becomes an error in the
   /// outcome, and the frame becomes an error card. It does throw for Galley's own misuse, such
   /// as creation tracking being off.
-  Future<RenderOutcome> render(WidgetTester tester, GalleyFrame frame, {String? tapping}) =>
-      _scoped(tester, (scope) async {
-        final errors = scope.errors;
-        final placeholder = scope.placeholder;
-        final findings = <Finding>[];
-        var frozen = false;
-        try {
-          frozen = await _open(tester, frame, scope.tickers);
-          if (tapping != null && errors.isEmpty) {
-            frozen = await _tap(tester, tapping, scope.tickers) || frozen;
-          }
-        } on Object catch (e, stack) {
-          errors.add('$e\n${_firstFrames(stack)}');
-        }
+  Future<RenderOutcome> render(
+    WidgetTester tester,
+    GalleyFrame frame, {
+    List<String> tapping = const [],
+  }) => _scoped(tester, (scope) async {
+    final errors = scope.errors;
+    final placeholder = scope.placeholder;
+    final findings = <Finding>[];
+    var frozen = false;
+    try {
+      frozen = await _open(tester, frame, scope.tickers);
+      for (final id in tapping) {
+        if (errors.isNotEmpty) break;
+        frozen = await _tap(tester, id, scope.tickers) || frozen;
+      }
+    } on Object catch (e, stack) {
+      errors.add('$e\n${_firstFrames(stack)}');
+    }
 
-        final landing = readLanding(tester);
-        if (landing case LandedAt() when !landing.isAt(frame.uri)) {
-          errors.add('expected ${frame.uri}, landed at ${landing.uri}');
-        } else if (landing case LandingUnknown(:final reason)) {
-          findings.add(
-            Finding(
-              kind: 'landing-unknown',
-              message: 'Galley could not check that this is ${frame.uri}: $reason',
-            ),
-          );
-        }
-        if (frozen) {
-          findings.add(
-            Finding(
-              kind: 'frozen',
-              message:
-                  'still animating after ${settleBudget.inSeconds} s; captured with tickers '
-                  'stopped',
-            ),
-          );
-        }
+    final landing = readLanding(tester);
+    if (landing case LandedAt() when !landing.isAt(frame.uri)) {
+      errors.add('expected ${frame.uri}, landed at ${landing.uri}');
+    } else if (landing case LandingUnknown(:final reason)) {
+      findings.add(
+        Finding(
+          kind: 'landing-unknown',
+          message: 'Galley could not check that this is ${frame.uri}: $reason',
+        ),
+      );
+    }
+    if (frozen) {
+      findings.add(
+        Finding(
+          kind: 'frozen',
+          message:
+              'still animating after ${settleBudget.inSeconds} s; captured with tickers '
+              'stopped',
+        ),
+      );
+    }
 
-        final tree = recorder.record(tester);
-        final targets = errors.isEmpty ? finder.find(tester) : null;
-        final pixels = await FramePixels.capture(tester);
-        final view = tester.binding.renderViews.single;
-        findings
-          ..addAll(fonts.missingIn(view))
-          ..addAll(brokenWordsIn(view));
-        final unpainted = pixels.unpainted;
-        if (unpainted > 0) {
-          findings.add(
-            Finding(
-              kind: 'unpainted',
-              message:
-                  '$unpainted of ${pixels.width * pixels.height} pixels are not opaque; a device '
-                  'shows its window background there',
-            ),
-          );
-        }
-        final urls = placeholder.requested.toSet();
-        if (urls.isNotEmpty) {
-          findings.add(
-            Finding(
-              kind: 'network-image',
-              message: '${urls.length} image(s) drawn as gray placeholders: ${urls.join(', ')}',
-            ),
-          );
-        }
-        return RenderOutcome(
-          errors: errors,
-          frozen: frozen,
-          landing: landing,
-          findings: findings,
-          tree: tree,
-          pixels: pixels,
-          targets: targets,
-        );
-      });
+    final tree = recorder.record(tester);
+    final targets = errors.isEmpty ? finder.find(tester) : null;
+    final pixels = await FramePixels.capture(tester);
+    final view = tester.binding.renderViews.single;
+    findings
+      ..addAll(fonts.missingIn(view))
+      ..addAll(brokenWordsIn(view));
+    final unpainted = pixels.unpainted;
+    if (unpainted > 0) {
+      findings.add(
+        Finding(
+          kind: 'unpainted',
+          message:
+              '$unpainted of ${pixels.width * pixels.height} pixels are not opaque; a device '
+              'shows its window background there',
+        ),
+      );
+    }
+    final urls = placeholder.requested.toSet();
+    if (urls.isNotEmpty) {
+      findings.add(
+        Finding(
+          kind: 'network-image',
+          message: '${urls.length} image(s) drawn as gray placeholders: ${urls.join(', ')}',
+        ),
+      );
+    }
+    return RenderOutcome(
+      errors: errors,
+      frozen: frozen,
+      landing: landing,
+      findings: findings,
+      tree: tree,
+      pixels: pixels,
+      targets: targets,
+    );
+  });
 
   /// What tapping [target] does on [frame]: the frame opened afresh, as [render] opens it, the
   /// target found again by its id, and tapped in its middle (DESIGN D21).
@@ -193,59 +197,68 @@ final class FrameRenderer {
   /// `Navigator`'s routes, which a page pushed outside the router changes and a dialog does
   /// too, so a dialog would read as another screen.
   ///
-  /// With [after], the id of one of the frame's targets, [target] is a target of the screen
-  /// after that tap (DESIGN D23), and is tapped there: the frame opened, [after] tapped and
-  /// settled as [render] does, and then [target]. A screen that comes back to what it showed
-  /// before [after] [GoesBack]; one that changes to anything else [ChangesHere], not captured,
-  /// since chains of taps are not built. Since 0.5.15: before, these taps were not followed,
-  /// and every flow on the first adopting app ended one tap deep.
-  Future<Lead> follow(WidgetTester tester, GalleyFrame frame, TapTarget target, {String? after}) =>
-      _scoped(tester, (scope) async {
-        try {
-          await _open(tester, frame, scope.tickers);
-        } on Object catch (e) {
-          return LeadUnknown('the frame did not open again to tap it: $e');
-        }
-        if (scope.errors.isNotEmpty) {
-          return LeadUnknown('the frame did not open again to tap it: ${scope.errors.first}');
-        }
-        // The screen before [after], to tell a tap that goes back to it.
-        _Look? opened;
-        if (after != null) {
-          opened = await _look(tester);
-          try {
-            await _tap(tester, after, scope.tickers);
-          } on Object catch (e) {
-            return LeadUnknown('the screen it is on did not open again: $e');
-          }
-          if (scope.errors.isNotEmpty) {
-            return LeadUnknown('the screen it is on did not open again: ${scope.errors.first}');
-          }
-        }
-        final before = readLanding(tester);
-        if (before case LandingUnknown(:final reason)) return LeadUnknown(reason);
-        final again = finder.find(tester).where((t) => t.id == target.id).firstOrNull;
-        if (again == null) return const LeadUnknown('it was not there when the frame opened again');
-        final here = await _look(tester);
-        try {
-          await tester.tapAt(again.tapPoint);
-          await _settle(tester, scope.tickers);
-        } on Object catch (e) {
-          return LeadUnknown('tapping it threw: $e');
-        }
-        if (scope.errors.isNotEmpty) return LeadUnknown('tapping it threw: ${scope.errors.first}');
-        switch (readLanding(tester)) {
-          case LandingUnknown(:final reason):
-            return LeadUnknown(reason);
-          case final LandedAt landed when !landed.isAt((before as LandedAt).uri):
-            return LeadsTo(landed.uri);
-          case LandedAt():
-            final now = await _look(tester);
-            if (now == here) return const StaysHere();
-            if (now == opened) return const GoesBack();
-            return const ChangesHere();
-        }
-      });
+  /// With [after], the ids of taps in order, [target] is a target of the screen after them
+  /// (DESIGN D23), and is tapped there: the frame opened, each of [after] tapped and settled as
+  /// [render] does, and then [target]. A screen that comes back to what it showed before the
+  /// last of [after] [GoesBack]; one that changes to anything else [ChangesHere], which the
+  /// explorer names as captured while the chain is within its depth. Since 0.5.15: before,
+  /// these taps were not followed, and every flow on the first adopting app ended one tap deep.
+  ///
+  /// Back is one tap back. A tap that brings back the screen two taps back (a sheet's "Done"
+  /// after a choice made in it) is a change: no lead names a screen further back, and the
+  /// canvas would have no one frame to go to were the chain reached another way.
+  Future<Lead> follow(
+    WidgetTester tester,
+    GalleyFrame frame,
+    TapTarget target, {
+    List<String> after = const [],
+  }) => _scoped(tester, (scope) async {
+    try {
+      await _open(tester, frame, scope.tickers);
+    } on Object catch (e) {
+      return LeadUnknown('the frame did not open again to tap it: $e');
+    }
+    if (scope.errors.isNotEmpty) {
+      return LeadUnknown('the frame did not open again to tap it: ${scope.errors.first}');
+    }
+    // The screen before the last of [after], to tell a tap that goes back to it.
+    _Look? opened;
+    for (final (i, id) in after.indexed) {
+      // By place, not id: a chain can tap one target twice (ask, skip, ask again).
+      if (i == after.length - 1) opened = await _look(tester);
+      try {
+        await _tap(tester, id, scope.tickers);
+      } on Object catch (e) {
+        return LeadUnknown('the screen it is on did not open again: $e');
+      }
+      if (scope.errors.isNotEmpty) {
+        return LeadUnknown('the screen it is on did not open again: ${scope.errors.first}');
+      }
+    }
+    final before = readLanding(tester);
+    if (before case LandingUnknown(:final reason)) return LeadUnknown(reason);
+    final again = finder.find(tester).where((t) => t.id == target.id).firstOrNull;
+    if (again == null) return const LeadUnknown('it was not there when the frame opened again');
+    final here = await _look(tester);
+    try {
+      await tester.tapAt(again.tapPoint);
+      await _settle(tester, scope.tickers);
+    } on Object catch (e) {
+      return LeadUnknown('tapping it threw: $e');
+    }
+    if (scope.errors.isNotEmpty) return LeadUnknown('tapping it threw: ${scope.errors.first}');
+    switch (readLanding(tester)) {
+      case LandingUnknown(:final reason):
+        return LeadUnknown(reason);
+      case final LandedAt landed when !landed.isAt((before as LandedAt).uri):
+        return LeadsTo(landed.uri);
+      case LandedAt():
+        final now = await _look(tester);
+        if (now == here) return const StaysHere();
+        if (now == opened) return const GoesBack();
+        return const ChangesHere();
+    }
+  });
 
   /// What the screen shows now, as [follow] compares it.
   Future<_Look> _look(WidgetTester tester) async =>

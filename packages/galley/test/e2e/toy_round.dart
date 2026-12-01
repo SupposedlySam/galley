@@ -25,6 +25,10 @@ class ToyRoundHost extends GalleyHost {
   @override
   List<String> get sourceRoots => const ['test/support'];
 
+  // Two taps deep: the opening panel's pick is captured once, and its next pick only said.
+  @override
+  int get afterTapDepth => 2;
+
   @override
   Future<Widget> mount(GalleyFrame frame) async => ToyApp(
     opening: frame.uri,

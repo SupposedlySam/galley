@@ -22,19 +22,29 @@ import 'render.dart';
 /// are recorded as [LeadUnknown] saying so, never left out: a reviewer must see that the
 /// preview stops there, not that the rows do nothing.
 ///
-/// **A change in place names where it is captured** (DESIGN D23), with [afterStates]: each
-/// [ChangesHere] is [ChangesHere.captured] with [afterOf] its id, and the packer renders that
-/// frame. Without, it is a [ChangesHere] not captured, which the canvas says.
+/// **A change in place names where it is captured** (DESIGN D23), up to [depth] taps deep:
+/// each [ChangesHere] on a screen fewer than [depth] taps deep is [ChangesHere.captured] with
+/// the key of the screen after it ([FrameKey.afterTap] of [afterOf] its id), and the packer
+/// renders that frame. Deeper, it is a [ChangesHere] not captured, which the canvas says.
 final class HotspotExplorer {
   /// An explorer that follows targets with [renderer], at most [limit] per frame, naming
-  /// after-states when [afterStates].
-  HotspotExplorer(this.renderer, {this.limit = defaultLimit, this.afterStates = true});
+  /// after-states up to [depth] taps deep. Throws an [ArgumentError] for a negative [depth].
+  HotspotExplorer(this.renderer, {this.limit = defaultLimit, this.depth = 1}) {
+    if (depth < 0) throw ArgumentError.value(depth, 'depth', 'must not be negative');
+  }
 
-  /// Whether a change in place names the frame it is captured in.
-  final bool afterStates;
+  /// How many taps deep a change in place names the frame it is captured in: 0 for none, 1 for
+  /// the changes of a screen as the app opens it ([GalleyHost.afterTapDepth]).
+  ///
+  /// The bound on a round: a chain of taps that each change the screen (a form's choices one
+  /// after another) runs on for as many taps as it has, and each frame of it costs two renders
+  /// and a follow of each of its taps. Rejected: a budget of frames per round, which would
+  /// capture the first screens in the planner's order deeply and the last not at all, and
+  /// change which with every screen added.
+  final int depth;
 
-  /// The [FrameKey.afterAxis] value of the frames that show the screen after a tap on the
-  /// target [id]: the first 16 hex digits of the SHA-256 of [id].
+  /// What a tap on the target [id] adds to a chain of taps ([FrameKey.afterTap]): the first 16
+  /// hex digits of the SHA-256 of [id]. One tap deep, it is the [FrameKey.afterAxis] value.
   ///
   /// Of the id, so it is the same on every frame of the screen and in every round the id is,
   /// and a mark on an after-state carries forward as any mark does. Hashed, because an id is a
@@ -57,19 +67,20 @@ final class HotspotExplorer {
 
   /// The hotspots of [frame], whose [targets] a render found: each with where its tap leads.
   ///
-  /// With [after], the targets are of the screen after that tap (DESIGN D23), and are
-  /// followed from there ([FrameRenderer.follow]). Its screen is another than the frame's, so a
-  /// tap is followed once for each, and a change in place there is never named as captured:
-  /// chains of taps are not built.
+  /// With [after], the ids of taps in order, the targets are of the screen after those taps
+  /// (DESIGN D23), and are followed from there ([FrameRenderer.follow]). Its screen is another
+  /// than the frame's, so a tap is followed once for each, and a change in place there is named
+  /// as captured while [after] is shorter than [depth].
   ///
   /// Leaves nothing mounted.
   Future<List<Hotspot>> explore(
     WidgetTester tester,
     GalleyFrame frame,
     List<TapTarget> targets, {
-    String? after,
+    List<String> after = const [],
   }) async {
-    final screen = after == null ? screenOf(frame.key) : '${screenOf(frame.key)}|after $after';
+    final here = after.fold(frame.key, (key, id) => key.afterTap(afterOf(id)));
+    final screen = screenOf(here);
     final hotspots = <Hotspot>[];
     for (final (i, target) in targets.indexed) {
       if (i >= limit) {
@@ -88,8 +99,8 @@ final class HotspotExplorer {
         if (down.isNotEmpty) {
           lead = LeadUnknown('${_reached(lead)}taking the app down after threw: ${down.first}');
         }
-        if (lead is ChangesHere && afterStates && after == null) {
-          lead = ChangesHere.captured(afterOf(target.id));
+        if (lead is ChangesHere && after.length < depth) {
+          lead = ChangesHere.captured(here.afterTap(afterOf(target.id))[FrameKey.afterAxis]!);
         }
         _leads[cached] = lead;
       }

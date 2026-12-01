@@ -271,7 +271,9 @@ class _RevealBelowScreenState extends State<RevealBelowScreen> {
 }
 
 /// A button that opens a panel as an animation, as the first adopting app's reveals do: what a
-/// tap changes the screen to is only there once the animation has run.
+/// tap changes the screen to is only there once the animation has run. Opened, it offers a
+/// pick that changes the screen again on every tap, as a form's choices do: a chain of taps
+/// with no end, which only a depth bounds.
 class OpeningScreen extends StatefulWidget {
   const OpeningScreen({super.key});
 
@@ -281,6 +283,7 @@ class OpeningScreen extends StatefulWidget {
 
 class _OpeningScreenState extends State<OpeningScreen> {
   var _open = false;
+  var _picks = 0;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -294,6 +297,8 @@ class _OpeningScreenState extends State<OpeningScreen> {
             width: double.infinity,
             child: const OpenedPanel(),
           ),
+          if (_open)
+            TextButton(onPressed: () => setState(() => _picks++), child: Text('Pick ($_picks)')),
         ],
       ),
     ),

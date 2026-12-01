@@ -55,6 +55,19 @@ abstract class GalleyHost {
   /// slow turns it off, and its canvas then says of each such tap that it was not captured.
   bool get captureAfterTaps => true;
 
+  /// How many taps deep a kept round captures the screens taps change in place (DESIGN D23):
+  /// 1, the default, captures the screen after each such tap on a screen as the app opens it,
+  /// and follows that screen's own taps without capturing what they change; 2 captures those
+  /// too, the screen after a choice made in a sheet; and so on. 0 captures none.
+  ///
+  /// Each level costs a frame for every change in place on the level before, and an app's
+  /// forms change in place on every choice. Measured on the first adopting app at 1: 132
+  /// after-states on 175 frames, and 339 changes in place on those after-states left uncaptured.
+  ///
+  /// Defaults to 1 with [captureAfterTaps] and 0 without, so a host that turned that off keeps
+  /// its rounds as they were. Rejected: a deeper default before its cost is measured on an app.
+  int get afterTapDepth => captureAfterTaps ? 1 : 0;
+
   /// The app, mounted on fakes in [frame]'s scenario, opening at [frame]'s uri.
   ///
   /// Called once per render, and every frame renders twice (DESIGN D4). So build fresh fakes on
