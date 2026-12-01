@@ -112,12 +112,21 @@ sealed class Lead {
     final unknown = r.optionalString('unknown');
     final same = r.optionalString('same');
     final after = r.optionalString('after');
-    if (after != null && same != 'changed') {
-      throw FormatException('$context: "after" is only for a lead whose "same" is "changed"');
+    if (after != null && to == null && same != 'changed') {
+      throw FormatException(
+        '$context: "after" is only for a lead with "to", or whose "same" is "changed"',
+      );
     }
     return switch ((to, same, unknown)) {
+      (final String uri, null, null) when after != null => _captured(
+        () => LeadsTo.captured(Uri.parse(uri), after),
+        context,
+      ),
       (final String uri, null, null) => LeadsTo(Uri.parse(uri)),
-      (null, 'changed', null) when after != null => _captured(after, context),
+      (null, 'changed', null) when after != null => _captured(
+        () => ChangesHere.captured(after),
+        context,
+      ),
       (null, 'changed', null) => const ChangesHere(),
       (null, 'unchanged', null) => const StaysHere(),
       (null, 'before', null) => const GoesBack(),
@@ -129,12 +138,28 @@ sealed class Lead {
     };
   }
 
-  static ChangesHere _captured(String after, String context) {
+  static Lead _captured(Lead Function() lead, String context) {
     try {
-      return ChangesHere.captured(after);
+      return lead();
     } on ArgumentError catch (e) {
       throw FormatException('$context.after: ${e.message}');
     }
+  }
+
+  /// The value of [FrameKey.afterAxis] on the frames that show the screen after the tap, or
+  /// null when no frame of it was captured: a [ChangesHere] or a [LeadsTo] Galley captured
+  /// (DESIGN D23, D26), never any other lead.
+  ///
+  /// On the lead, so what follows a tap into its captured frame (the packer, a record, the
+  /// canvas) asks one question and does not switch on the kinds that can be captured.
+  String? get after => null;
+
+  /// [after], checked: what a key can hold ([FrameKey.isValidId]), or an [ArgumentError].
+  static String _checked(String after) {
+    if (!FrameKey.isValidId(after)) {
+      throw ArgumentError.value(after, 'after', 'cannot be a frame key\'s value');
+    }
+    return after;
   }
 
   /// The JSON form [Lead.fromJson] reads.
@@ -142,15 +167,27 @@ sealed class Lead {
 }
 
 /// The router landed at [uri], another screen.
+///
+/// Usually not captured: the canvas moves to [uri]'s own frame, the screen as the app opens
+/// it. A screen that only a tap can open, because the tap hands it what it shows in memory
+/// ([GalleyHost.opensByTapOnly] in package:galley), is captured as the screen after the tap
+/// (DESIGN D26), with [after] naming the frame, as a [ChangesHere] is.
 final class LeadsTo extends Lead {
-  /// Leads to [uri].
-  const LeadsTo(this.uri);
+  /// Leads to [uri], whose screen after the tap was not captured.
+  const LeadsTo(this.uri) : after = null;
+
+  /// Leads to [uri], and the screen after the tap is the frame whose [FrameKey.afterAxis] is
+  /// [after]. Throws an [ArgumentError] when [after] cannot be a key's value.
+  LeadsTo.captured(this.uri, String after) : after = Lead._checked(after);
 
   /// Where the router said the app was after the tap.
   final Uri uri;
 
   @override
-  JsonMap toJson() => {'to': '$uri'};
+  final String? after;
+
+  @override
+  JsonMap toJson() => {'to': '$uri', 'after': ?after};
 
   @override
   String toString() => '$uri';
@@ -169,17 +206,14 @@ final class ChangesHere extends Lead {
   /// Changes the screen in place, and what it showed is the frame whose [FrameKey.afterAxis]
   /// is [after]. Throws an [ArgumentError] when [after] cannot be a key's value
   /// ([FrameKey.isValidId]).
-  ChangesHere.captured(String this.after) {
-    if (!FrameKey.isValidId(after!)) {
-      throw ArgumentError.value(after, 'after', 'cannot be a frame key\'s value');
-    }
-  }
+  ChangesHere.captured(String after) : after = Lead._checked(after);
 
   /// The value of [FrameKey.afterAxis] on the frames that show what it changed to, or null when
   /// that was not captured.
   ///
   /// The same on every frame of a screen, as the hotspot's id is: each frame's own capture is
   /// its key with this added, on its own device, text size, theme and language.
+  @override
   final String? after;
 
   @override

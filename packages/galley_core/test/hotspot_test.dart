@@ -108,12 +108,47 @@ void main() {
         {'same': 'changed', 'after': ''},
         {'same': 'unchanged', 'after': 'a1'},
         {'same': 'before', 'after': 'a1'},
-        {'to': '/a', 'after': 'a1'},
+        {'to': '/a', 'after': 'a;b'},
         {'unknown': 'x', 'after': 'a1'},
       ]) {
         expect(() => Lead.fromJson(bad, 'l'), throwsFormatException, reason: '$bad');
       }
       expect(() => ChangesHere.captured('a b'), throwsArgumentError);
+    });
+
+    test(
+      'a tap to a screen only a tap can open says the frame it was captured in (DESIGN D26)',
+      () {
+        final captured = LeadsTo.captured(Uri.parse('/me/recipes/review'), 'a1');
+        expect(_spot(captured).toJson()['leads'], {'to': '/me/recipes/review', 'after': 'a1'});
+        final back = Hotspot.fromJson(_spot(captured).toJson(), 'h').leads as LeadsTo;
+        expect((back.uri, back.after), (Uri.parse('/me/recipes/review'), 'a1'));
+        // Not captured: as before 0.5.18, with no after.
+        expect(_spot(LeadsTo(Uri.parse('/a'))).toJson()['leads'], {'to': '/a'});
+        expect(
+          (Hotspot.fromJson(_spot(LeadsTo(Uri.parse('/a'))).toJson(), 'h').leads as LeadsTo).after,
+          isNull,
+        );
+        // Captured or not, it says where it goes.
+        expect(_spot(captured).does, 'goes to /me/recipes/review');
+        expect(() => LeadsTo.captured(Uri.parse('/a'), 'a b'), throwsArgumentError);
+      },
+    );
+
+    test('a lead names the frame after it only when that frame was captured', () {
+      // The population: every kind of lead, captured where it can be.
+      final leads = <Lead, String?>{
+        LeadsTo(Uri.parse('/a')): null,
+        LeadsTo.captured(Uri.parse('/a'), 'a1'): 'a1',
+        const ChangesHere(): null,
+        ChangesHere.captured('b2'): 'b2',
+        const StaysHere(): null,
+        const GoesBack(): null,
+        const LeadUnknown('x'): null,
+      };
+      for (final MapEntry(key: lead, value: after) in leads.entries) {
+        expect(lead.after, after, reason: '$lead');
+      }
     });
 
     test('a label is optional; an empty id is refused', () {
@@ -186,6 +221,13 @@ void main() {
       expect(_record().toJson(), isNot(contains('after')));
     });
 
+    test('names a tap to a screen only a tap opens, captured, as it names a change in place', () {
+      final review = _spot(LeadsTo.captured(Uri.parse('/review'), 'a1'), label: 'Review recipe');
+      final back = FrameRecord.fromJson(after(tapped: review).toJson(), 'r');
+      expect((back.after!.leads as LeadsTo).after, 'a1');
+      expect(back.before, FrameKey({'screen': 'home'}));
+    });
+
     test('two taps deep, names the frame one tap back, not the screen as the app opens it', () {
       final second = _spot(ChangesHere.captured('a1.b2'), label: 'Oat milk');
       final r = after(key: FrameKey({'screen': 'home', 'after': 'a1.b2'}), tapped: second);
@@ -215,6 +257,10 @@ void main() {
         'a change not captured': (
           FrameKey({'screen': 'home', 'after': 'a1'}),
           _spot(const ChangesHere()),
+        ),
+        'a tap to another screen, not captured': (
+          FrameKey({'screen': 'home', 'after': 'a1'}),
+          _spot(LeadsTo(Uri.parse('/review'))),
         ),
       };
       for (final MapEntry(key: why, value: (key, tapped)) in cases.entries) {

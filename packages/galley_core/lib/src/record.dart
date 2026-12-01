@@ -184,10 +184,7 @@ final class FrameRecord {
       throw ArgumentError.value(digest, 'pixels', 'is not a SHA-256 in lower-case hex');
     }
     final afterValue = key[FrameKey.afterAxis];
-    final tapped = switch (after?.leads) {
-      ChangesHere(after: final a?) => a,
-      _ => null,
-    };
+    final tapped = after?.leads.after;
     if (afterValue != tapped || (after == null) != (afterValue == null)) {
       throw ArgumentError(
         'frame $key: shows the screen after ${after == null ? 'no tap' : 'tap ${after!.id}'}, '
@@ -291,8 +288,9 @@ final class FrameRecord {
   final List<Hotspot>? hotspots;
 
   /// The tap whose change this frame shows (DESIGN D23), as the frame it was tapped on had it,
-  /// or null for a frame as the app opens it. A [ChangesHere] whose [ChangesHere.after] is
-  /// this frame's [FrameKey.afterAxis]: the record refuses any other.
+  /// or null for a frame as the app opens it. A lead whose [Lead.after] is this frame's
+  /// [FrameKey.afterAxis], a [ChangesHere] or a [LeadsTo] to a screen only a tap opens (D26):
+  /// the record refuses any other.
   final Hotspot? after;
 
   /// What is below the frame's view (DESIGN D25): how far its main scroll view goes on, and

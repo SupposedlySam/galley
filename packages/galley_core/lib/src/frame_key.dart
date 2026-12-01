@@ -75,8 +75,9 @@ final class FrameKey {
   final String _canonicalForm;
 
   /// The axis that says which taps a frame shows its screen after (DESIGN D23): absent on a
-  /// frame as the app opens it, and on a frame of the screen after a tap that changed it in
-  /// place, the [ChangesHere.after] of that tap. Set by Galley, never by a host.
+  /// frame as the app opens it, and on a frame of the screen after a tap Galley captured (one
+  /// that changed it in place, or went to a screen only a tap opens, D26), the [Lead.after] of
+  /// that tap. Set by Galley, never by a host.
   ///
   /// Its value is the chain of taps, first to last, each one's own value joined by
   /// [tapSeparator]: `a1.b2` is the screen after `b2` was tapped on the screen after `a1`.
