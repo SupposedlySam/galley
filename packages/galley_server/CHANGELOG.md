@@ -4,6 +4,10 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.18
+
+No change; released with 0.5.18.
+
 ## 0.5.17
 
 No change; released with 0.5.17.

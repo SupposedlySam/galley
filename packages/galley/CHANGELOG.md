@@ -4,6 +4,16 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.18
+
+- `GalleyHost.opensByTapOnly(Uri)`, false by default, names a screen that shows state the
+  screen before it built in memory, which no uri carries (DESIGN D26). Within `afterTapDepth`,
+  a tap to it is captured: the screen after the tap, landing at the tap's uri, rendered twice,
+  with its own taps followed. The record's `uri` is that screen's, and `FrameRenderer.render`
+  takes the uri it is to land at (`landsAt`).
+- A tap that lands back at the uri of the screen before the last tap, showing what it showed,
+  is a `GoesBack`, as within one screen; landing there showing anything else, it leads there.
+
 ## 0.5.17
 
 - What is below the fold is captured as pages (DESIGN D25). Every frame records how far its

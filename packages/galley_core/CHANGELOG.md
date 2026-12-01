@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.18
+
+- `LeadsTo.captured(uri, after)` names the frame a tap to a screen only a tap opens was
+  captured in (DESIGN D26), as `ChangesHere.captured` does for a change in place. `Lead.after`
+  says it for every lead, null where nothing was captured, and `FrameRecord.after`'s check that
+  key and tap agree reads it for both kinds. A `to` with an `after` is read and written; a bad
+  `after` is a `FormatException`. An older round has none, so it reads as before.
+
 ## 0.5.17
 
 - A page of a screen scrolled down is keyed by its frame's key plus `scroll=<n>` (DESIGN D25):

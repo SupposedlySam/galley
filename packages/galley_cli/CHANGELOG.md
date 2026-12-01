@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.18
+
+- The canvas is pinned to 0.5.18's build. A tap whose screen after was captured moves to that
+  frame whatever the tap did, a tap to a screen only a tap opens among them (DESIGN D26), and
+  a tap there that goes back moves to the frame it was tapped on.
+
 ## 0.5.17
 
 - The canvas is pinned to 0.5.17's build. A frame with more below it shows “More below” at its
