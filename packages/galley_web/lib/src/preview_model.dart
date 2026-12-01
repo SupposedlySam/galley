@@ -148,20 +148,22 @@ final class PreviewSession extends ChangeNotifier {
     _show(_nearest(_screenOf(_current))!, remember: false);
   }
 
-  /// What a tap on [hotspot] does to the preview. A [LeadsTo] a screen the round rendered moves
-  /// there, and a [ChangesHere] the round captured moves to the frame of this one after it
-  /// (DESIGN D23), and a [GoesBack] on such a frame moves to the frame it was captured from;
-  /// each is remembered for [back]. Anything else leaves the preview where it is
+  /// What a tap on [hotspot] does to the preview. A lead whose screen after it the round
+  /// captured ([Lead.after]) moves to the frame of this one after it: a [ChangesHere] (DESIGN
+  /// D23), or a [LeadsTo] a screen only a tap opens (D26). A [LeadsTo] a screen the round
+  /// rendered moves there, and a [GoesBack] on a frame after a tap moves to the frame it was
+  /// captured from; each is remembered for [back]. Anything else leaves the preview where it is
   /// and says why ([Moved], [NotRendered], [StayedPut]).
   ///
   /// One that leaves it is held as [stayed], for the page to say why.
   TapResult follow(Hotspot hotspot) {
     final result = switch (hotspot.leads) {
+      // Asked of the lead, not of its kind: a capture is a capture whatever the tap did.
+      Lead(:final after?) when _afterOf(after) != null => _changeTo(_afterOf(after)!),
       LeadsTo(:final uri) => switch (_screenAt(uri)) {
         final screen? => _moveTo(screen),
         null => NotRendered(uri),
       },
-      ChangesHere(:final after?) when _afterOf(after) != null => _changeTo(_afterOf(after)!),
       GoesBack() when _before() != null => _changeTo(_before()!),
       final lead => StayedPut(lead),
     };

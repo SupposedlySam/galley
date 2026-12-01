@@ -447,6 +447,37 @@ void main() {
       expect(p.current.record.key, home());
     });
 
+    // DESIGN D26: the review a draft opens is in no scenario, so only its capture shows it.
+    test('a tap to a screen only a tap opens moves to the frame captured after it, and a tap '
+        'there that goes back moves to the frame it was tapped on', () {
+      final review = Hotspot(
+        id: 'lib/x.dart:6:6#0',
+        rect: const LogicalRect(0, 0, 10, 10),
+        label: 'Review',
+        leads: LeadsTo.captured(Uri.parse('/review'), 'cccc000011112222'),
+      );
+      final reviewed = frameOf(
+        'home',
+        pixel7,
+        uri: Uri.parse('/review'),
+        more: {FrameKey.afterAxis: 'cccc000011112222'},
+        after: review,
+      );
+      final p = PreviewSession(1, [reviewed, ...round()], home());
+      expect(p.follow(review), isA<Moved>());
+      expect(p.current.record.key, home().afterTap('cccc000011112222'));
+      expect(p.follow(doing(const GoesBack())), isA<Moved>());
+      expect(p.current.record.key, home());
+
+      // Not captured from this state, it is a tap to a screen the round did not render.
+      p.choose('scenario', 'empty');
+      final result = p.follow(review);
+      expect((result as NotRendered).uri, Uri.parse('/review'));
+      expect(p.current.record.key, home(scenario: 'empty'));
+      // Nor is its capture where a tap to its uri lands: it shows the review after a tap.
+      expect(p.follow(to('/review')), isA<NotRendered>());
+    });
+
     test('a tap that goes back, where no tap came before, stays put and says so', () {
       final p = PreviewSession(1, round(), home());
       final result = p.follow(doing(const GoesBack()));
