@@ -155,6 +155,34 @@ void main() {
     expect(o.pixels, isNotNull);
   });
 
+  testWidgets('what a render costs is metered: a freeze is a settle that ran out (DESIGN D27)', (
+    tester,
+  ) async {
+    final host = ToyHost(
+      screens: {'/spin': (_) => const Center(child: CircularProgressIndicator())},
+    );
+    final r = renderer(host, null);
+    final undo = toyAxes.apply(tester, toyFrame('/home').key);
+    try {
+      await r.render(tester, toyFrame('/home'));
+      final settled = r.meter.now;
+      // Mounted once, and settled twice, after the mount and after `arrive`: neither froze.
+      expect((settled.renders, settled.follows, settled.settles, settled.freezes), (1, 0, 2, 0));
+      expect(settled.mounting, greaterThan(Duration.zero));
+      expect(settled.looking, greaterThan(Duration.zero));
+      expect(settled.freezing, Duration.zero);
+
+      await FrameRenderer.unmount(tester);
+      await r.render(tester, toyFrame('/spin'));
+      final spun = r.meter.now - settled;
+      // The first settle ran the budget out; the second, with tickers stopped, pumped once.
+      expect((spun.renders, spun.settles, spun.freezes), (1, 1, 1));
+      expect(spun.freezing, greaterThan(spun.settling));
+    } finally {
+      undo();
+    }
+  });
+
   testWidgets('a settled frame has no frozen finding', (tester) async {
     final o = await render(tester, ToyHost(), toyFrame('/home'));
     expect(o.findings.map((f) => f.kind), isNot(contains('frozen')));

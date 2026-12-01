@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:galley_core/galley_core.dart';
 
 import 'capture.dart';
+import 'cost.dart';
 import 'fold.dart';
 import 'fonts.dart';
 import 'host.dart';
@@ -77,6 +78,9 @@ final class FrameRenderer {
   /// The app.
   final GalleyHost host;
 
+  /// What its renders and follows cost so far (DESIGN D27).
+  final meter = CostMeter();
+
   /// Which widgets count as the app's.
   final TreeRecorder recorder;
 
@@ -119,6 +123,7 @@ final class FrameRenderer {
     List<String> tapping = const [],
     Uri? landsAt,
   }) => _scoped(tester, (scope) async {
+    meter.rendered();
     final expected = landsAt ?? frame.uri;
     final errors = scope.errors;
     final placeholder = scope.placeholder;
@@ -161,7 +166,7 @@ final class FrameRenderer {
 
     final tree = recorder.record(tester);
     final targets = errors.isEmpty ? finder.find(tester) : null;
-    final pixels = await FramePixels.capture(tester);
+    final pixels = await _capture(tester);
     final view = tester.binding.renderViews.single;
     findings
       ..addAll(fonts.missingIn(view))
@@ -243,6 +248,7 @@ final class FrameRenderer {
     int page = 0,
     List<String> after = const [],
   }) => _scoped(tester, (scope) async {
+    meter.followed();
     try {
       await _open(tester, frame, scope.tickers);
     } on Object catch (e) {
@@ -304,8 +310,21 @@ final class FrameRenderer {
   });
 
   /// What the screen shows now, as [follow] compares it.
-  Future<_Look> _look(WidgetTester tester) async =>
-      ((await FramePixels.capture(tester)).digest, _shape(recorder.record(tester)));
+  Future<_Look> _look(WidgetTester tester) async {
+    final watch = Stopwatch()..start();
+    final digest = (await FramePixels.capture(tester)).digest;
+    final look = (digest, _shape(recorder.record(tester)));
+    meter.looked(watch.elapsed);
+    return look;
+  }
+
+  /// The screen's pixels, metered as a look.
+  Future<FramePixels> _capture(WidgetTester tester) async {
+    final watch = Stopwatch()..start();
+    final pixels = await FramePixels.capture(tester);
+    meter.looked(watch.elapsed);
+    return pixels;
+  }
 
   /// [tree] as one string, to tell whether a tap changed the app's widgets.
   static String _shape(FrameTree tree) => jsonEncode([for (final n in tree.nodes) n.toJson()]);
@@ -366,7 +385,7 @@ final class FrameRenderer {
   /// Scrolls the main scroll view to [page], one page below where it is, and settles. Returns
   /// whether it had to freeze. Throws when there is nothing below to scroll to: the page was
   /// planned from a render that had more, so a second that has none differs from it.
-  static Future<bool> _pageDown(WidgetTester tester, int page, ValueNotifier<bool> tickers) async {
+  Future<bool> _pageDown(WidgetTester tester, int page, ValueNotifier<bool> tickers) async {
     final main = MainScroll.of(tester);
     if (main == null || main.below == 0) {
       throw StateError(
@@ -419,6 +438,7 @@ final class FrameRenderer {
   /// the fake one. Timers that belong to the app start in its widgets, which are built after
   /// the mount, on the fake clock.
   Future<Widget> _mount(WidgetTester tester, GalleyFrame frame) async {
+    final watch = Stopwatch()..start();
     final result = await tester.runAsync<_Mounted>(() async {
       try {
         return _Mounted.app(await host.mount(frame).timeout(mountBudget));
@@ -434,9 +454,21 @@ final class FrameRenderer {
         return _Mounted.failed(e, stack);
       }
     });
+    meter.mounted(watch.elapsed);
     final mounted = result!;
     if (mounted.app case final app?) return app;
     Error.throwWithStackTrace(mounted.error!, mounted.stack!);
+  }
+
+  /// Settles, and freezes on timeout, metered (DESIGN D27). Returns whether it had to freeze.
+  Future<bool> _settle(WidgetTester tester, ValueNotifier<bool> tickers) async {
+    final watch = Stopwatch()..start();
+    final wasOn = tickers.value;
+    final frozen = await _settleUnmetered(tester, tickers);
+    // A freeze is a settle that ran out the budget, not one with tickers already stopped,
+    // which pumps once.
+    meter.settled(watch.elapsed, froze: wasOn && frozen);
+    return frozen;
   }
 
   /// Settles, and freezes on timeout. Returns whether it had to freeze.
@@ -444,7 +476,7 @@ final class FrameRenderer {
   /// flutter_test signals the timeout only as `FlutterError('pumpAndSettle timed out')`
   /// (widget_tester.dart, `pumpAndSettle`), with no type of its own. So the message is matched,
   /// and any other error is rethrown.
-  static Future<bool> _settle(WidgetTester tester, ValueNotifier<bool> tickers) async {
+  static Future<bool> _settleUnmetered(WidgetTester tester, ValueNotifier<bool> tickers) async {
     if (!tickers.value) {
       await tester.pump();
       return true;

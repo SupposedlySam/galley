@@ -7,6 +7,7 @@ import 'package:galley_core/galley_core.dart';
 
 import 'axes.dart';
 import 'capture.dart';
+import 'cost.dart';
 import 'explore.dart';
 import 'fonts.dart';
 import 'frames.dart';
@@ -34,6 +35,8 @@ void galley(GalleyHost host) {
   final frames = deriveFrames(host, builtIn);
   final out = _outDir();
   final records = <FrameRecord>[];
+  // What each frame cost, written beside the round and summed in its summary (DESIGN D27).
+  final costs = <FrameCost>[];
   late FrameRenderer renderer;
   // Taps cost a mount each, so they are explored only for a round that is kept.
   HotspotExplorer? explorer;
@@ -94,6 +97,7 @@ void galley(GalleyHost host) {
           page: page,
           after: tap == null ? null : (tap: tap, chain: chain),
           landsAt: at,
+          costed: costs.add,
           nextPage: chain.isEmpty && page < host.scrollPages,
           hotspotsOf: explorer == null
               ? null
@@ -157,8 +161,11 @@ void galley(GalleyHost host) {
         errors: records.where((r) => r.status == FrameStatus.error).length,
       ),
     );
+    final costed = RoundCosts(costs);
+    costed.lines().forEach(print);
     if (out == null) return;
     _writeJson('${out.path}/round.json', provenance.toJson());
+    _writeJson('${out.path}/costs.json', costed.toJson());
     _writeJson(
       '${out.path}/index.json',
       RoundManifest(
@@ -188,6 +195,7 @@ Future<FrameRecord> _renderTwice(
   DeviceProfile device,
   Directory? out, {
   required Future<List<Hotspot>> Function(List<TapTarget> targets)? hotspotsOf,
+  required void Function(FrameCost cost) costed,
   int page = 0,
   ({Hotspot tap, List<String> chain})? after,
   Uri? landsAt,
@@ -195,6 +203,9 @@ Future<FrameRecord> _renderTwice(
 }) async {
   final tapping = after?.chain ?? const <String>[];
   final key = HotspotExplorer.keyOf(frame.key, page: page, taps: tapping);
+  final meter = renderer.meter;
+  final watch = Stopwatch()..start();
+  final atStart = meter.now;
   final first = await renderer.render(
     tester,
     frame,
@@ -220,10 +231,24 @@ Future<FrameRecord> _renderTwice(
   final mismatch = mismatchOf(first, second, device.pixelRatio);
   if (mismatch != null) errors.add(mismatch);
 
+  final captureWall = watch.elapsed;
+  final captured = meter.now;
+  watch
+    ..reset()
+    ..start();
   // An error frame records none: its targets may be the error's.
   final hotspots = errors.isEmpty && hotspotsOf != null && first.targets != null
       ? await hotspotsOf(first.targets!)
       : null;
+  costed(
+    FrameCost(
+      key: key,
+      capture: captured - atStart,
+      captureWall: captureWall,
+      explore: meter.now - captured,
+      exploreWall: watch.elapsed,
+    ),
+  );
 
   final name = fileName(key);
   String? image, tree;

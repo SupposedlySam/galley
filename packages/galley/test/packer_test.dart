@@ -365,6 +365,42 @@ void main() {
     expect(stdout, contains('Galley: wrote 30 of 30 planned frames (4 errors) to ${out.path}'));
   });
 
+  test('costs.json says what each frame cost, and the summary sums it (DESIGN D27)', () {
+    final costs = jsonDecode(File('${out.path}/costs.json').readAsStringSync()) as Map;
+    final byKey = {for (final f in costs['frames'] as List) (f as Map)['key']: f};
+    final records = [for (final p in _listed(out)) record(p)];
+    // The population: one entry for each frame kept, and none for anything else.
+    expect(byKey.keys, unorderedEquals([for (final r in records) '${r.key}']));
+    for (final r in records) {
+      final f = byKey['${r.key}'] as Map;
+      final capture = f['capture'] as Map, explore = f['explore'] as Map;
+      // Rendered twice (D4); a tap on it followed at most once, and none on an error frame.
+      expect(capture['renders'], 2, reason: '${r.key}');
+      expect(capture['follows'], 0, reason: '${r.key}');
+      expect(explore['follows'], lessThanOrEqualTo(r.hotspots?.length ?? 0), reason: '${r.key}');
+      expect(explore['renders'], 0, reason: '${r.key}');
+      expect(capture['freezes'], r.status == FrameStatus.frozen ? 2 : 0, reason: '${r.key}');
+      for (final c in [capture, explore]) {
+        expect(c['wallMs'], greaterThanOrEqualTo(0));
+        expect(c['mountMs'], lessThanOrEqualTo(c['wallMs'] as int), reason: '${r.key}');
+      }
+    }
+    // Each tap followed once for its screen, whichever device's frame found it first: a lead
+    // is known across the axes a tap does not depend on (HotspotExplorer.screenOf).
+    final followed = {
+      for (final r in records)
+        for (final h in [...?r.hotspots]) '${HotspotExplorer.screenOf(r.key)}|${h.id}',
+    };
+    expect(followed, isNotEmpty, reason: 'the loop above would pass vacuously');
+    final follows = byKey.values.fold<int>(
+      0,
+      (n, f) => n + ((f['explore'] as Map)['follows'] as int),
+    );
+    expect(follows, followed.length);
+    final stdout = run.stdout as String;
+    expect(stdout, matches(RegExp(r'Galley: the frames took \d+\.\d s; \d+\.\d s of it')));
+  });
+
   group('summary', () {
     test('without an output directory, it says nothing was kept and how to keep it', () {
       final line = summary(out: null, planned: 155, rendered: 155, errors: 0);
