@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.15
+
+- The canvas is pinned to 0.5.15's build. In the preview, a tap that goes back moves to the
+  frame the screen was captured from, and Back returns to the screen after the tap. On a screen
+  as the app opens it, which no tap came before, the preview says so.
+- Reads rounds whose taps go back (`GoesBack`, from galley_core).
+
 ## 0.5.14
 
 - `galley tried` lists each tap on one line, a long or many-line label by its first line.

@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.15
+
+- `GoesBack`, a lead written `{"same": "before"}`: a tap on the screen after a tap that brings
+  back the screen before that tap, as "Don't skip" in a dialog does (DESIGN D23). A galley
+  older than 0.5.15 refuses a round that has one, so pack, push and serve with one release.
+
 ## 0.5.14
 
 - A widget its ancestors clip has its `visible` part, the clip of its rect, in `WidgetNode`

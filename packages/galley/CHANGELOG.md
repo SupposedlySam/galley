@@ -4,6 +4,16 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.15
+
+- The taps of a screen after a tap are followed, one level (DESIGN D23), once per screen after
+  that tap. Each leads to another uri, back to the screen before the tap (`GoesBack`), to
+  nothing, or to a change in place that is not captured. Until now each was `LeadUnknown("not
+  followed: …")`. On the first adopting app's round, a round follows about 2.9 times as many
+  taps.
+- A target is tapped where a hit test reaches what carries its tap (`TapTarget.at`), not
+  always its middle: a dialog's barrier is tapped outside the dialog, and closes it.
+
 ## 0.5.14
 
 - The recorder records the part of each widget its ancestors' clips leave, from the render
