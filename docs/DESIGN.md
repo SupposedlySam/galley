@@ -236,6 +236,25 @@ frame missing from the new round is **retired**, with its history kept. Nothing 
 - *Mutation, 2026-11-26:* 12 of 12 mutants are killed. One survived the first suite: keeping
   the raised anchor for a mark that was not placed. A test was added for it.
 
+*What a click finds (since 0.5.14):*
+- **A widget is where the reader can see it.** The recorder keeps, beside each widget's box,
+  the part of it its ancestors' clips leave (`WidgetNode.visible`, from each render object's
+  `describeApproximatePaintClip`), and a click or a region looks for widgets in that part
+  (`FrameTree.allAt`, `deepestContaining`). Observed on the first adopting app: a bar pinned
+  below a scroll view, with the view's content running on under the bar, clipped by the view.
+  The content was deeper than the bar, so a click on the bar's button anchored the comment to
+  a card the reader could not see.
+- **The box stays the anchor's.** A pin is an offset in the whole box, and re-anchoring
+  compares boxes: the visible part changes as content scrolls under a bar, and the widget has
+  not moved.
+- **What overflows unclipped stays where it is drawn.** A `Stack` with `Clip.none` describes
+  no clip, so a badge poking out of its card is still found there.
+- **Rejected:** taking an ancestor's box as its clip. Most boxes do not clip, and their
+  overflow is drawn and seen.
+- **Not done:** a tree recorded before 0.5.14 has no visible part, and is looked in by boxes
+  as before. A clip that is not a rectangle (a rounded or a path clip) is taken as its
+  bounding rectangle.
+
 ## D7 · Server: measured against these constraints, then decided (2026-11-25, decided 2026-11-26)
 
 Reviewers are outside the app's team, so the server needs:
@@ -1298,9 +1317,15 @@ halves: capture records what a tap does, and the canvas plays it back.
 
 ### The canvas: playing it back
 - **Getting in and out.** Every frame's caption has a play button. `P` opens the preview on the
-  selected comment's frame, or else on the frame nearest the middle of the view. A comment's
-  thread has a button that opens its frame. "Board" or `Esc` goes back, and the board is
-  centred on the frame the preview was showing, not the one it opened on.
+  selected comment's frame, or else on the frame nearest the middle of the view when it is
+  drawn large enough to comment on, or else on where the app starts: the frame of `/` as the
+  app opens it, or the board's first frame when no screen is at `/` (since 0.5.14).
+  - Rejected: the nearest frame at any zoom, which the preview opened on before 0.5.14. On the
+    fitted board the middle is wherever the layout put it, and the first adopting app's
+    reviewers opened the preview deep in a flow.
+
+  A comment's thread has a button that opens its frame. "Board" or `Esc` goes back, and the
+  board is centred on the frame the preview was showing, not the one it opened on.
 - **The address is a link to what is shown** (since 0.5.4). The open preview is in the page's
   query, as `preview=<frame key>&round=<n>`, kept in step as the preview moves and removed
   when it closes. Every other parameter (`by`, `galley`) is kept. A link is followed once,
@@ -1323,10 +1348,22 @@ halves: capture records what a tap does, and the canvas plays it back.
   so a click lands on the frame. A pin is clickable over the hotspots.
 - **Hotspots are hidden until they are wanted**, as Figma's prototypes show them. One is
   outlined under the cursor, its tooltip says what it does, and a click that hits nothing
-  flashes them all. A toggle keeps them outlined.
-- **A tap that does not move** says why, in a snackbar: the screen it leads to was not
-  rendered, it changes the screen in a way Galley did not capture, it does nothing visible, or
-  it is unknown and why.
+  flashes them all. A toggle keeps them outlined. The tooltip names the hotspot on one line
+  and says what it does on the next, at most 320 px wide (since 0.5.14).
+- **A label is shown by its first line**, cut at 60 characters (`shortLabel`, since 0.5.14):
+  in a thread, a tooltip, a column's heading, the preview's title and `galley tried`. A card
+  or a section merges its children's semantics, so its label is every line in it, and the
+  first adopting app's thread named a widget in fifteen lines. The label stored is whole:
+  re-anchoring matches it.
+- **A tap that does not move** says why: the screen it leads to was not rendered, it changes
+  the screen in a way Galley did not capture, it does nothing visible, or it is unknown and
+  why. Since 0.5.14 it is said in the notes above the frame, until the preview shows another
+  frame (`PreviewSession.stayed`). Rejected: a snackbar, as before. It was laid over the
+  bottom of the phone and gone in four seconds.
+- **The notes above the frame never move it** (since 0.5.14). The frame is laid out below a
+  band kept for notes whether there are any or not, and notes beyond the band scroll inside
+  it. Before, a note pushed the frame down and shrank it as it came and went, so the phone
+  jumped between two clicks and the second landed somewhere else.
 - **Back** steps back through the taps. Choosing a variation is not a step.
 - **Variations are in two groups.** The panel says which group each one is in:
   - *This screen*: its state (the scenario) and its variant. These belong to the screen. After
