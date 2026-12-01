@@ -31,13 +31,41 @@ void main() {
             _spot(l).described,
         ],
         [
-          'Go: goes to /settings',
-          'Go: changes this screen (Galley did not capture how)',
-          'Go: changes nothing Galley could see',
-          'Go: not known: it threw',
+          'Go — goes to /settings',
+          'Go — changes this screen (Galley did not capture how)',
+          'Go — changes nothing Galley could see',
+          'Go — not known (it threw)',
         ],
       );
       expect(_spot(const StaysHere(), label: null).described, 'changes nothing Galley could see');
+    });
+
+    // Observed on the first adopting app: a reason is often worded with a colon of its own
+    // ("not followed: ..."), and a label can be one, so colons joining the parts read as
+    // "Brew: not known: not followed: ...". The parts are joined so that none is mistaken for
+    // another.
+    test('a reason with a colon of its own is not stacked on the colons that join the parts', () {
+      final d = _spot(const LeadUnknown('not followed: what a tap changed it to')).described;
+      expect(d, 'Go — not known (not followed: what a tap changed it to)');
+      expect(':'.allMatches(d), hasLength(1), reason: 'the reason\'s own colon only');
+    });
+
+    test('is named on one line by a label of many', () {
+      final card = Hotspot(
+        id: 'h',
+        rect: const LogicalRect(0, 0, 10, 10),
+        label: 'My account code\nShow it at the booth',
+        leads: LeadsTo(Uri.parse('/me/code')),
+      );
+      expect(card.described, 'My account code — goes to /me/code');
+      final blank = Hotspot(id: 'b', rect: card.rect, label: ' \n', leads: const StaysHere());
+      expect(blank.described, 'changes nothing Galley could see');
+    });
+
+    test('what it does, apart from what it is', () {
+      expect(_spot(const LeadUnknown('it threw')).does, 'not known (it threw)');
+      expect(_spot(LeadsTo(Uri.parse('/a'))).does, 'goes to /a');
+      expect(_spot(const StaysHere(), label: null).does, 'changes nothing Galley could see');
     });
 
     test('round-trips every kind of lead, each read back as its own kind', () {
@@ -69,7 +97,7 @@ void main() {
       final not = Hotspot.fromJson(_spot(const ChangesHere()).toJson(), 'h');
       expect((not.leads as ChangesHere).after, isNull);
       expect(_spot(const ChangesHere()).toJson()['leads'], {'same': 'changed'});
-      expect(_spot(ChangesHere.captured('a1')).described, 'Go: changes this screen');
+      expect(_spot(ChangesHere.captured('a1')).described, 'Go — changes this screen');
       // What a key cannot hold, and an after on any other lead, are refused.
       for (final bad in <Map<String, Object?>>[
         {'same': 'changed', 'after': 'a;b'},

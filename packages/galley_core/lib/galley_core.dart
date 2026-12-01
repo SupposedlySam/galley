@@ -12,6 +12,7 @@ export 'src/galley.dart';
 export 'src/geometry.dart';
 export 'src/hotspot.dart';
 export 'src/json.dart' show JsonMap, JsonReader;
+export 'src/label.dart';
 export 'src/mark.dart';
 export 'src/pin.dart';
 export 'src/plan.dart';

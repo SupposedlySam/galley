@@ -1,6 +1,7 @@
 import 'frame_key.dart';
 import 'geometry.dart';
 import 'json.dart';
+import 'label.dart';
 
 /// A place on a frame that a tap acts on, and what tapping it did (DESIGN D21).
 ///
@@ -69,18 +70,28 @@ final class Hotspot {
     'leads': leads.toJson(),
   };
 
-  /// What it is and does, in words: the canvas's tooltip on it, and how `galley tried` lists
-  /// it.
-  String get described {
-    final does = switch (leads) {
-      LeadsTo(:final uri) => 'goes to $uri',
-      ChangesHere(after: null) => 'changes this screen (Galley did not capture how)',
-      ChangesHere() => 'changes this screen',
-      StaysHere() => 'changes nothing Galley could see',
-      LeadUnknown(:final reason) => 'not known: $reason',
-    };
-    return label == null ? does : '$label: $does';
-  }
+  /// What it is and does, in words, on one line: how `galley tried` lists it.
+  ///
+  /// The parts are joined by a dash, and an unknown's reason is in brackets, not after colons:
+  /// a reason is often worded with a colon of its own ("not followed: ..."), and colons
+  /// joining the parts read as "Brew: not known: not followed: ..." (observed on the first
+  /// adopting app).
+  ///
+  /// By its label's first line ([shortLabel]): a card's label is every line in it.
+  String get described => switch (label == null ? null : shortLabel(label!)) {
+    final name? => '$name — $does',
+    null => does,
+  };
+
+  /// What tapping it does, in words, without what it is: the canvas's tooltip shows the two
+  /// on lines of their own.
+  String get does => switch (leads) {
+    LeadsTo(:final uri) => 'goes to $uri',
+    ChangesHere(after: null) => 'changes this screen (Galley did not capture how)',
+    ChangesHere() => 'changes this screen',
+    StaysHere() => 'changes nothing Galley could see',
+    LeadUnknown(:final reason) => 'not known ($reason)',
+  };
 
   @override
   String toString() => '$id → $leads';

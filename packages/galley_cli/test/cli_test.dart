@@ -503,7 +503,7 @@ void main() {
     expect(await galley(['tried']), 0, reason: '$err');
     expect('$out'.split('\n'), [
       'round 1, home:',
-      '  Buy: changes this screen (Galley did not capture how)  (Rae)',
+      '  Buy — changes this screen (Galley did not capture how)  (Rae)',
       '    package:app/screens.dart:12:5#0',
       "  a click on package:app/screens.dart:12:5[<'buy'>] (Card)  (Cy)",
       'round 1, menu:',
