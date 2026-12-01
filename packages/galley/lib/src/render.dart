@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:galley_core/galley_core.dart';
 
 import 'capture.dart';
+import 'fold.dart';
 import 'fonts.dart';
 import 'host.dart';
 import 'hotspots.dart';
@@ -23,6 +24,7 @@ final class RenderOutcome {
     this.tree,
     this.pixels,
     this.targets,
+    this.below,
   });
 
   /// Everything thrown or reported to `FlutterError`, one message each.
@@ -46,6 +48,10 @@ final class RenderOutcome {
   /// What can be tapped, or null when the render erred: a broken screen's targets are not
   /// explored.
   final List<TapTarget>? targets;
+
+  /// Logical pixels below the view in its main scroll view ([MainScroll.below], DESIGN D25):
+  /// 0 when it has none, or is at its end. Null when the render erred.
+  final double? below;
 }
 
 /// Mounts, settles, arrives and captures one frame (DESIGN D2′, D4).
@@ -94,13 +100,18 @@ final class FrameRenderer {
   /// and before the capture, as the frame itself is. Settled, because a tap that opens a panel
   /// animates it open, and a capture mid-animation is a frame that renders differently twice.
   ///
+  /// With [page], it scrolls the screen's main scroll view that many pages down first (DESIGN
+  /// D25), settling after each, before any of [tapping]: a page is a screen as the app opens
+  /// it, scrolled, and its taps are made there.
+  ///
   /// It never throws for something the app did. A throw from `mount`, a build error, an
-  /// `arrive` that fails, a tap not there or one that throws: each becomes an error in the
+  /// `arrive` that fails, a page with nothing to scroll to, a tap not there or one that throws: each becomes an error in the
   /// outcome, and the frame becomes an error card. It does throw for Galley's own misuse, such
   /// as creation tracking being off.
   Future<RenderOutcome> render(
     WidgetTester tester,
     GalleyFrame frame, {
+    int page = 0,
     List<String> tapping = const [],
   }) => _scoped(tester, (scope) async {
     final errors = scope.errors;
@@ -109,6 +120,9 @@ final class FrameRenderer {
     var frozen = false;
     try {
       frozen = await _open(tester, frame, scope.tickers);
+      for (var p = 1; p <= page && errors.isEmpty; p++) {
+        frozen = await _pageDown(tester, p, scope.tickers) || frozen;
+      }
       for (final id in tapping) {
         if (errors.isNotEmpty) break;
         frozen = await _tap(tester, id, scope.tickers) || frozen;
@@ -174,6 +188,7 @@ final class FrameRenderer {
       tree: tree,
       pixels: pixels,
       targets: targets,
+      below: errors.isEmpty ? (MainScroll.of(tester)?.below ?? 0) : null,
     );
   });
 
@@ -204,6 +219,9 @@ final class FrameRenderer {
   /// explorer names as captured while the chain is within its depth. Since 0.5.15: before,
   /// these taps were not followed, and every flow on the first adopting app ended one tap deep.
   ///
+  /// With [page], [target] is on the screen scrolled that many pages down (DESIGN D25), and
+  /// the frame is scrolled there, as [render] scrolls it, before any of [after].
+  ///
   /// Back is one tap back. A tap that brings back the screen two taps back (a sheet's "Done"
   /// after a choice made in it) is a change: no lead names a screen further back, and the
   /// canvas would have no one frame to go to were the chain reached another way.
@@ -211,6 +229,7 @@ final class FrameRenderer {
     WidgetTester tester,
     GalleyFrame frame,
     TapTarget target, {
+    int page = 0,
     List<String> after = const [],
   }) => _scoped(tester, (scope) async {
     try {
@@ -220,6 +239,16 @@ final class FrameRenderer {
     }
     if (scope.errors.isNotEmpty) {
       return LeadUnknown('the frame did not open again to tap it: ${scope.errors.first}');
+    }
+    for (var p = 1; p <= page; p++) {
+      try {
+        await _pageDown(tester, p, scope.tickers);
+      } on Object catch (e) {
+        return LeadUnknown('the page it is on did not open again: $e');
+      }
+      if (scope.errors.isNotEmpty) {
+        return LeadUnknown('the page it is on did not open again: ${scope.errors.first}');
+      }
     }
     // The screen before the last of [after], to tell a tap that goes back to it.
     _Look? opened;
@@ -317,6 +346,21 @@ final class FrameRenderer {
       throw StateError('the tap $id, which this frame shows the screen after, was not there');
     }
     await tester.tapAt(target.tapPoint);
+    return _settle(tester, tickers);
+  }
+
+  /// Scrolls the main scroll view to [page], one page below where it is, and settles. Returns
+  /// whether it had to freeze. Throws when there is nothing below to scroll to: the page was
+  /// planned from a render that had more, so a second that has none differs from it.
+  static Future<bool> _pageDown(WidgetTester tester, int page, ValueNotifier<bool> tickers) async {
+    final main = MainScroll.of(tester);
+    if (main == null || main.below == 0) {
+      throw StateError(
+        'page $page: the screen has ${main == null ? 'no scroll view' : 'nothing more below'} '
+        'to scroll to',
+      );
+    }
+    main.pageDown();
     return _settle(tester, tickers);
   }
 

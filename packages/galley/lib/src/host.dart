@@ -68,6 +68,18 @@ abstract class GalleyHost {
   /// its rounds as they were. Rejected: a deeper default before its cost is measured on an app.
   int get afterTapDepth => captureAfterTaps ? 1 : 0;
 
+  /// How many pages below the fold a kept round captures of each screen as the app opens it
+  /// (DESIGN D25): each page the screen's main scroll view scrolled seven eighths of its height
+  /// further, as a frame of its own, while there is more below. 0, the default, captures none.
+  ///
+  /// Each page costs what a frame costs: two renders, and a follow of each of its taps. Every
+  /// frame records how far its content goes on below its view whatever this is, and the canvas
+  /// says so on a frame whose next page was not captured.
+  ///
+  /// Rejected: a default above 0 before its cost is measured on an app, as with
+  /// [afterTapDepth].
+  int get scrollPages => 0;
+
   /// The app, mounted on fakes in [frame]'s scenario, opening at [frame]'s uri.
   ///
   /// Called once per render, and every frame renders twice (DESIGN D4). So build fresh fakes on

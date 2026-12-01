@@ -14,6 +14,7 @@ class ToyRoundHost extends GalleyHost {
     GalleyScenario('drifty', screens: [Uri.parse('/drift')]),
     GalleyScenario('leaving', screens: [Uri.parse('/leaving')]),
     GalleyScenario('opening', screens: [Uri.parse('/opening')]),
+    GalleyScenario('long', screens: [Uri.parse('/long')]),
   ];
 
   @override
@@ -29,6 +30,10 @@ class ToyRoundHost extends GalleyHost {
   @override
   int get afterTapDepth => 2;
 
+  // One page below the fold (DESIGN D25): the long list's foot, where its "Open" button is.
+  @override
+  int get scrollPages => 1;
+
   @override
   Future<Widget> mount(GalleyFrame frame) async => ToyApp(
     opening: frame.uri,
@@ -37,6 +42,7 @@ class ToyRoundHost extends GalleyHost {
       '/drift': (_) => const DriftingLabel(),
       '/leaving': (_) => const ThrowsOnLeaving(),
       '/opening': (_) => const OpeningScreen(),
+      '/long': (_) => const LongScreen(rows: 20, ask: false, tail: 20),
     },
   );
 }

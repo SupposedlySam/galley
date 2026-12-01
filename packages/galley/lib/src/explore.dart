@@ -72,14 +72,18 @@ final class HotspotExplorer {
   /// than the frame's, so a tap is followed once for each, and a change in place there is named
   /// as captured while [after] is shorter than [depth].
   ///
+  /// With [page], the screen is scrolled that many pages down first (DESIGN D25), and is
+  /// another screen to explore once, as a screen after a tap is.
+  ///
   /// Leaves nothing mounted.
   Future<List<Hotspot>> explore(
     WidgetTester tester,
     GalleyFrame frame,
     List<TapTarget> targets, {
+    int page = 0,
     List<String> after = const [],
   }) async {
-    final here = after.fold(frame.key, (key, id) => key.afterTap(afterOf(id)));
+    final here = keyOf(frame.key, page: page, taps: after);
     final screen = screenOf(here);
     final hotspots = <Hotspot>[];
     for (final (i, target) in targets.indexed) {
@@ -92,7 +96,7 @@ final class HotspotExplorer {
       final cached = '$screen|${target.id}';
       var lead = _leads[cached];
       if (lead == null) {
-        lead = await renderer.follow(tester, frame, target, after: after);
+        lead = await renderer.follow(tester, frame, target, page: page, after: after);
         final down = await FrameRenderer.unmount(tester);
         // Where the tap went is not known to be a place the app can be left: a reviewer who
         // follows it would land on a screen that throws as it goes. Said, with where it went.
@@ -108,6 +112,12 @@ final class HotspotExplorer {
     }
     return hotspots;
   }
+
+  /// The key of [frame]'s screen scrolled [page] pages down, then after [taps], the ids of
+  /// targets tapped in order: what the packer keys that capture by, and what the explorer
+  /// names a change in place on it from. A page before any tap (DESIGN D25).
+  static FrameKey keyOf(FrameKey frame, {int page = 0, List<String> taps = const []}) =>
+      taps.fold(frame.onPage(page), (key, id) => key.afterTap(afterOf(id)));
 
   static String _reached(Lead lead) => switch (lead) {
     LeadsTo(:final uri) => 'it went to $uri, and ',

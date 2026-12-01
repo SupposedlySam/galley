@@ -46,12 +46,13 @@ void main() {
   test('every planned frame has a record, and the index lists exactly those', () {
     final index = _index(out);
     final listed = index.frames;
-    // 5 subjects on 2 devices, the other axes single-valued: 5 essential frames plus pairwise
-    // cover of subject × device adds the 5 on the small phone. And the screen after the one
+    // 6 subjects on 2 devices, the other axes single-valued: 6 essential frames plus pairwise
+    // cover of subject × device adds the 6 on the small phone. And the screen after the one
     // tap that changes a screen in place, and after the pick that changes that one, the host's
-    // depth of two, on each device of that screen (DESIGN D23): 14 in all.
-    expect(index.planned, 14);
-    expect(listed, hasLength(14));
+    // depth of two, on each device of that screen (DESIGN D23). And the long list's second page,
+    // with the screen after the tap that changes it there (DESIGN D25): 20 in all.
+    expect(index.planned, 20);
+    expect(listed, hasLength(20));
     expect(index.missing, 0);
     final onDisk = Directory('${out.path}/records').listSync().map((f) => f.uri.pathSegments.last);
     expect(onDisk.map((f) => 'records/$f'), unorderedEquals(listed));
@@ -87,18 +88,20 @@ void main() {
       'have different ones', () {
     final records = [for (final p in _listed(out)) record(p)];
     final withImage = records.where((r) => r.image != null).toList();
-    expect(withImage, hasLength(14), reason: 'the population looked at');
+    expect(withImage, hasLength(20), reason: 'the population looked at');
     expect(withImage.map((r) => r.pixels), everyElement(matches(RegExp(r'^[0-9a-f]{64}$'))));
     expect(
       withImage.map((r) => r.pixels).toSet(),
-      hasLength(14),
-      reason: 'five screens and two after-states on two devices: no two have the same pixels',
+      hasLength(20),
+      reason:
+          'six screens, two after-states, a page and the screen after a tap on it, on two '
+          'devices: no two have the same pixels',
     );
   });
 
   test('a kept round records what each frame offers to tap, and an error frame records none', () {
     final records = [for (final p in _listed(out)) record(p)];
-    expect(records, hasLength(14), reason: 'the population looked at');
+    expect(records, hasLength(20), reason: 'the population looked at');
     for (final r in records) {
       switch (r.uri.path) {
         case '/opening' when r.after == null:
@@ -130,6 +133,20 @@ void main() {
           // Recorded, and nothing to tap: empty, not null.
           expect(r.hotspots, isEmpty, reason: '${r.key}');
           expect(r.hotspots, isNotNull);
+        case '/long' when r.key.page == 0:
+          // The first page, scrolled to the top: its button is below the fold, not offered.
+          expect(r.hotspots, isEmpty, reason: '${r.key}');
+        case '/long' when r.after == null:
+          // The page below it, where the button is, and followed there (DESIGN D25).
+          final open = r.hotspots!.single;
+          expect(open.label, 'Open', reason: '${r.key}');
+          expect(
+            (open.leads as ChangesHere).after,
+            r.key.afterTap(HotspotExplorer.afterOf(open.id))[FrameKey.afterAxis],
+          );
+        case '/long':
+          // The screen after it, the button there still, changing nothing more.
+          expect(r.hotspots!.single.leads, isA<StaysHere>(), reason: '${r.key}');
         case '/drift' || '/leaving':
           expect(r.hotspots, isNull, reason: '${r.key}');
         default:
@@ -137,7 +154,7 @@ void main() {
       }
     }
     final ids = {for (final r in records) ...?r.hotspots?.map((h) => h.id)};
-    expect(ids, hasLength(3), reason: 'three buttons, one id each across their devices');
+    expect(ids, hasLength(4), reason: 'four buttons, one id each across their devices');
   });
 
   test('the screen after a tap that changes it in place is a frame of its own, on each device '
@@ -146,7 +163,7 @@ void main() {
     final records = {for (final p in _listed(out)) record(p).key: record(p)};
     final afters = [
       for (final r in records.values)
-        if (r.after != null) r,
+        if (r.after != null && r.uri.path == '/opening') r,
     ];
     expect(afters, hasLength(4), reason: 'two taps deep, on each of two devices');
     for (final a in afters) {
@@ -175,10 +192,55 @@ void main() {
       final panel = tree.nodes.singleWhere((n) => n.type == 'OpenedPanel');
       expect(panel.rect.height, 200, reason: 'captured opened, not mid-animation');
     }
-    // No other frame has one: a tap that leads away, or changes nothing, is not captured. And
-    // none is three taps deep, though the pick there changes the screen: the depth bounds it.
-    expect(records.keys.where((k) => k[FrameKey.afterAxis] != null), hasLength(4));
+    // No other frame has one but the long list's, on its page (its own test): a tap that leads
+    // away, or changes nothing, is not captured. And none is three taps deep, though the pick
+    // there changes the screen: the depth bounds it.
+    expect(
+      records.keys.where((k) => k[FrameKey.afterAxis] != null && k['screen'] != 'long'),
+      hasLength(4),
+    );
     expect({for (final k in records.keys) k.taps.length}, {0, 1, 2});
+  });
+
+  test('what is below the fold is a page of its own, to the depth the host sets, and the screen '
+      'after a tap on a page is captured on that page (DESIGN D25)', () {
+    final records = {for (final p in _listed(out)) record(p).key: record(p)};
+    final long = [
+      for (final r in records.values)
+        if (r.uri.path == '/long') r,
+    ];
+    expect(long, hasLength(6), reason: 'two pages and the screen after a tap, on two devices');
+    for (final r in long) {
+      expect(r.status, FrameStatus.rendered, reason: '${r.key}: ${r.errors}');
+    }
+    final pages = long.where((r) => r.after == null).toList();
+    expect({for (final r in pages) r.key.page}, {0, 1});
+    for (final first in pages.where((r) => r.key.page == 0)) {
+      // The first page says there is more, and that it was captured: its next page is a frame.
+      expect(first.below!.more, isTrue, reason: '${first.key}');
+      expect(first.below!.captured, isTrue, reason: '${first.key}');
+      final next = records[first.key.onPage(1)]!;
+      expect(next.device.name, first.device.name);
+      expect(next.pixels, isNot(first.pixels));
+      // The host's depth is one page: the second says there is more still, and that it was not
+      // captured. No third page is a frame.
+      expect(next.below!.more, isTrue, reason: '${next.key}');
+      expect(next.below!.captured, isFalse, reason: '${next.key}');
+      expect(records[first.key.onPage(2)], isNull);
+    }
+    // Every other frame, an error's aside, measured nothing below: none of them scrolls.
+    for (final r in records.values) {
+      if (r.uri.path == '/long') continue;
+      expect(r.below, r.status == FrameStatus.error ? isNull : Below(0), reason: '${r.key}');
+    }
+    // The screen after the tap is on the page it was tapped on, keyed with both.
+    final after = long.where((r) => r.after != null).toList();
+    expect(after, hasLength(2));
+    for (final a in after) {
+      expect(a.key.page, 1, reason: '${a.key}');
+      expect(records[a.before]!.key.page, 1);
+      expect(a.pixels, isNot(records[a.before]!.pixels));
+    }
   });
 
   test('an image frame names its placeholder', () {
@@ -230,7 +292,7 @@ void main() {
 
   test('the child run says where the round went', () {
     final stdout = run.stdout as String;
-    expect(stdout, contains('Galley: wrote 14 of 14 planned frames (4 errors) to ${out.path}'));
+    expect(stdout, contains('Galley: wrote 20 of 20 planned frames (4 errors) to ${out.path}'));
   });
 
   group('summary', () {

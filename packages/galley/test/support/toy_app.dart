@@ -404,3 +404,71 @@ class _AskingScreenState extends State<AskingScreen> {
     ),
   );
 }
+
+/// A screen longer than its view (DESIGN D25): an app bar over a list of 30 rows, 56 logical
+/// pixels each, and at the foot a button that opens a panel in place, out of view until the
+/// list is scrolled to its end.
+class LongScreen extends StatefulWidget {
+  const LongScreen({this.rows = 30, this.ask = true, this.tail = 0, super.key});
+
+  final int rows;
+
+  /// Rows after the "Open" button, so that a page can show it with more below still.
+  final int tail;
+
+  /// Whether an "Ask" button at the head opens a dialog.
+  final bool ask;
+
+  @override
+  State<LongScreen> createState() => _LongScreenState();
+}
+
+class _LongScreenState extends State<LongScreen> {
+  var _open = false;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Long')),
+    body: ListView(
+      children: [
+        if (widget.ask)
+          ElevatedButton(
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => const AlertDialog(content: Text('Sure?')),
+            ),
+            child: const Text('Ask'),
+          ),
+        for (var i = 0; i < widget.rows; i++) SizedBox(height: 56, child: Text('Item $i')),
+        ElevatedButton(onPressed: () => setState(() => _open = true), child: const Text('Open')),
+        if (_open) const SizedBox(height: 56, child: Text('Opened at the foot')),
+        for (var i = 0; i < widget.tail; i++) SizedBox(height: 56, child: Text('Tail $i')),
+      ],
+    ),
+  );
+}
+
+/// A short list over a long one, side by side in a column (DESIGN D25): the short one is first
+/// in the tree and can scroll too, and the long one is the screen's main scroll view.
+class SplitScreen extends StatelessWidget {
+  const SplitScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Column(
+      children: [
+        SizedBox(
+          height: 112,
+          child: ListView(
+            children: [for (var i = 0; i < 10; i++) SizedBox(height: 56, child: Text('Chip $i'))],
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            children: [for (var i = 0; i < 40; i++) SizedBox(height: 56, child: Text('Row $i'))],
+          ),
+        ),
+      ],
+    ),
+  );
+}

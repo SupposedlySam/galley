@@ -38,8 +38,9 @@ void galley(GalleyHost host) {
   // Taps cost a mount each, so they are explored only for a round that is kept.
   HotspotExplorer? explorer;
   late RoundProvenance provenance;
-  // After-states captured (DESIGN D23): planned once their tap is found, so counted in the
-  // manifest's `planned` with the frames, which a manifest refuses to be fewer than.
+  // After-states and pages captured (DESIGN D23, D25): planned once their tap or what is below
+  // is found, so counted in the manifest's `planned` with the frames, which a manifest refuses
+  // to be fewer than.
   var afterStates = 0;
 
   setUpAll(() async {
@@ -70,41 +71,51 @@ void galley(GalleyHost host) {
       final undo = builtIn.apply(tester, frame.key);
       final made = <FrameRecord>[];
       try {
-        final record = await _renderTwice(
-          tester,
-          renderer,
-          frame,
-          device,
-          out,
-          hotspotsOf: explorer == null
-              ? null
-              : (targets) => explorer!.explore(tester, frame, targets),
-        );
-        made.add(record);
+        // The frame on [page] (DESIGN D25), or after [chain] on it, the last of them [tap]
+        // (D23): only a screen as the app opens it has pages, so a frame with taps names no
+        // next page captured.
+        Future<FrameRecord> capture({int page = 0, Hotspot? tap, List<String> chain = const []}) =>
+            _renderTwice(
+              tester,
+              renderer,
+              frame,
+              device,
+              out,
+              page: page,
+              after: tap == null ? null : (tap: tap, chain: chain),
+              nextPage: chain.isEmpty && page < host.scrollPages,
+              hotspotsOf: explorer == null
+                  ? null
+                  : (targets) =>
+                        explorer!.explore(tester, frame, targets, page: page, after: chain),
+            );
+
         // Each tap that changed the screen in place, captured as a frame of its own (DESIGN
         // D23), in the same test: its tap is known only once the frame is explored. Its own
         // taps are followed from it, and those it changes in place are captured in turn: the
         // explorer names one captured only within the host's depth, which bounds this.
-        Future<void> captureAfter(FrameRecord tapped, List<String> taps) async {
+        Future<void> captureAfter(FrameRecord tapped, int page, List<String> taps) async {
           for (final tap in [...?tapped.hotspots]) {
-            if (tap.leads case ChangesHere(:final after?)) {
+            if (tap.leads case ChangesHere(after: _?)) {
               final chain = [...taps, tap.id];
-              final next = await _renderTwice(
-                tester,
-                renderer,
-                frame,
-                device,
-                out,
-                after: (tap: tap, value: after, chain: chain),
-                hotspotsOf: (targets) => explorer!.explore(tester, frame, targets, after: chain),
-              );
+              final next = await capture(page: page, tap: tap, chain: chain);
               made.add(next);
-              await captureAfter(next, chain);
+              await captureAfter(next, page, chain);
             }
           }
         }
 
-        await captureAfter(record, const []);
+        // Each page down while there is more below and the host asks for it (D25), with the
+        // screens its taps change: the record names its next page captured only then, which
+        // bounds this.
+        var shown = await capture();
+        made.add(shown);
+        for (var page = 0; ; page++) {
+          await captureAfter(shown, page, const []);
+          if (!(shown.below?.captured ?? false)) break;
+          shown = await capture(page: page + 1);
+          made.add(shown);
+        }
       } finally {
         undo();
       }
@@ -147,10 +158,12 @@ void _writeJson(String path, JsonMap json) =>
     File(path).writeAsStringSync(const JsonEncoder.withIndent('  ').convert(json));
 
 /// [frame] rendered twice and compared (DESIGN D4), with its hotspots from [hotspotsOf] when a
-/// round is kept. With [after], the screen after its [chain] of taps, the last of them [tap]
-/// (DESIGN D23), keyed with its [FrameKey.afterAxis] value: rendered twice too, so an
-/// after-state that differs between runs is an error with the widget named, not noise in the
-/// review.
+/// round is kept. With [page], scrolled that many pages down (DESIGN D25). With [after], the
+/// screen after its [chain] of taps, the last of them [tap] (DESIGN D23), keyed with its
+/// [FrameKey.afterAxis] value: rendered twice too, so an after-state that differs between runs
+/// is an error with the widget named, not noise in the review. [nextPage] says whether the
+/// page below is captured when there is more below: the record names it ([Below.captured]),
+/// and the packer captures it.
 Future<FrameRecord> _renderTwice(
   WidgetTester tester,
   FrameRenderer renderer,
@@ -158,13 +171,15 @@ Future<FrameRecord> _renderTwice(
   DeviceProfile device,
   Directory? out, {
   required Future<List<Hotspot>> Function(List<TapTarget> targets)? hotspotsOf,
-  ({Hotspot tap, String value, List<String> chain})? after,
+  int page = 0,
+  ({Hotspot tap, List<String> chain})? after,
+  bool nextPage = false,
 }) async {
   final tapping = after?.chain ?? const <String>[];
-  final key = after == null ? frame.key : frame.key.withValue(FrameKey.afterAxis, after.value);
-  final first = await renderer.render(tester, frame, tapping: tapping);
+  final key = HotspotExplorer.keyOf(frame.key, page: page, taps: tapping);
+  final first = await renderer.render(tester, frame, page: page, tapping: tapping);
   final firstDown = await FrameRenderer.unmount(tester);
-  final second = await renderer.render(tester, frame, tapping: tapping);
+  final second = await renderer.render(tester, frame, page: page, tapping: tapping);
   final secondDown = await FrameRenderer.unmount(tester);
 
   final errors = [
@@ -208,6 +223,10 @@ Future<FrameRecord> _renderTwice(
     tree: tree,
     hotspots: hotspots,
     after: after?.tap,
+    below: switch (first.below) {
+      final extent? when errors.isEmpty => Below(extent, captured: nextPage && extent > 0),
+      _ => null,
+    },
   );
 }
 
@@ -250,6 +269,12 @@ String? mismatchOf(RenderOutcome a, RenderOutcome b, double pixelRatio) {
         return 'recorded different widgets twice at ${_node(na[i])}: ${fields.join('; ')}';
       }
     }
+  }
+  // How far the content goes on below is what a next page is planned from (DESIGN D25): a
+  // screen whose end moves between two renders would page differently each time.
+  if (a.below != b.below) {
+    return 'measured different content below the view twice: ${a.below} then ${b.below} '
+        'logical pixels';
   }
   // What can be tapped comes from the semantics, not the widget tree, so a label or an action
   // that changes between builds shows in neither of the comparisons above. A tap is followed on
