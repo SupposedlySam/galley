@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.19
+
+- What each frame cost is written to `costs.json` beside the round (DESIGN D27): its wall time,
+  renders and taps followed, and the time in mounts, settles, freezes (settles that ran out the
+  10 s budget) and captures, with rendering it twice kept apart from following its taps. The
+  summary says the round's total, the share spent waiting out screens that never settled, and the
+  five costliest frames. The records do not change.
+
 ## 0.5.18
 
 - `GalleyHost.opensByTapOnly(Uri)`, false by default, names a screen that shows state the
