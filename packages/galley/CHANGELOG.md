@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.16
+
+- The screen after a chain of taps is captured, to a depth the host sets
+  (`GalleyHost.afterTapDepth`, DESIGN D23). It defaults to 1 while `captureAfterTaps` is on, so
+  a round is as it was in 0.5.15; 2 captures a sheet opened from a menu, and so on. A tap that
+  goes back is judged against the screen one tap back.
+
 ## 0.5.15
 
 - The taps of a screen after a tap are followed, one level (DESIGN D23), once per screen after

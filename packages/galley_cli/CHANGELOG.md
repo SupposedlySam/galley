@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.16
+
+- The canvas is pinned to 0.5.16's build. A frame after a chain of taps is named with every
+  tap, “Menu” then “Oat”, on the board and in the preview, and a tap that goes back from it
+  goes one tap back. A tap the app gave no label is named by its id in the preview's note, not
+  "this".
+
 ## 0.5.15
 
 - The canvas is pinned to 0.5.15's build. In the preview, a tap that goes back moves to the

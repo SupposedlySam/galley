@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.16
+
+- A chain of taps keys its frame by every tap in order: `after=<id1>.<id2>` (DESIGN D23).
+  `FrameKey.taps` lists them, `FrameKey.afterTap` adds one, and `FrameKey.beforeTap` is the
+  key one tap back. A key whose `after` has an empty tap is refused. A one-tap key is as before.
+- `FrameRecord.before` is one tap back, so a mark on a chain's frame follows its own tap's move.
+
 ## 0.5.15
 
 - `GoesBack`, a lead written `{"same": "before"}`: a tap on the screen after a tap that brings

@@ -1,6 +1,6 @@
 name: galley_server
 description: "What speaks a Galley server's language: the judge its rules call, its rows, and the client the CLI and the canvas share. Pure Dart."
-version: 0.5.15
+version: 0.5.16
 repository: https://github.com/SupposedlySam/galley/tree/main/packages/galley_server
 issue_tracker: https://github.com/SupposedlySam/galley/issues
 topics: [design, review]
