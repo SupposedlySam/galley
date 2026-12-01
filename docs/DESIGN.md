@@ -1696,3 +1696,65 @@ on the candidate themself; nothing accepts the candidate for them.
   centre by the difference between the two offsets. The widget's box is right.
 - **A mark drawn in the wrong place cannot be pinned again.** "Pin again" is offered only on a
   mark the round shown does not draw; moving one that is drawn, from the compare, is not built.
+
+## D25 · What is below the fold is a frame of its own: a page (2026-12-01)
+
+A frame is one viewport (D4), and the adopting app's reviewers could not see what was below it:
+a list's "Coming up", the foot of a profile. D21 left scrolling open because a frame that scrolls
+changes what a frame is, what a pin anchors to and how a mark is carried forward. The app's
+owner proposed the shape built here, an "overflow strip": the content below the fold captured
+again, linked from the frame rather than scrolled into it.
+
+- **The screen scrolled down a page is a frame**, keyed by its frame's key plus `scroll=<n>`,
+  the number of pages down (`FrameKey.scrollAxis`, `FrameKey.page`, `FrameKey.onPage`). A frame
+  with no `scroll` is page 0, so no older round changes. Each page is a viewport with its own
+  pixels and tree, rendered twice (D4), and a pin on it anchors and is carried forward as on any
+  frame. That keeps what a frame is.
+  - Rejected: one tall image of the whole scroll. A frame would no longer be what a device
+    shows, a pin's place would be in a coordinate space no device has, and an app bar or a
+    button fixed to the view would be drawn once, at the top, where it is not.
+  - Rejected: scrolling inside the canvas. The canvas has pixels, not the app; it could only
+    scroll a tall image, which is the rejection above.
+- **A page scrolls the screen's main scroll view by seven eighths of its height**, so a row cut
+  by the fold is whole on the next page. The main scroll view is the vertical one that can scroll
+  down, that a tap at its middle reaches (so not one under a dialog or in a hidden tab), and of
+  those the one with the largest area in view, the first in the tree among equals. Each page is
+  scrolled from the one before and settled, so a list that builds rows as they come into view
+  grows as on the device, and the last page stops at the end of the content.
+  - Rejected: a page of the whole height. A row cut by the fold would be half on each page and
+    whole on neither.
+  - Rejected: a horizontal or reversed scroll view, a carousel or a chat. Not built: "below" is
+    the only direction a page goes.
+- **Every frame records what is below its view** (`FrameRecord.below`, a `Below`): how many
+  logical pixels the main scroll view has left, and whether the next page was captured. Read on
+  every frame, captured or not, so a frame whose content goes on says so even when no page of it
+  was captured (principle 1). A frame with no main scroll view, or one at its end, records 0.
+  Null only in a round packed before 0.5.17, and on an error frame.
+- **Taps are followed on a page, and the screen after one is a frame**: `scroll=1;after=<id>`
+  is the screen scrolled down a page, then tapped. A page is scrolled before any tap, and only a
+  screen as the app opens it has pages: a sheet that scrolls records what is below it, and no
+  page of it is captured.
+- **The host sets how many pages** (`GalleyHost.scrollPages`), 0 by default, so an app that
+  changes nothing gets the round it got from 0.5.16. Each page costs what a frame costs: two
+  renders and a follow of each of its taps. The adopting app's owner is asked to measure it
+  before it is anyone's default, as D23 asked of the depth of taps.
+- **The canvas draws the fold**: a strip at the foot of a frame with more below, "More below",
+  which moves the preview to the next page, and one at the head of a page, "Back up". Both sit
+  outside the phone, in room the preview keeps for them, so neither covers a pixel a reviewer
+  could pin. The mouse wheel moves one page a gesture (`WheelPager`), and Page Down and Page Up
+  move one page. Where the next page was not captured the strip says so, with how far the
+  content goes on. On the board a page is a column beside its screen's, "scrolled down 1
+  page". A page outranks every axis but the screen's state and variant, as a tap does (D23).
+  - A page is reached, like the screen after a tap: it is never offered as a variation, and a
+    link lands on page 0. Moving a page is not remembered for going back, so back leaves the
+    screen, as the device's back does from a scrolled list.
+    Rejected: a page per wheel delta. A trackpad flick sends dozens, and ran to the last page.
+
+### Not done
+- **A mark does not follow its widget from one page to another.** A widget that moves past the
+  fold between rounds leaves its mark where its page's tree cannot find it: `Lost` or `Retired`,
+  said, never moved silently.
+- **Pages of a screen after a tap, of a horizontal list, and of a scroll view inside another**
+  are not captured. Only their `Below` is recorded, for the main scroll view.
+- **An app that scrolls on its own** (a list that jumps to today) is paged from where it settled,
+  not from its top.
