@@ -38,4 +38,6 @@ dart format -l 100 packages
 # Serves the zonai project for real: needs zonai on the PATH, or ZONAI naming it.
 (cd packages/galley_zonai && dart analyze && dart test)
 (cd packages/galley_web && flutter analyze && flutter test)
+# Pure Dart: under `flutter test` its served suites hang, as flutter_tester cannot run revali.
+(cd packages/galley_front && dart analyze && dart test)
 ```
