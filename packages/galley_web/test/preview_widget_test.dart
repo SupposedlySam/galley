@@ -424,6 +424,47 @@ void main() {
       expect(said(tester), isNull, reason: 'said for as long as it is true, and no longer');
     });
 
+    testWidgets('a chain of taps is named whole, and a tap that goes back from it goes one tap '
+        'back', (tester) async {
+      final oat = spot(
+        'oat#0',
+        const LogicalRect(20, 460, 200, 40),
+        ChangesHere.captured('cccc000011112222.dddd000011112222'),
+        label: 'Oat',
+      );
+      final chosen = opened.afterTap('dddd000011112222');
+      await pumpCanvas(
+        tester,
+        FakeGalley(
+          files: roundFiles(
+            [home(), opened, chosen],
+            hotspots: {
+              home(): [menu],
+              opened: [oat],
+              chosen: [close],
+            },
+            after: {opened: menu, chosen: oat},
+          ),
+        ),
+      );
+      await preview(tester, home());
+      await tapHotspot(tester, 'menu#0');
+      await tapHotspot(tester, 'oat#0');
+      expect(shownKey(tester), chosen);
+      expect(
+        note(tester),
+        'This is the screen after tapping \u201cMenu\u201d, then \u201cOat\u201d, as Galley '
+        'captured it once it settled.',
+      );
+      // Back to the sheet the choice was made in, not to the screen as the app opens it.
+      await tapHotspot(tester, 'close#0');
+      expect(shownKey(tester), opened);
+      expect(
+        note(tester),
+        'This is the screen after tapping \u201cMenu\u201d, as Galley captured it once it settled.',
+      );
+    });
+
     testWidgets('a tap that goes back, on a screen no tap came before, says so', (tester) async {
       await pumpCanvas(tester, api());
       await preview(tester, home());

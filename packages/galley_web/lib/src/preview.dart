@@ -203,10 +203,11 @@ class _Stage extends StatelessWidget {
       null => null,
     };
     final notes = [
-      if (record.after case final tap?)
-        // Said: a screen a tap changed must not pass for the screen as the app opens it.
-        'This is the screen after tapping ${_named(tap)}, as Galley captured it once it '
-            'settled.',
+      if (record.key.taps.isNotEmpty)
+        // Said: a screen a tap changed must not pass for the screen as the app opens it. Every
+        // tap, in order: a sheet a menu opened must not pass for one the screen opens itself.
+        'This is the screen after tapping ${tapsName(record.key, session.recordOf)}, as Galley '
+            'captured it once it settled.',
       for (final MapEntry(key: axis, value: asked) in session.differs.entries)
         // Said, not left to be noticed: the reviewer asked for this everywhere, and a
         // screen seen otherwise must not pass for one seen as asked.

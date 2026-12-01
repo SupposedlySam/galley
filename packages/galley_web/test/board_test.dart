@@ -175,6 +175,38 @@ void main() {
       expect(board.nameOf(gone), 'home · base · after tapping cccc000011112222 · pixel-7');
     });
 
+    test('two taps deep, is named with each tap in order, and by value where the board lacks '
+        'one', () {
+      final oat = Hotspot(
+        id: 'lib/x.dart:6:6#0',
+        rect: const LogicalRect(0, 0, 10, 10),
+        label: 'Oat',
+        leads: ChangesHere.captured('aaaa000011112222.eeee000011112222'),
+      );
+      final chained = after(oat, pixel7);
+      final whole = Board.of([frameOf('home', pixel7), after(menu, pixel7), chained]);
+      expect(
+        whole.rows.single.columns.map((c) => c.state).last,
+        'home · base · after tapping \u201cMenu\u201d, then \u201cOat\u201d',
+      );
+      expect(
+        whole.nameOf(chained.record.key),
+        'home · base · after tapping \u201cMenu\u201d, then \u201cOat\u201d · pixel-7',
+      );
+      // The frame between missing: its tap by its value, never left out.
+      final gap = Board.of([frameOf('home', pixel7), chained]);
+      expect(
+        gap.nameOf(chained.record.key),
+        'home · base · after tapping aaaa000011112222, then \u201cOat\u201d · pixel-7',
+      );
+      final gone = keyOf('home', pixel7, more: {FrameKey.afterAxis: 'aaaa000011112222.ffff'});
+      expect(
+        whole.nameOf(gone),
+        'home · base · after tapping \u201cMenu\u201d, then ffff · pixel-7',
+        reason: 'not on the board: its own tap by its value, the one before by its name',
+      );
+    });
+
     // Observed on the first adopting app: a card merges its children's semantics, so a tap on
     // it had every line in the card for a label, and the preview's title ran to several.
     test('is named on one line when its tap\'s label is many', () {

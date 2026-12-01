@@ -17,18 +17,18 @@ import 'package:galley_core/galley_core.dart';
 ///
 /// Pure: the canvas draws it and a test reads it, with no renderer in between.
 final class Board {
-  Board._(this.rows, this.width, this.height, this.varying, this._names);
+  Board._(this.rows, this.width, this.height, this.varying, this._records);
 
   /// The board for [frames], in the round's order.
   factory Board.of(List<RoundFrame> frames) {
     final varying = _varying(frames);
     // Grouped by id, named for a reviewer: two screens the host gave one name stay two columns.
     final rows = <String, Map<String, List<RoundFrame>>>{};
-    final names = <FrameKey, String>{};
+    final records = <FrameKey, FrameRecord>{};
     for (final f in frames) {
       final key = f.record.key;
       rows.putIfAbsent(flowOf(key), () => {}).putIfAbsent(_stateOf(key), () => []).add(f);
-      names[key] = _nameOf(key, f.record);
+      records[key] = f.record;
     }
     var top = 0.0, width = 0.0;
     final laid = <BoardRow>[];
@@ -56,7 +56,7 @@ final class Board {
         final first = cell.first.record;
         columns.add(
           BoardColumn(
-            _stateName(first.key, first),
+            _stateName(first.key, first, (k) => records[k]),
             LogicalRect(left, top + rowLabel, right - left, 0),
             tiles,
           ),
@@ -87,7 +87,7 @@ final class Board {
       width,
       laid.isEmpty ? 0 : top - rowGap,
       List.unmodifiable(varying),
-      Map.unmodifiable(names),
+      Map.unmodifiable(records),
     );
   }
 
@@ -147,12 +147,8 @@ final class Board {
   /// value of every other axis, by the axis's name. A frame the board lacks (one gone since a
   /// visit) has no record to name its screen, so it is named by its id. Rejected: the key's own
   /// order, which sorts the axes by name and so put the device before the screen.
-  String nameOf(FrameKey key) => _names[key] ?? _nameOf(key, null);
-
-  final Map<FrameKey, String> _names;
-
-  static String _nameOf(FrameKey key, FrameRecord? record) => [
-    _stateName(key, record),
+  String nameOf(FrameKey key) => [
+    _stateName(key, _records[key], (k) => _records[k]),
     for (final MapEntry(:key, :value) in key.values.entries)
       if (!_stateAxes.contains(key)) value,
   ].join(' · ');
@@ -161,17 +157,19 @@ final class Board {
   static String _stateOf(FrameKey key) =>
       [?key.values['screen'], ?key.values['scenario'], ?key.values[FrameKey.afterAxis]].join(' · ');
 
+  /// Every frame on the board, by key: what names the taps a frame was captured after.
+  final Map<FrameKey, FrameRecord> _records;
+
   /// The column's heading: the screen as the reviewer knows it, then the scenario, then the
-  /// tap it was captured after. The tap by its label, or its id when the app gave it none, so
-  /// two such columns are told apart; by the key's value when the board lacks the frame.
-  static String _stateName(FrameKey key, FrameRecord? record) => [
+  /// taps it was captured after ([tapsName]).
+  static String _stateName(
+    FrameKey key,
+    FrameRecord? record,
+    FrameRecord? Function(FrameKey key) recordOf,
+  ) => [
     if (key.values['screen'] case final id?) record == null ? id : screenName(record),
     ?key.values['scenario'],
-    if (key.values[FrameKey.afterAxis] case final after?)
-      'after tapping ${switch (record?.after) {
-        final tap? => tapName(tap, unnamed: tap.id),
-        null => after,
-      }}',
+    if (key.taps.isNotEmpty) 'after tapping ${tapsName(key, recordOf)}',
   ].join(' · ');
 
   /// What a reviewer calls [record]'s screen: the name the app gave it, or `home` for the app's
@@ -238,6 +236,26 @@ final class Board {
   static const _deviceAxis = 'device';
 
   static const _stateAxes = {'screen', 'scenario', FrameKey.afterAxis};
+}
+
+/// The taps [key] was captured after ([FrameKey.taps]), first to last, as a reviewer knows
+/// them: `“Menu”, then “Oat”` (DESIGN D23).
+///
+/// Each by the tap that frame records ([FrameRecord.after]), [recordOf] the frame one tap
+/// short of it; by its label, or its id when the app gave it none, so two such frames are told
+/// apart. A frame [recordOf] lacks (gone since a visit, or never captured) names its tap by
+/// the key's value, never leaves it out: a chain named short would pass for a shallower one.
+/// Rejected: naming taps only when every frame of the chain is on the board, which named a chain
+/// with one frame missing by its values alone.
+String tapsName(FrameKey key, FrameRecord? Function(FrameKey key) recordOf) {
+  final names = <String>[];
+  for (FrameKey? at = key; at != null && at.taps.isNotEmpty; at = at.beforeTap) {
+    names.insert(0, switch (recordOf(at)?.after) {
+      final tap? => tapName(tap, unnamed: tap.id),
+      null => at.taps.last,
+    });
+  }
+  return names.join(', then ');
 }
 
 /// [tap] as a reviewer knows it: what a screen reader says for it, quoted, or [unnamed] when

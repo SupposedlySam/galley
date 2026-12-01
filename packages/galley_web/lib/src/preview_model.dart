@@ -169,13 +169,21 @@ final class PreviewSession extends ChangeNotifier {
   RoundFrame? _afterOf(String after) =>
       _byKey[_current.record.key.withValue(FrameKey.afterAxis, after)];
 
-  /// The frame the one shown was captured from, before its tap: null when it shows no tap.
+  /// The frame the one shown was captured from, before its last tap ([FrameKey.beforeTap]):
+  /// null when it shows no tap.
   ///
   /// The frame, not [back]'s last step: a reviewer who came to the screen after a tap by a link
-  /// has no step, and the tap still closes what the tap before opened.
-  RoundFrame? _before() => _current.record.key.values.containsKey(FrameKey.afterAxis)
-      ? _byKey[_current.record.key.without(FrameKey.afterAxis)]
-      : null;
+  /// has no step, and the tap still closes what the tap before opened. One tap back, not to the
+  /// screen as the app opens it: after a choice in a sheet a menu opened, a tap that goes back
+  /// closes the sheet and leaves the menu open, as on the device.
+  RoundFrame? _before() => switch (_current.record.key.beforeTap) {
+    final before? => _byKey[before],
+    null => null,
+  };
+
+  /// The record of the round's frame at [key], or null when the round has none: what names
+  /// the taps a frame was captured after (the board's `tapsName`).
+  FrameRecord? recordOf(FrameKey key) => _byKey[key]?.record;
 
   Moved _changeTo(RoundFrame after) {
     _show(after, remember: true);

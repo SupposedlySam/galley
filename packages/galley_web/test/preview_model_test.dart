@@ -419,6 +419,34 @@ void main() {
       expect(p.current.record.key, home(on: small, tapped: menu));
     });
 
+    test('a chain of taps moves a tap at a time, and a tap that goes back goes one tap back', () {
+      final oat = Hotspot(
+        id: 'lib/x.dart:5:5#0',
+        rect: const LogicalRect(0, 0, 10, 10),
+        label: 'Oat',
+        leads: ChangesHere.captured('aaaa000011112222.eeee000011112222'),
+      );
+      final chosen = home().afterTap('aaaa000011112222').afterTap('eeee000011112222');
+      final p = PreviewSession(1, [
+        ...round(),
+        frameOf(
+          'home',
+          pixel7,
+          more: {FrameKey.afterAxis: chosen[FrameKey.afterAxis]!},
+          after: oat,
+        ),
+      ], home());
+      p.follow(menu);
+      expect(p.follow(oat), isA<Moved>());
+      expect(p.current.record.key, chosen);
+      expect(p.follow(doing(const GoesBack())), isA<Moved>());
+      expect(p.current.record.key, home(tapped: menu), reason: 'one tap back, not to home');
+      p.back();
+      p.back();
+      p.back();
+      expect(p.current.record.key, home());
+    });
+
     test('a tap that goes back, where no tap came before, stays put and says so', () {
       final p = PreviewSession(1, round(), home());
       final result = p.follow(doing(const GoesBack()));
