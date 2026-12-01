@@ -1521,9 +1521,9 @@ owner before it was built, and four notes of theirs are answered below.
     about 0.33 s each. Of the 877, which were all unknown before: 462 change the screen again
     (chains, not captured), 236 lead to a route, 98 change nothing and 81 go back. Its owner
     kept it on. `captureAfterTaps: false` turns this off along with the after-frames.
-  - Not done: chains. A tap on a screen after a tap that changes it again is a `ChangesHere`
-    and is not captured. Capturing it would key a frame by two taps, and the cost would
-    multiply once more.
+  - Until 0.5.16, chains were not captured: a tap on a screen after a tap that changes it
+    again was a `ChangesHere` with no frame. They are now captured, to a depth the host sets
+    (below).
 - **A target is tapped where nothing covers it.** A dialog's barrier is a semantics node,
   "Dismiss", as large as the screen, and its middle is on the dialog. Tapped there, it read
   "changes nothing". `HotspotFinder` taps a target at its middle when a hit test there reaches
@@ -1587,6 +1587,49 @@ rounds. The owner approved the rule before it was built, and added its second ca
 - Not done: confirming a "could be" in one click. A reviewer sees the reason on the mark and
   can mark the new screen again; the canvas has no action that accepts the candidate.
 
+### Chains of taps, to a depth the host sets (0.5.16)
+
+Of the 877 follows above, 462 change the screen again. On the adopting app's round at 0.5.15
+(307 frames) that is 339 taps on 93 screens after a tap, each a sheet opened from a menu or a
+choice made in a dialog that a reviewer can reach on the device and not in the preview.
+
+- **The screen after a chain of taps is a frame**, keyed by its frame's key plus every tap's
+  id in order, joined by `.`: `after=<id1>.<id2>` (`FrameKey.afterTap`, `FrameKey.taps`). A
+  value of one id is the one-tap key of 0.5.11, so no older round changes. The hotspot's lead
+  holds the whole value (`ChangesHere.captured`), as the one-tap lead does, so the record's
+  check that key and tap agree, the preview's move and the board's columns read it unchanged.
+  - Rejected: an axis per tap (`after`, `after2`, …). Every reader of a key would have to know
+    how many there are, and a key's axes are sorted by name, so their order would be the
+    names', not the taps'.
+  - Rejected: hashing the chain into one id. A frame's key could not then say the frame one tap
+    back, which going back and naming need.
+- **The host sets the depth** (`GalleyHost.afterTapDepth`). It defaults to 1 while
+  `captureAfterTaps` is on and 0 while it is off, so an app that changes nothing gets the round
+  it got from 0.5.15. The explorer captures a `ChangesHere` only while the taps made are fewer
+  than the depth, and the packer captures each one it finds and explores its screen, one tap
+  further, until then (`HotspotExplorer.depth`). Past the depth a tap is a `ChangesHere` with
+  no frame, said as before.
+  - Rejected: a deeper default. On the adopting app depth 2 is estimated at about 550 more
+    frames on 307, each rendered twice and its taps followed, and the cost of 0.5.15's one
+    level (291 s more) was measured only after it shipped. The app's owner is asked to measure
+    depth 2 before it is anyone's default.
+  - Rejected: a budget of frames per round. The planner orders frames by screen, so a budget
+    would capture the first screens deeply and the last not at all, and which ones would
+    change with every new screen.
+- **A tap that goes back goes one tap back** (`FrameKey.beforeTap`): from the sheet a menu
+  opened, "Cancel" brings back the menu, not the screen as the app opens it. The explorer
+  judges `GoesBack` against the screen before the last tap, and the preview moves to that
+  frame.
+- **The canvas names every tap, in order**: "after tapping “Menu”, then “Oat”", on the board's
+  column and in the preview's note (`tapsName`). Each tap is named by the record of the frame
+  it made, and by its id where the round lacks that frame, so a chain is never named shorter
+  than it is.
+- Not done: a mark on a chain's frame follows its own tap's move only (`_followTap`). If the
+  tap before it moved too, the frame one tap back is not in the round and the mark is
+  `Retired`.
+- Not done: a tap that brings back the screen two taps back, not one, is a `ChangesHere`, and
+  is captured as a frame of its own when the depth allows.
+
 ### Not done
 - **Identical after-states from different taps are not merged** (the owner's note 4: only if
   keys stay stable). Two cards that open one sheet are two frames. Merging would key the frame
@@ -1594,8 +1637,8 @@ rounds. The owner approved the rule before it was built, and added its second ca
   would not be carried forward.
 - **A mark follows its tap only on the screen it was tapped on** (above). A tap moved to
   another screen, or a screen whose own key changed, leaves the mark `Retired`.
-- **A tap on a screen a tap changed** is followed, and what it changes is not captured
-  (above). Taps that lead to another screen get no after-frame: they land on a frame already.
+- **A tap past the host's depth** is followed, and what it changes is not captured (above).
+  Taps that lead to another screen get no after-frame: they land on a frame already.
 
 ## D24 · A mark can be pinned again (2026-11-30)
 
