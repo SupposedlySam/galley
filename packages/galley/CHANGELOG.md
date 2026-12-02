@@ -4,6 +4,15 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.21
+
+- A tap whose handler throws after an await no longer fails the frame's test outside Galley's
+  capture (DESIGN D31). flutter_test's zone reported the error to a handler Galley had replaced,
+  then asserted it had seen it, so the round lost the frame. Galley now runs each render and
+  follow in its own guarded zone: while it is open, such an error is the follow's unknown lead
+  or the frame's error, saying what threw. One thrown later, from a timer the app started,
+  fails that frame's test and names what threw.
+
 ## 0.5.20
 
 - A frame's test has no time limit (DESIGN D28). A slow cold open used to cross flutter_test's
