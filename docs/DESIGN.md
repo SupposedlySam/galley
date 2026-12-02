@@ -2051,6 +2051,11 @@ carried exact. The cause was the server's, and so was the cost.
   throws for a missing round.
   - The other rules that check a round's galley (marks, tries, finishes) still read it: each
     writes one row a request.
+  - Measured on the adopting app's server, on 0.5.23 (the same one-vCPU host): round 10's
+    2730 rows landed in one push in 28 requests with a median of 0.455 s and a max of 0.658 s, 30
+    times faster than 0.5.22's 13.5 s. The rows took 12.9 s, against 371 s, and the upload took
+    37.9 s, against 395 s. The host gained more than the laptop did: a row now costs it about
+    4.5 ms, against 135 ms.
   - Rejected: a longer wait at the front door, and smaller requests. Both leave each row's cost
     growing with the round, so a larger round meets the wait again. Rejected: the server reading
     the manifest into a map before the judge is asked. It would put the judge's reading of what
@@ -2072,11 +2077,12 @@ carried exact. The cause was the server's, and so was the cost.
 
 ### Not done
 - **The kept round rows are tested only served** (`served_test.dart`), not on their own.
-- **A row cost about 135 ms on a one-vCPU host** on 0.5.22, and 0.5.23 is not yet measured
-  there. The laptop's figure fell sixfold, but the host's need not fall by as much.
 - **The writer's seats are still read for each asking** (`Seats.of`, twice a row). An owner's
-  seat is never revoked, so a kept "owns it" would stay true, but it is not kept until a
-  measurement on the host says the read is worth it.
+  seat is never revoked, so a kept "owns it" would stay true. It is not kept: on the host, all
+  of a round's row requests now take 13 s of a 38 s upload.
+- **Whether a file's bytes are stored is asked once a file** (`hasBytes`, a HEAD). On round 10
+  that was 2728 HEADs at a median of 12 ms, 35.8 s summed, most of what is left of the upload.
+  Asking for many hashes at once would cost less, and is not built.
 - **A request still reads its manifest once**, so its first row costs what the round's size
   does. It is once a request, not once a row.
 - **The race is not reproduced served.** The memory server models the 409, and ZonaiStore reads
