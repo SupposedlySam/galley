@@ -401,6 +401,60 @@ void main() {
     expect(stdout, matches(RegExp(r'Galley: the frames took \d+\.\d s; \d+\.\d s of it')));
   });
 
+  group('a round whose capture throws and whose tests run past flutter_test\'s limit (DESIGN '
+      'D28)', () {
+    late Directory threw;
+    late ProcessResult child;
+
+    setUpAll(() async {
+      threw = Directory.systemTemp.createTempSync('galley_threw_');
+      child = await Process.run('${Platform.environment['FLUTTER_ROOT']}/bin/flutter', [
+        'test',
+        'test/e2e/threw_round.dart',
+        '--dart-define=GALLEY_OUT=${threw.path}',
+      ]);
+    });
+
+    tearDownAll(() => threw.deleteSync(recursive: true));
+
+    List<FrameRecord> records() {
+      final index = RoundManifest.fromJson(
+        jsonDecode(File('${threw.path}/index.json').readAsStringSync()),
+        'index.json',
+      );
+      expect(index.missing, 0, reason: 'every planned frame has a record\n${child.stdout}');
+      return [
+        for (final path in index.frames)
+          FrameRecord.fromJson(jsonDecode(File('${threw.path}/$path').readAsStringSync()), path),
+      ];
+    }
+
+    test('the capture that threw is an error frame saying what threw', () {
+      final draft = records().where((r) => r.key.values['screen'] == 'draft').toList();
+      expect(draft, isNotEmpty, reason: 'the host throws on the draft only');
+      for (final r in draft) {
+        expect(r.status, FrameStatus.error, reason: '${r.key}');
+        expect(r.errors.first, startsWith('capturing it threw: Bad state: the host could not say'));
+        expect(r.landing, isA<LandingUnknown>());
+      }
+      expect(child.exitCode, isNot(0), reason: 'an error frame fails its test');
+    });
+
+    test('the frames after it are captured, and none is stopped by a time limit', () {
+      final opening = records().where((r) => r.key.values['screen'] == 'opening').toList();
+      expect(opening, isNotEmpty);
+      for (final r in opening) {
+        expect(r.status, isNot(FrameStatus.error), reason: '${r.key}: ${r.errors}');
+      }
+      final stdout = child.stdout as String;
+      expect(stdout, isNot(contains('Guarded function conflict')));
+      expect(stdout, isNot(contains('TimeoutException')));
+      // Only the draft's frames fail.
+      final failed = RegExp(r'-(\d+): Some tests failed').firstMatch(stdout);
+      expect(failed?.group(1), '${records().where((r) => r.status == FrameStatus.error).length}');
+    });
+  });
+
   group('summary', () {
     test('without an output directory, it says nothing was kept and how to keep it', () {
       final line = summary(out: null, planned: 155, rendered: 155, errors: 0);

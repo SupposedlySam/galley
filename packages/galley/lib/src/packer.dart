@@ -30,6 +30,14 @@ import 'render.dart';
 /// **Twice per frame** (DESIGN D4). A frame that renders differently twice is an error, with
 /// the widget that changed named. Otherwise the review would chase a difference between two
 /// rounds that is really noise inside one.
+///
+/// **No time limit per frame's test** (DESIGN D28). flutter_test stops a test after ten minutes,
+/// and a frame's test holds its taps' captures too, so on the first adopting app a frame with
+/// 93 captures two taps deep (594 s) was stopped. The stopped test's pumps were still in
+/// flight, so every test after it failed too ("Guarded function conflict"), and 317 frames went
+/// unrecorded. The limit only measured volume: every wait in a frame has its own budget (a
+/// mount's, a settle's), and the work is bounded by the taps per frame and the depth.
+/// Rejected: a limit scaled to the frame's work, which is not known until its taps are found.
 void galley(GalleyHost host) {
   final builtIn = BuiltInAxes(host.axes);
   final frames = deriveFrames(host, builtIn);
@@ -75,7 +83,7 @@ void galley(GalleyHost host) {
   });
 
   for (final frame in frames) {
-    testWidgets('$frame', (tester) async {
+    testWidgets('$frame', timeout: Timeout.none, (tester) async {
       final device = builtIn.deviceOf(frame.key);
       final undo = builtIn.apply(tester, frame.key);
       final made = <FrameRecord>[];
@@ -83,26 +91,39 @@ void galley(GalleyHost host) {
         // The frame on [page] (DESIGN D25), or after [chain] on it, the last of them [tap]
         // (D23), landing at [at] (D26): only a screen as the app opens it has pages, so a frame
         // with taps names no next page captured.
+        //
+        // One that throws is an error frame saying so (D28), so the round shows it and the
+        // frames after it are still captured: a frame without a record says nothing to a
+        // reviewer, who sees only the frames there are.
         Future<FrameRecord> capture({
           int page = 0,
           Hotspot? tap,
           List<String> chain = const [],
           Uri? at,
-        }) => _renderTwice(
-          tester,
-          renderer,
-          frame,
-          device,
-          out,
-          page: page,
-          after: tap == null ? null : (tap: tap, chain: chain),
-          landsAt: at,
-          costed: costs.add,
-          nextPage: chain.isEmpty && page < host.scrollPages,
-          hotspotsOf: explorer == null
-              ? null
-              : (targets) => explorer!.explore(tester, frame, targets, page: page, after: chain),
-        );
+        }) async {
+          final after = tap == null ? null : (tap: tap, chain: chain);
+          try {
+            return await _renderTwice(
+              tester,
+              renderer,
+              frame,
+              device,
+              out,
+              page: page,
+              after: after,
+              landsAt: at,
+              costed: costs.add,
+              nextPage: chain.isEmpty && page < host.scrollPages,
+              hotspotsOf: explorer == null
+                  ? null
+                  : (targets) =>
+                        explorer!.explore(tester, frame, targets, page: page, after: chain),
+            );
+          } on Object catch (e) {
+            final down = await FrameRenderer.unmount(tester);
+            return _threw(frame, device, e, down, page: page, after: after, landsAt: at);
+          }
+        }
 
         // Each tap that changed the screen in place, captured as a frame of its own (DESIGN
         // D23), in the same test: its tap is known only once the frame is explored. Its own
@@ -284,6 +305,29 @@ Future<FrameRecord> _renderTwice(
     },
   );
 }
+
+/// The error frame for a capture of [frame] that threw [e] (DESIGN D28), with what taking it
+/// down threw after, [down]: nothing of it is known but the frame it was meant to be.
+FrameRecord _threw(
+  GalleyFrame frame,
+  DeviceProfile device,
+  Object e,
+  List<String> down, {
+  required int page,
+  required ({Hotspot tap, List<String> chain})? after,
+  required Uri? landsAt,
+}) => FrameRecord(
+  key: HotspotExplorer.keyOf(frame.key, page: page, taps: after?.chain ?? const []),
+  scenario: frame.scenario.name,
+  uri: landsAt ?? frame.uri,
+  landing: const LandingUnknown('capturing it threw'),
+  status: FrameStatus.error,
+  device: device,
+  essential: frame.essential,
+  errors: ['capturing it threw: $e', for (final d in down) 'taking the frame down threw: $d'],
+  screenName: frame.screenName,
+  after: after?.tap,
+);
 
 /// Why two renders of one frame differ, or null when they do not.
 ///
