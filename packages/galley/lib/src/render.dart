@@ -299,12 +299,12 @@ final class FrameRenderer {
         return LeadUnknown(reason);
       case final LandedAt landed when !landed.isAt((before as LandedAt).uri):
         final back = openedAt is LandedAt && landed.isAt(openedAt.uri);
-        if (back && await _look(tester) == opened) return const GoesBack();
+        if (back && (await _look(tester)).sameAs(opened)) return const GoesBack();
         return LeadsTo(landed.uri);
       case LandedAt():
         final now = await _look(tester);
-        if (now == here) return const StaysHere();
-        if (now == opened) return const GoesBack();
+        if (now.sameAs(here)) return const StaysHere();
+        if (now.sameAs(opened)) return const GoesBack();
         return const ChangesHere();
     }
   });
@@ -312,8 +312,8 @@ final class FrameRenderer {
   /// What the screen shows now, as [follow] compares it.
   Future<_Look> _look(WidgetTester tester) async {
     final watch = Stopwatch()..start();
-    final digest = (await FramePixels.capture(tester)).digest;
-    final look = (digest, _shape(recorder.record(tester)));
+    final pixels = await ScreenPixels.capture(tester);
+    final look = _Look(pixels, _shape(recorder.record(tester)));
     meter.looked(watch.elapsed);
     return look;
   }
@@ -546,6 +546,15 @@ final class _Scope {
   final tickers = ValueNotifier(true);
 }
 
-/// A screen as [FrameRenderer.follow] compares it: the digest of its pixels, and the app's
-/// widgets, for a change out of view (since 0.5.6).
-typedef _Look = (String pixels, String widgets);
+/// A screen as [FrameRenderer.follow] compares it: its pixels, and the app's widgets, for a
+/// change out of view (since 0.5.6).
+final class _Look {
+  const _Look(this.pixels, this.widgets);
+
+  final ScreenPixels pixels;
+  final String widgets;
+
+  /// Whether [other] shows the same: false for none.
+  bool sameAs(_Look? other) =>
+      other != null && widgets == other.widgets && pixels.sameAs(other.pixels);
+}

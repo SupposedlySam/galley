@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:galley/src/capture.dart';
 import 'package:galley_core/galley_core.dart';
@@ -55,6 +57,36 @@ void main() {
       expect(keys, isNot(contains("[<'runs under'>]")));
       expect(tree.deepestAt(400, 300)?.key, "[<'runs under'>]");
       expect(tree.deepestAt(10, keyed('bar').rect.top - 10)?.key, "[<'pokes up'>]");
+    });
+  });
+
+  group('ScreenPixels: what a follow compares (DESIGN D29)', () {
+    ScreenPixels screen(List<int> bytes, {int width = 2, int height = 1, int offset = 0}) {
+      final buffer = Uint8List(offset + bytes.length)..setAll(offset, bytes);
+      return ScreenPixels(
+        width: width,
+        height: height,
+        rgba: Uint8List.view(buffer.buffer, offset, bytes.length),
+      );
+    }
+
+    final pixels = [1, 2, 3, 255, 4, 5, 6, 255];
+
+    test('the same pixels are the same, however their bytes lie in memory', () {
+      expect(screen(pixels).sameAs(screen([...pixels])), isTrue);
+      expect(screen(pixels).sameAs(screen(pixels, offset: 1)), isTrue);
+    });
+
+    test('one byte different, aligned or not, is a different screen', () {
+      for (var i = 0; i < pixels.length; i++) {
+        final changed = [...pixels]..[i] ^= 1;
+        expect(screen(pixels).sameAs(screen(changed)), isFalse, reason: 'byte $i');
+        expect(screen(pixels, offset: 1).sameAs(screen(changed, offset: 1)), isFalse);
+      }
+    });
+
+    test('the same bytes at another size are another screen', () {
+      expect(screen(pixels).sameAs(screen(pixels, width: 1, height: 2)), isFalse);
     });
   });
 }

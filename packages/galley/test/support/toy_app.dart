@@ -160,6 +160,35 @@ class _TapScreenState extends State<TapScreen> {
   );
 }
 
+/// A button that changes only a colour: the app's widgets are the same after its tap, and only
+/// the pixels say it changed the screen.
+class ShadeScreen extends StatefulWidget {
+  const ShadeScreen({super.key});
+
+  @override
+  State<ShadeScreen> createState() => _ShadeScreenState();
+}
+
+class _ShadeScreenState extends State<ShadeScreen> {
+  var _dark = false;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Column(
+        children: [
+          TextButton(onPressed: () => setState(() => _dark = !_dark), child: const Text('Shade')),
+          SizedBox(
+            width: 80,
+            height: 80,
+            child: ColoredBox(color: _dark ? const Color(0xFF222222) : const Color(0xFFDDDDDD)),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// A long list of tappable rows, each with a switch merged into it: more rows than the view
 /// holds, so some are laid out in the list's cache extent, out of view.
 class RowsScreen extends StatelessWidget {

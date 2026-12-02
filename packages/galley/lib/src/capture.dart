@@ -237,30 +237,87 @@ final class FramePixels {
   }
 
   /// Captures the whole view of [tester], as the screen shows it.
-  ///
-  /// The render view's layer is drawn at its physical size. Encoding needs real async work, so
-  /// it runs in [WidgetTester.runAsync]: inside fake async the image futures never complete.
-  static Future<FramePixels> capture(WidgetTester tester) async {
-    final renderView = tester.binding.renderViews.single;
-    final layer = renderView.debugLayer! as OffsetLayer;
-    final pixels = await tester.runAsync(() async {
-      final image = await layer.toImage(renderView.paintBounds);
-      try {
-        final png = await image.toByteData(format: ui.ImageByteFormat.png);
-        final rgba = await image.toByteData();
-        return FramePixels(
-          width: image.width,
-          height: image.height,
-          png: png!.buffer.asUint8List(),
-          rgba: rgba!.buffer.asUint8List(),
-        );
-      } finally {
-        image.dispose();
+  static Future<FramePixels> capture(WidgetTester tester) => _drawn(tester, (image) async {
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    final rgba = await image.toByteData();
+    return FramePixels(
+      width: image.width,
+      height: image.height,
+      png: png!.buffer.asUint8List(),
+      rgba: rgba!.buffer.asUint8List(),
+    );
+  });
+}
+
+/// A screen's pixels, raw: what a follow compares to tell whether a tap changed the screen,
+/// and nothing kept (DESIGN D29).
+///
+/// Measured on a 1080 × 2400 screen: a look took 112 ms when it was a [FramePixels], 44 of
+/// them encoding a PNG nobody kept and 64 hashing its ten megabytes ([FramePixels.digest]). On
+/// the first adopting app, looks were 85% of the time following taps took, two taps deep.
+/// Rejected: a faster hash. It still reads every byte, and a look is compared a few times at
+/// most, so a digest buys nothing a comparison of the bytes does not; and the bytes cannot
+/// collide.
+final class ScreenPixels {
+  /// Pixels of a [width] × [height] screen.
+  const ScreenPixels({required this.width, required this.height, required this.rgba});
+
+  /// Width, in physical pixels.
+  final int width;
+
+  /// Height, in physical pixels.
+  final int height;
+
+  /// Four bytes a pixel, row by row.
+  final Uint8List rgba;
+
+  /// Whether [other] is the same size and every pixel the same.
+  bool sameAs(ScreenPixels other) {
+    if (width != other.width || height != other.height) return false;
+    final a = rgba, b = other.rgba;
+    if (a.length != b.length) return false;
+    // Four bytes at a time where both are aligned to it, as an image's bytes are.
+    if (a.offsetInBytes % 4 == 0 && b.offsetInBytes % 4 == 0 && a.length % 4 == 0) {
+      final x = a.buffer.asUint32List(a.offsetInBytes, a.length ~/ 4);
+      final y = b.buffer.asUint32List(b.offsetInBytes, b.length ~/ 4);
+      for (var i = 0; i < x.length; i++) {
+        if (x[i] != y[i]) return false;
       }
-    });
-    if (pixels == null) throw StateError('capturing the frame did not complete');
-    return pixels;
+      return true;
+    }
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
+
+  /// Captures the whole view of [tester], as the screen shows it.
+  static Future<ScreenPixels> capture(WidgetTester tester) => _drawn(tester, (image) async {
+    final rgba = await image.toByteData();
+    return ScreenPixels(width: image.width, height: image.height, rgba: rgba!.buffer.asUint8List());
+  });
+}
+
+/// What [read] makes of the whole view of [tester], drawn at its physical size.
+///
+/// Reading an image needs real async work, so it runs in [WidgetTester.runAsync]: inside fake
+/// async the image futures never complete.
+Future<T> _drawn<T extends Object>(
+  WidgetTester tester,
+  Future<T> Function(ui.Image image) read,
+) async {
+  final renderView = tester.binding.renderViews.single;
+  final layer = renderView.debugLayer! as OffsetLayer;
+  final made = await tester.runAsync(() async {
+    final image = await layer.toImage(renderView.paintBounds);
+    try {
+      return await read(image);
+    } finally {
+      image.dispose();
+    }
+  });
+  if (made == null) throw StateError('capturing the frame did not complete');
+  return made;
 }
 
 /// The clips each render object's ancestors paint it under, as one rectangle in the frame's

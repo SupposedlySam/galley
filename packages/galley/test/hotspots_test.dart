@@ -134,6 +134,22 @@ void main() {
       expect((leads['Throw']! as LeadUnknown).reason, contains('boom'));
     });
 
+    // The widgets after it are the same: only its pixels say the screen changed (DESIGN D29).
+    testWidgets('a tap that changes only a colour changes the screen', (tester) async {
+      final frame = toyFrame('/shade');
+      final renderer = rendererOf(ToyHost(screens: {'/shade': (_) => const ShadeScreen()}));
+      final targets = (await onFrame(tester, frame, () => renderer.render(tester, frame))).targets!;
+      await FrameRenderer.unmount(tester);
+      expect([for (final t in targets) t.label], ['Shade']);
+      final lead = await onFrame(
+        tester,
+        frame,
+        () => renderer.follow(tester, frame, targets.single),
+      );
+      await FrameRenderer.unmount(tester);
+      expect(lead, isA<ChangesHere>());
+    });
+
     // Observed on an adopting app: a card merging its text and a button into one node was
     // tapped in the card's middle, above the button, and every such button read "stays here".
     testWidgets('a button merged into a card is tapped, and shown, where the button is', (
