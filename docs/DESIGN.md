@@ -1613,6 +1613,10 @@ choice made in a dialog that a reviewer can reach on the device and not in the p
     frames on 307, each rendered twice and its taps followed, and the cost of 0.5.15's one
     level (291 s more) was measured only after it shipped. The app's owner is asked to measure
     depth 2 before it is anyone's default.
+    Measured there on 0.5.19 (one run each, on one machine): depth 1 made 909 of 909 frames
+    in 1586 s, and depth 2 planned 1472, so depth 2 is +563 frames (+62%). Its run lost 317
+    frames to flutter_test's time limit (D28), and its looks were 85% of exploring (D29). Its
+    wall time on 0.5.20 is still to be measured, so the default stays 1.
   - Rejected: a budget of frames per round. The planner orders frames by screen, so a budget
     would capture the first screens deeply and the last not at all, and which ones would
     change with every new screen.
