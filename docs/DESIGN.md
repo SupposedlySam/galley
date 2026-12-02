@@ -1908,3 +1908,40 @@ often again to see whether the screen moved. Each capture encoded a PNG and hash
   The round two taps deep is to be run again on this release and recorded here.
 - **The two renders of a kept frame (D4) still encode and hash.** They are what is stored, and
   they are about 2% of the time.
+
+## D30 · On a page, a tap's lead is kept per device, text scale and language (2026-12-01)
+
+On the adopting app, a round one page below the fold (D25) had 18 errors, and a round two pages
+below had 19. Every one was a frame after a tap on a page, on its smallest phone at its largest
+text. Each said "expected <the page's uri>, landed at <another>". The other uri was always where
+the tapped row's label pointed ("Add another bag" landed at the screen for adding a bag). So the
+render was right, and the lead that sent it there was wrong: the tap was explored as a change in
+place, and it was not one.
+
+- **The lead was another row's.** A tap is explored once per screen and kept by the target's id
+  (D21), across the device, text scale, brightness and language, which a tap is assumed not to
+  depend on. An id numbers the targets from one place in the source that are in view (`#0`,
+  `#1`). As the app opens, the view starts at the top on every device, so `#1` is the same row
+  on each. A page is scrolled by a share of the view's own height, so how far down it reaches
+  depends on the device, the text scale and the language. There, one id is another row on each,
+  and the smallest phone at the largest text, with the fewest rows in view, differs most.
+- **On a page, a lead is kept per device, text scale and language** (`HotspotExplorer.screenOf`),
+  and shared only across brightness, which changes colours, not what is in view. As the app
+  opens, it is shared as before.
+- **Reproduced in the toy app** (`DoorRowsScreen`): sixty rows, each a button from one place in
+  the source going to a uri of its own. Explored on page 1 on a phone and then on a small phone
+  at text scale 2, row 12 on the small phone was given row 13's lead. It is now followed there,
+  and every row on both leads to its own uri.
+  - Rejected: keying a lead by the target's label as well. Two rows can share a label ("Edit" on
+    each card) and lead to different places.
+  - Rejected: numbering targets from the top of the list instead of the view. A lazy list has
+    not built the rows above the view, so there is no top to count from.
+
+### Not done
+- **The cost.** A page's taps are now followed once for each device, text scale and language,
+  where they were followed once for all. On the adopting app's round one page down, its 305
+  pages and their 475 frames after a tap are explored per device. To be measured.
+- **A frame after a tap on a page is keyed by the tap's id**, so the frames for one id are
+  frames after different rows on different devices. Each is right for its own device, and a mark
+  carries forward on its own key. Comparing them side by side across devices compares different
+  rows.
