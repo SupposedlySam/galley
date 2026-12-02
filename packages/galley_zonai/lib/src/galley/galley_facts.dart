@@ -28,6 +28,30 @@ final class GalleyFacts {
         _ => throw StateError('$table $id is not there'),
       };
 
+  /// Round [id]'s row, read once and kept for the files of its push.
+  ///
+  /// A round's row is never changed: no rule lets a round be updated (`GalleyRowRules`), and
+  /// its finish is a row of its own (`finishes`), read for each write. So a row kept is the row
+  /// stored, and the judge, handed the same manifest list each time, reads it once
+  /// (`judge.dart`, `_manifest`). Measured served on a laptop, a round of 2730 files: 1.4 s a
+  /// hundred rows read afresh for each, 0.7 s with the row kept, and the rest was the manifest
+  /// read again for each row. Only the [_kept] newest rounds are kept, as a push writes into
+  /// one round at a time. A round the server's superuser removed is refused all the same: its
+  /// files would reference a round that is not there.
+  static Future<JsonMap> round(String id) async {
+    final kept = _rounds.remove(id) ?? await row('rounds', id);
+    _rounds[id] = kept;
+    while (_rounds.length > _kept) {
+      _rounds.remove(_rounds.keys.first);
+    }
+    return kept;
+  }
+
+  static const _kept = 4;
+
+  /// Rounds kept by [round], least recently asked first.
+  static final _rounds = <String, JsonMap>{};
+
   /// Every membership of the galley, revoked ones too: a revoked member's marks still sign.
   late final Future<List<JsonMap>> members = rows('members', Eq('galley', galley));
 
@@ -71,6 +95,13 @@ final class GalleyFacts {
         final row = rounds.singleWhere((r) => r['number'] == newest);
         return ServerRound.ofRow(row, finished: true);
       });
+
+  /// Whether round [round] has a row for [path]: one row read through the `files_round_path`
+  /// index, as each of a round's thousands of rows asks it. Rejected: [paths] and a search of
+  /// it, which read every row before it for each row written (FileWrite.filed says what that
+  /// cost).
+  static Future<bool> filed(String round, String path) async =>
+      (await ServerReads.all('files', And([Eq('round', round), Eq('path', path)]))).isNotEmpty;
 
   /// The paths round [round] has files for.
   Future<List<String>> paths(String round) async => [

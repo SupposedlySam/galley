@@ -206,16 +206,16 @@ final class RoundWrite extends Write {
   final int? newest;
 }
 
-/// A new file of a round: its path, hash and size, and the paths the round already has.
+/// A new file of a round: its path, hash and size, and whether the round already has it.
 final class FileWrite extends Write {
-  /// The file at [path], [size] bytes hashing to [sha256], uploaded to [round] beside
-  /// [existing].
+  /// The file at [path], [size] bytes hashing to [sha256], uploaded to [round], which has a
+  /// row for [path] already when [filed].
   const FileWrite({
     required this.round,
     required this.path,
     required this.sha256,
     required this.size,
-    required this.existing,
+    required this.filed,
   });
 
   /// The round it is uploaded to.
@@ -230,8 +230,15 @@ final class FileWrite extends Write {
   /// Its size in bytes.
   final int size;
 
-  /// The paths the round has files for.
-  final List<String> existing;
+  /// Whether the round has a row for [path] already.
+  ///
+  /// One fact, not the round's every path: the server gathers it for each row it writes, and a
+  /// list of every path made a round's rows cost the square of its size. Observed on the
+  /// adopting app's server (2026-12-02): a round of 2730 files wrote 100 rows a request, and
+  /// each request read every row before it once per row it wrote, so the later requests
+  /// outlasted the front door's 30 seconds. Measured served on a laptop: 1.4 s for the first
+  /// hundred, 4.6 s at 2500, rising with every hundred.
+  final bool filed;
 }
 
 /// A round's finish: the files uploaded, its placements, and every mark raised on an earlier

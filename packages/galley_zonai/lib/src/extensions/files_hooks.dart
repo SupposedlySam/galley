@@ -14,14 +14,14 @@ final class FilesHooks extends Extension<RoundFileRow> {
   @override
   Future<void> beforeCreate(RoundFileRow object, Jwt? jwt) async {
     final facts = GalleyFacts(object.galley.value);
-    final round = await GalleyFacts.row('rounds', object.round.value);
+    final round = await GalleyFacts.round(object.round.value);
     judged(
       FileWrite(
         round: ServerRound.ofRow(round, finished: (await facts.finished).contains(round['id'])),
         path: object.path,
         sha256: object.sha256,
         size: object.size,
-        existing: await facts.paths(object.round.value),
+        filed: await GalleyFacts.filed(object.round.value, object.path),
       ),
     );
   }

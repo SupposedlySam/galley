@@ -326,7 +326,8 @@ void main() {
       );
       expect((await owner.create('files', file('index.json', 10))).status, 200);
       final again = await owner.create('files', file('index.json', 10));
-      expect((again.status, again.error), (400, 'the round already has index.json'));
+      // A conflict, which a push mends by listing the round's rows again (RoundPush).
+      expect((again.status, again.error), (409, 'the round already has index.json'));
     });
 
     test('is not marked before it is finished', () async {

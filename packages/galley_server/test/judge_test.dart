@@ -352,7 +352,7 @@ void main() {
       String path,
       int size, {
       bool finished = false,
-      List<String> existing = const [],
+      bool filed = false,
       String? sha256,
     }) => FileWrite(
       round: ServerRound(
@@ -363,27 +363,60 @@ void main() {
       path: path,
       sha256: sha256 ?? sha,
       size: size,
-      existing: existing,
+      filed: filed,
     );
 
     test('is one the manifest lists, at its size, not yet uploaded, before the finish', () {
-      expect(said(upload('frames/a.png', 99, existing: ['index.json'])), isNull);
+      expect(said(upload('frames/a.png', 99)), isNull);
       expect(
         [
           said(upload('frames/b.png', 99)),
           said(upload('frames/a.png', 98)),
-          said(upload('frames/a.png', 99, existing: ['frames/a.png'])),
+          said(upload('frames/a.png', 99, filed: true)),
           said(upload('frames/a.png', 99, finished: true)),
           said(upload('frames/a.png', 99, sha256: 'b' * 64)),
         ],
         [
           "the round's manifest does not list frames/b.png",
           'frames/a.png is 98 bytes, and the manifest says 99',
-          'the round already has frames/a.png',
+          // Stale: a push that stopped while this row was written lists the round's rows again
+          // and sends only what is missing (RoundPush).
+          'stale: the round already has frames/a.png',
           'the round is finished, and a finished round is not changed',
           'frames/a.png hashes to ${'b' * 64}, and the manifest says $sha',
         ],
       );
+    });
+
+    // The judge keeps a manifest it has read with its list, as the server hands it the same
+    // list for each of a round's files (GalleyFacts.round). What is kept must not change what
+    // is said: each file is judged by its own entry, and a manifest that does not read is
+    // refused as often as it is asked.
+    test('of one manifest list is judged by its own entry, each time', () {
+      final manifest = [entry('index.json', 10), entry('frames/a.png', 99)];
+      final round = ServerRound(number: 2, finished: false, manifest: manifest);
+      String? put(String path, int size) =>
+          said(FileWrite(round: round, path: path, sha256: sha, size: size, filed: false));
+      expect(
+        [put('index.json', 10), put('frames/a.png', 99), put('index.json', 99), put('x', 1)],
+        [
+          isNull,
+          isNull,
+          'index.json is 99 bytes, and the manifest says 10',
+          "the round's manifest does not list x",
+        ],
+      );
+    });
+
+    test('of a manifest that does not read is refused each time it is asked', () {
+      final bad = ServerRound(
+        number: 2,
+        finished: false,
+        manifest: [entry('index.json', 10), entry('../out.json', 1)],
+      );
+      final file = FileWrite(round: bad, path: 'index.json', sha256: sha, size: 10, filed: false);
+      final refusal = startsWith('round.manifest[1].path: "../out.json"');
+      expect([said(file), said(file)], [refusal, refusal]);
     });
   });
 

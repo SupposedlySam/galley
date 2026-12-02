@@ -124,7 +124,10 @@ Verdict _file(FileWrite w) {
   }
   final listed = _manifest(w.round.manifest)[path];
   if (listed == null) return Rejected("the round's manifest does not list $path");
-  if (w.existing.contains(path)) return Rejected('the round already has $path');
+  // Stale, not Rejected: the writer's list of the round's rows is out of date, which reading
+  // it again mends. A request that outlasted the front door's wait still lands, and a resumed
+  // push that listed the rows while it was being written sent it again (2026-12-02).
+  if (w.filed) return Stale('the round already has $path');
   if (w.size != listed.size) {
     return Rejected('$path is ${w.size} bytes, and the manifest says ${listed.size}');
   }
@@ -244,7 +247,20 @@ Set<FrameKey> _frames(List<Object?> frames, String context) => {
 
 /// A round's manifest by path, refused unless every entry is a safe relative path, a SHA-256
 /// and a size within [maxFileBytes], with no path twice and at most [maxManifestFiles].
-Map<String, ({String sha256, int size})> _manifest(List<Object?> entries) {
+///
+/// Read once for each list, and kept with it ([_manifests]): each of a round's files is
+/// judged against its manifest, and the server hands the judge the same list for each
+/// (galley_zonai's `GalleyFacts.round`). Read afresh, a round of 2730 files spent about 7 ms
+/// a row reading its manifest again, so a push cost the square of its size. A manifest that
+/// does not read is not kept, and is refused again the next time. Rejected: a manifest read
+/// ahead by the server and handed in, which would be a second reading for the judge to trust.
+Map<String, ({String sha256, int size})> _manifest(List<Object?> entries) =>
+    _manifests[entries] ??= _readManifest(entries);
+
+/// Each manifest list read by [_manifest], by the list itself: let go with it.
+final _manifests = Expando<Map<String, ({String sha256, int size})>>('manifests');
+
+Map<String, ({String sha256, int size})> _readManifest(List<Object?> entries) {
   if (entries.length > maxManifestFiles) {
     throw FormatException('round.manifest: ${entries.length} files, more than $maxManifestFiles');
   }
@@ -265,7 +281,8 @@ Map<String, ({String sha256, int size})> _manifest(List<Object?> entries) {
     if (byPath.containsKey(path)) throw FormatException('$context.path: $path is listed twice');
     byPath[path] = (sha256: sha256, size: size);
   }
-  return byPath;
+  // Kept and shared by every judgment of the list's files: none may change it.
+  return Map.unmodifiable(byPath);
 }
 
 /// Relative, with no empty, `.` or `..` segment and no backslash: a reader joins it to the

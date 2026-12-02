@@ -2011,3 +2011,52 @@ as none.
   flutter_test outside one. Only an uncaught throw knows its zone.
 - **A timer still pending when the frame's test ends** is flutter_test's to report ("A Timer is
   still pending"), and it fails the test as before.
+
+## D32 · A round's rows cost the same at any size, and a row already there is stale (2026-12-02)
+
+On the adopting app, a round of 2730 files was pushed on 0.5.21. Its rows go 100 to a request
+(D27's batching), and the later requests outlasted the front door's 30 seconds: answered 504,
+though zonai went on and wrote them. The push stopped. Its resume listed the round's rows while
+the last of those requests was still being written, sent them again, and was refused: "the round
+already has" a path. A resume a minute later landed it, 909 of 909 frames with both marks
+carried exact. The cause was the server's, and so was the cost.
+
+- **A row's facts are read for that row, not the round's.** The files hook gathered every path
+  the round had (`GalleyFacts.paths`) for each row it judged, and the judge read the round's
+  manifest afresh for each. So a request's cost grew with every row before it, and a round's
+  with the square of its size. Measured served on a laptop, 2730 files: 1.4 s for the first
+  hundred, 4.6 s at 2500, about 80 s in all.
+  - Whether the round has the path is one read through the `files_round_path` index
+    (`GalleyFacts.filed`, `FileWrite.filed`): flat at 1.4 s a hundred.
+  - The round's row is kept for the files of its push (`GalleyFacts.round`, the four newest
+    asked). No rule lets a round be updated, and its finish is a row of its own, read for each
+    write, so a row kept is the row stored: 0.7 s.
+  - The judge reads a manifest list once and keeps what it read for that list
+    (`judge.dart`, `_manifest`, an `Expando` on the list), as the kept row hands it the same
+    list each time: 0.42 s a hundred, 11.6 s for the 2730. A round of 300 files took 356 ms.
+  - Rejected: a longer wait at the front door, and smaller requests. Both leave each row's cost
+    growing with the round, so a larger round meets the wait again. Rejected: the server reading
+    the manifest into a map before the judge is asked. It would put the judge's reading of what
+    a client wrote in the hook, a second reader of it that no test keeps equal to the first
+    (D15).
+- **A row the round already has is stale, not refused** (`Stale`, a 409). The writer's list of
+  the round's rows is out of date, which reading it again mends. So a push refused as a
+  conflict while it writes rows lists them again and sends only the rest
+  (`RoundPush._addRows`), three times at most (`RoundPush.addTries`): rows that keep landing
+  are another push writing the round, which no number of reads outruns. A request of rows lands
+  whole or not at all, so what the second list lacks was not written.
+  - Rejected: taking "already" as done. It would read the server's words as the row's, and take
+    a row of other bytes at that path for this one.
+  - Tested in `round_push_test.dart`: two rows land between the push's list and its write, and
+    the push writes the rest once each and finishes. Rows that land at every try stop it after
+    three. Three mutations are caught: rethrowing every refusal, trying without a bound, and
+    the memory server refusing a stored row as invalid. The judge's two tests of the kept
+    manifest catch a cache shared by every list.
+
+### Not done
+- **The kept round rows are tested only served** (`served_test.dart`), not on their own.
+- **A request still reads its manifest once**, so its first row costs what the round's size
+  does. It is once a request, not once a row.
+- **The race is not reproduced served.** The memory server models the 409, and ZonaiStore reads
+  a 409 as a conflict (`zonai_refusals.dart`), but no served test lands a request under a push's
+  list.

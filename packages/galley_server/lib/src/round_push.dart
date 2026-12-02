@@ -55,6 +55,9 @@ final class RoundPush {
   /// hidden behind the others, and few enough not to meet the rate limiter.
   static const uploadsAtOnce = 8;
 
+  /// How many times a round's rows are listed and written while rows land under it.
+  static const addTries = 3;
+
   /// How many times a finish is tried while marks are being raised under it.
   static const finishTries = 3;
 
@@ -87,18 +90,7 @@ final class RoundPush {
     final (:id, :number, :resumed) = await _roundFor(frames, manifest);
     final store = galley.store;
 
-    final listed = {for (final f in await store.files(id)) f.path};
-    // Every row before any bytes, and all of them at once (GalleyStore.addFiles says why).
-    final rows = {
-      for (final f in files)
-        if (!listed.contains(f.path)) f.path,
-    };
-    if (rows.isNotEmpty) {
-      await store.addFiles(id, [
-        for (final f in files)
-          if (rows.contains(f.path)) f.entry,
-      ]);
-    }
+    final rows = await _addRows(store, id, files);
     var next = 0;
     Future<void> worker() async {
       while (next < files.length) {
@@ -142,6 +134,35 @@ final class RoundPush {
         final now = (await galley.marks()).whole;
         final grown = now.any((m) => !known.contains(m.mark.id));
         if (!grown || attempt >= finishTries) rethrow;
+      }
+    }
+  }
+
+  /// Writes the rows round [id] does not have yet of [files], every row before any bytes and
+  /// all of them at once (GalleyStore.addFiles says why), and answers the paths it wrote.
+  ///
+  /// A refusal as a conflict is a list read stale: a row the server has that it did not have
+  /// when the round's rows were listed. Observed on the adopting app's server (2026-12-02): a
+  /// request of rows outlasted the front door's wait and landed after it, and the resumed push
+  /// listed the round while that request was still being written, sent its rows again and
+  /// stopped. Rows landing at once are written whole or not at all (each request of
+  /// GalleyStore.addFiles is), so reading again and sending only the rest lands it; tried
+  /// [addTries] times, as rows that keep landing are another push writing the round, which no
+  /// number of reads outruns. Rejected: sending the rows again and taking "already" as done,
+  /// which would take the server's words for the row's, and a row of other bytes at that path
+  /// for this one.
+  static Future<Set<String>> _addRows(GalleyStore store, String id, List<PushFile> files) async {
+    for (var attempt = 1; ; attempt++) {
+      final listed = {for (final f in await store.files(id)) f.path};
+      final rows = [
+        for (final f in files)
+          if (!listed.contains(f.path)) f,
+      ];
+      try {
+        if (rows.isNotEmpty) await store.addFiles(id, [for (final f in rows) f.entry]);
+        return {for (final f in rows) f.path};
+      } on Refused catch (e) {
+        if (e.kind != RefusalKind.conflict || attempt >= addTries) rethrow;
       }
     }
   }

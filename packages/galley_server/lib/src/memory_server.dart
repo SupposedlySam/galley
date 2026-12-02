@@ -381,13 +381,19 @@ final class _MemoryStore implements GalleyStore {
     if (r.finished) throw Refused.invalid('round ${r.number} is finished');
     final listed = _server.files[round]!;
     // Every file checked before any is added, so a refusal adds none: as one request would.
-    final paths = {for (final f in listed) f.path};
+    final stored = {for (final f in listed) f.path};
+    final sent = <String>{};
     for (final file in files) {
       if (!r.manifest.contains(file)) {
         throw Refused.invalid('round ${r.number}\'s manifest does not list $file');
       }
-      if (!paths.add(file.path)) {
-        throw Refused.invalid('round ${r.number} has ${file.path} already');
+      // A conflict, as the server answers it: the writer's list of the round's rows is stale,
+      // which reading it again mends (galley_server's judge, FileWrite.filed).
+      if (stored.contains(file.path)) {
+        throw Refused.conflict('round ${r.number} has ${file.path} already');
+      }
+      if (!sent.add(file.path)) {
+        throw Refused.invalid('round ${r.number}\'s rows name ${file.path} twice');
       }
     }
     listed.addAll(files);

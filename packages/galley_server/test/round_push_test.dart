@@ -101,10 +101,24 @@ void main() {
     expect(server.files[id], isEmpty, reason: 'not even the file that was listed');
     await expectLater(
       store.addFiles(id, [manifest.first, manifest.first]),
-      throwsA(isA<Refused>().having((r) => r.message, 'message', contains('already'))),
+      throwsA(
+        isA<Refused>()
+            .having((r) => r.kind, 'kind', RefusalKind.invalid)
+            .having((r) => r.message, 'message', contains('twice')),
+      ),
     );
     expect(server.files[id], isEmpty);
     await store.addFiles(id, manifest);
+    expect(server.files[id]!.toSet(), manifest.toSet());
+    // A row stored already is a stale list, which reading again mends: a conflict.
+    await expectLater(
+      store.addFiles(id, [manifest.first]),
+      throwsA(
+        isA<Refused>()
+            .having((r) => r.kind, 'kind', RefusalKind.conflict)
+            .having((r) => r.message, 'message', contains('already')),
+      ),
+    );
     expect(server.files[id]!.toSet(), manifest.toSet());
   });
 
@@ -428,6 +442,51 @@ void main() {
     expect(uploaded, hasLength(roundFiles().length - stored));
     expect(server.writes.values, everyElement(1), reason: 'nothing was stored twice');
     expect(await as(rae).rounds(), [1]);
+  });
+
+  // Observed on the adopting app's server (2026-12-02): a request of rows outlasted the front
+  // door's wait and landed after it, and the resumed push listed the round's rows while that
+  // request was still being written, so it sent them again and was refused, and stopped. The
+  // rows it read were stale, and a stale read is mended by reading again.
+  test('rows that land after the push listed them are listed again, and only the rest are '
+      'sent', () async {
+    final content = roundFiles();
+    var adds = 0;
+    late List<RoundFile> landedEarlier;
+    server.before = (member, _) async {
+      if (member != 'addFiles' || adds++ > 0) return;
+      // The earlier push's request, landing between this push's list and its write.
+      final round = server.rounds.single;
+      landedEarlier = round.manifest.take(2).toList();
+      server.files[round.id]!.addAll(landedEarlier);
+    };
+    final (pushed, _) = await push(content);
+    expect((pushed.number, pushed.resumed), (1, false));
+    expect(adds, 2, reason: 'refused once as stale, then sent again');
+    final rows = server.files[server.rounds.single.id]!;
+    expect(rows.map((f) => f.path), unorderedEquals(content.keys), reason: 'each file once');
+    expect(rows.take(2), landedEarlier, reason: 'the rows that landed first stand');
+    expect(server.rounds.single.finished, isTrue);
+  });
+
+  test('a stale refusal that does not mend on reading again is not tried forever', () async {
+    final content = roundFiles();
+    var adds = 0;
+    server.before = (member, _) async {
+      if (member != 'addFiles') return;
+      adds++;
+      // Another row lands each time: the list is stale however often it is read.
+      final round = server.rounds.single;
+      final rows = server.files[round.id]!;
+      final next = round.manifest.firstWhere((f) => !rows.contains(f));
+      rows.add(next);
+    };
+    await expectLater(
+      push(content),
+      throwsA(isA<Refused>().having((r) => r.kind, 'kind', RefusalKind.conflict)),
+    );
+    expect(adds, RoundPush.addTries);
+    expect(server.rounds.single.finished, isFalse);
   });
 
   test('a reviewer\'s push is refused, and makes nothing', () async {
