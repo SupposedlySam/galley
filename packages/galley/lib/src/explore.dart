@@ -152,10 +152,30 @@ final class HotspotExplorer {
   };
 
   /// What a tap is explored once for: [key] without the axes a tap is assumed not to depend on.
-  static FrameKey screenOf(FrameKey key) => FrameKey({
-    for (final MapEntry(:key, :value) in key.values.entries)
-      if (!_tapIndependent.contains(key)) key: value,
-  });
+  ///
+  /// **On a page, only without brightness** (DESIGN D30). A target's id numbers the targets
+  /// from one place in the source that are in view ([HotspotFinder.find]). As the app opens, the
+  /// view starts at the top on every device, so `#1` is the same row on each. A page is scrolled
+  /// by a share of the view's own height, and how far down that reaches depends on the device,
+  /// the text scale and the language. There, one id is another row on each, and a lead kept by
+  /// id was another row's. Observed on the first adopting app: 37 frames after a tap on a page,
+  /// all on its smallest phone at its largest text, each captured as a change in place and each
+  /// landing at its row's own screen when rendered.
+  ///
+  /// Rejected: keying a lead by the target's label as well. Two rows can share a label ("Edit"
+  /// on each card) and lead to different places, so a label does not name a row either.
+  /// Rejected: numbering targets from the top of the list rather than of the view. A lazy list
+  /// has not built the rows above the view, so there is no top to count from.
+  static FrameKey screenOf(FrameKey key) {
+    final shared = key.page == 0 ? _tapIndependent : _pageTapIndependent;
+    return FrameKey({
+      for (final MapEntry(:key, :value) in key.values.entries)
+        if (!shared.contains(key)) key: value,
+    });
+  }
 
   static const _tapIndependent = {'device', 'text-scale', 'brightness', 'locale'};
+
+  /// The axes that change only colours, not what a page has in view.
+  static const _pageTapIndependent = {'brightness'};
 }

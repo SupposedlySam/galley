@@ -504,6 +504,35 @@ void main() {
       expect(host.mounts - afterTablet, 5);
     });
 
+    testWidgets('on a page, a tap is followed again on a view of another size, whose page shows '
+        'other rows under the same ids', (tester) async {
+      final host = ToyHost(screens: {'/doors': (_) => const DoorRowsScreen()});
+      final renderer = rendererOf(host);
+      final explorer = HotspotExplorer(renderer);
+
+      Future<List<Hotspot>> explore(GalleyFrame frame) => onFrame(tester, frame, () async {
+        final targets = (await renderer.render(tester, frame, page: 1)).targets!;
+        await FrameRenderer.unmount(tester);
+        return explorer.explore(tester, frame, targets, page: 1);
+      });
+
+      final phone = await explore(toyFrame('/doors'));
+      final afterPhone = host.mounts;
+      final small = await explore(toyFrame('/doors', device: 'small-phone', scale: '2.0'));
+      // The premise: one id is another row on each view, so a lead kept by id would be wrong.
+      final phoneRows = {for (final h in phone) h.id: h.label};
+      expect([
+        for (final h in small)
+          if (phoneRows.containsKey(h.id) && phoneRows[h.id] != h.label) h,
+      ], isNotEmpty);
+      // Every row on both views goes to its own uri, the small one's followed on it.
+      for (final h in [...phone, ...small]) {
+        final row = h.label!.replaceFirst('Row ', '');
+        expect('${h.leads}', '${LeadsTo(Uri.parse('/row/$row'))}', reason: '${h.label}');
+      }
+      expect(host.mounts - afterPhone, 1 + small.length);
+    });
+
     testWidgets('a change in place names the frame it is captured in, unless the host turned '
         'that off', (tester) async {
       final frame = toyFrame('/taps');

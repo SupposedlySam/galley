@@ -481,6 +481,30 @@ class _LongScreenState extends State<LongScreen> {
   );
 }
 
+/// A long list of rows, each a button from one place in the source that goes to a uri of its
+/// own. A target's id numbers the buttons from that place that are in view, so on a page
+/// (DESIGN D25) the same id is another row on a view of another height.
+class DoorRowsScreen extends StatelessWidget {
+  const DoorRowsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: ListView(
+      children: [
+        for (var i = 0; i < 60; i++)
+          SizedBox(
+            height: 56,
+            child: TextButton(
+              onPressed: () =>
+                  (Router.of(context).routerDelegate as ToyDelegate).go(Uri.parse('/row/$i')),
+              child: Text('Row $i'),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
 /// A short list over a long one, side by side in a column (DESIGN D25): the short one is first
 /// in the tree and can scroll too, and the long one is the screen's main scroll view.
 class SplitScreen extends StatelessWidget {
