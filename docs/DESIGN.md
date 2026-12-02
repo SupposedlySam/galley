@@ -1837,6 +1837,70 @@ chosen before that is known may cut the wrong cost, so the cost is measured firs
 
 ### Not done
 - **No remedy yet.** One is chosen from the adopting app's `costs.json`, and recorded here.
+  The first one chosen from it is D29: looks were 85% of exploring.
 - **The costs are wall time on whatever else the machine was doing.** The freeze share is a
   ratio, so it says more under load than the seconds do; neither is a benchmark.
 - **The canvas does not show costs.** They are for whoever packs the round, not for reviewers.
+
+## D28 · A frame's test has no time limit, and a capture that throws is an error frame (2026-12-01)
+
+On the adopting app, a round two taps deep planned 1472 frames and wrote 1155, and its summary
+said 0 errors. One cold open, with 93 frames captured beneath it, took 594 s. That crossed
+flutter_test's default limit of ten minutes per test
+(`AutomatedTestWidgetsFlutterBinding.defaultTestTimeout`). The test was failed in the middle of
+a pump. Every test after it then failed with "Guarded function conflict", because the timed-out
+test still held the binding. 317 frames went missing, and nothing in the round said why.
+
+- **Each frame's test runs with `timeout: Timeout.none`.** How long a frame takes depends on how
+  deep a round goes (D23), how far down (D25) and what the app does when it mounts. Galley
+  cannot know any of that, so it does not guess a limit.
+  - Rejected: a limit scaled by depth and pages. Any figure is a guess about an app Galley has
+    not seen, and crossing it loses the frame *and every frame after it*. A frame that is slow
+    is still a frame.
+- **A capture that throws is kept as an error frame.** Its landing is unknown ("capturing it
+  threw"), and its errors say what threw. If taking the frame down also threw, the errors say
+  that too. The frames after it are then captured as usual. Before this, the exception failed
+  the test, and the frame was simply absent.
+  - Rejected: rethrowing after recording. The failed test is still reported, but a later test
+    can trip over the state the throw left behind. Unmounting first, then recording, gives
+    every later frame a clean binding. The test is still failed (the child exits non-zero),
+    and the count of failed tests equals the error frames.
+- **Proven on a small round** (`test/e2e/threw_round.dart`): its default limit is 1 ms, and its
+  host throws for one screen. The round writes 6 of 6 planned frames, 2 of them errors.
+  Without `Timeout.none`, 3 of 4 frames are written, with TimeoutExceptions. Without the error
+  frame, 4 of 6 frames are written and the round says 0 errors. Both mutations are caught.
+
+### Not done
+- **A real hang is not caught.** A pump that never returns hangs the pack, and the round
+  stops. A hang now looks like a hang, instead of a limit that cut off a slow frame.
+- **A thrown frame has no entry in `costs.json`.** Its costs up to the throw are lost.
+- **The canvas does not show `missing`.** The manifest counts frames planned but not written,
+  and only the summary says it.
+
+## D29 · A follow compares a screen's pixels, not their PNG and hash (2026-12-01)
+
+The adopting app's `costs.json` (D27) settled where the time went in a round two taps deep.
+Exploring took 5383 s, and 4558 s of that (85%) was spent capturing screens to compare. Mounts
+took 46 s and freezes 6 s. Each tap that is followed captures the screen before and after it, and
+often again to see whether the screen moved. Each capture encoded a PNG and hashed it.
+
+- **Measured on a 1080×2400 screen, per capture:** drawing the image took 1.8 ms, encoding the
+  PNG 43.7 ms, reading the raw pixels 0.5 ms, and the sha256 of the PNG 64.3 ms. Recording the
+  widget tree took 1.8 ms. So the PNG and its hash were about 108 ms of about 112 ms.
+- **A follow now compares raw pixels** (`ScreenPixels`, in `capture.dart`). It holds the size
+  and the RGBA bytes, and two are the same when their sizes and every byte match. The compare
+  runs four bytes at a time when it can. Measured: 2.9 ms to capture and 1.7 ms to compare.
+- **The result is identical, not approximate.** Equal bytes imply equal PNGs and equal hashes.
+  A compare of bytes is also stricter than a compare of hashes, which can collide. A kept frame
+  still writes its PNG and hash, as before; only what a follow compares changed.
+  - Rejected: a faster hash of the PNG. Encoding the PNG is half the cost, and a hash is still
+    a summary.
+  - Rejected: comparing the widget tree alone. A tap that only changes a colour changes no widget
+    the tree records. The toy app's shade screen proves it: with the pixels ignored, its tap reads
+    as doing nothing.
+
+### Not done
+- **Not yet measured on the adopting app.** The figures above are from one screen in a test.
+  The round two taps deep is to be run again on this release and recorded here.
+- **The two renders of a kept frame (D4) still encode and hash.** They are what is stored, and
+  they are about 2% of the time.
