@@ -4,6 +4,19 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.20
+
+- A frame's test has no time limit (DESIGN D28). A slow cold open used to cross flutter_test's
+  ten-minute default, and every frame after it was lost. A capture that throws is now an error
+  frame that says what threw, and the frames after it are still captured.
+- A followed tap compares the screen's raw pixels instead of encoding a PNG and hashing it
+  (DESIGN D29): about 4.6 ms a look instead of about 112 ms on a 1080x2400 screen. The results
+  are the same. Kept frames still write their PNG and hash.
+- On a page below the fold, a tap's lead is kept for each device, text scale and language
+  (DESIGN D30). A target's id numbers the targets in view, and a page shows other rows on another
+  view, so a lead found on one device was another row's on the next. A frame after a tap on a
+  page then landed somewhere other than where its lead said, and was an error.
+
 ## 0.5.19
 
 - What each frame cost is written to `costs.json` beside the round (DESIGN D27): its wall time,
