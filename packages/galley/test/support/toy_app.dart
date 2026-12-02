@@ -160,6 +160,70 @@ class _TapScreenState extends State<TapScreen> {
   );
 }
 
+/// Buttons whose handlers await, as one that starts a flow does: "Join" throws once its await
+/// is over, out of the tap's own call, and "Wait" does nothing after its own.
+class AwaitScreen extends StatelessWidget {
+  const AwaitScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Column(
+        children: [
+          ElevatedButton(
+            onPressed: () async {
+              await Future<void>.delayed(const Duration(milliseconds: 20));
+              throw StateError('the join flow failed');
+            },
+            child: const Text('Join'),
+          ),
+          ElevatedButton(
+            onPressed: () async => Future<void>.delayed(const Duration(milliseconds: 20)),
+            child: const Text('Wait'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// A button whose handler throws [after] its tap: after a follow of it has settled and ended.
+///
+/// [spinning] adds a spinner, so every settle runs out its budget, and a second button,
+/// "Idle", followed after "Later": its settle moves time on past [after], and the handler's
+/// timer fires there, in a follow it is not part of.
+class LateThrowScreen extends StatelessWidget {
+  const LateThrowScreen({
+    super.key,
+    this.after = const Duration(minutes: 1),
+    this.spinning = false,
+  });
+
+  final Duration after;
+  final bool spinning;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Column(
+        children: [
+          ElevatedButton(
+            onPressed: () async {
+              await Future<void>.delayed(after);
+              throw StateError('the late flow failed');
+            },
+            child: const Text('Later'),
+          ),
+          if (spinning) ...[
+            ElevatedButton(onPressed: () {}, child: const Text('Idle')),
+            const CircularProgressIndicator(),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
 /// A button that changes only a colour: the app's widgets are the same after its tap, and only
 /// the pixels say it changed the screen.
 class ShadeScreen extends StatefulWidget {

@@ -150,6 +150,82 @@ void main() {
       expect(lead, isA<ChangesHere>());
     });
 
+    // Observed on the adopting app: a "Join" whose handler awaited a flow that then threw.
+    // flutter_test's zone took the error, found its own error handler swapped for the follow's,
+    // and failed the test on an assertion, while the round recorded nothing (DESIGN D31).
+    testWidgets('a tap whose handler throws after an await is an unknown saying what threw', (
+      tester,
+    ) async {
+      final frame = toyFrame('/await');
+      final renderer = rendererOf(ToyHost(screens: {'/await': (_) => const AwaitScreen()}));
+      final targets = (await onFrame(tester, frame, () => renderer.render(tester, frame))).targets!;
+      await FrameRenderer.unmount(tester);
+      expect([for (final t in targets) t.label], ['Join', 'Wait']);
+
+      final leads = <String, Lead>{};
+      for (final t in targets) {
+        leads[t.label!] = await onFrame(tester, frame, () => renderer.follow(tester, frame, t));
+        await FrameRenderer.unmount(tester);
+      }
+      final join = leads['Join']! as LeadUnknown;
+      expect(join.reason, contains('tapping it threw'));
+      expect(join.reason, contains('the join flow failed'));
+      // The control: a handler that awaits and does nothing is followed as before.
+      expect(leads['Wait'], isA<StaysHere>());
+    });
+
+    testWidgets('a screen after a tap whose handler throws after an await is an error', (
+      tester,
+    ) async {
+      final frame = toyFrame('/await');
+      final renderer = rendererOf(ToyHost(screens: {'/await': (_) => const AwaitScreen()}));
+      final targets = (await onFrame(tester, frame, () => renderer.render(tester, frame))).targets!;
+      await FrameRenderer.unmount(tester);
+
+      Future<List<String>> after(String label) async {
+        final id = targets.firstWhere((t) => t.label == label).id;
+        final o = await onFrame(tester, frame, () => renderer.render(tester, frame, tapping: [id]));
+        await FrameRenderer.unmount(tester);
+        return o.errors;
+      }
+
+      expect(await after('Join'), [contains('the join flow failed')]);
+      expect(await after('Wait'), isEmpty);
+    });
+
+    testWidgets('what a handler throws once its follow is over is a stray, taken once', (
+      tester,
+    ) async {
+      final frame = toyFrame('/later');
+      final renderer = rendererOf(ToyHost(screens: {'/later': (_) => const LateThrowScreen()}));
+      final targets = (await onFrame(tester, frame, () => renderer.render(tester, frame))).targets!;
+      await FrameRenderer.unmount(tester);
+
+      final lead = await onFrame(
+        tester,
+        frame,
+        () => renderer.follow(tester, frame, targets.single),
+      );
+      await FrameRenderer.unmount(tester);
+      // Over before the handler threw: it saw nothing.
+      expect(lead, isA<StaysHere>());
+      expect(renderer.takeStrays(), isEmpty);
+
+      // Time moves on in a later render, and the handler's timer fires.
+      final later = await onFrame(tester, frame, () async {
+        final o = await renderer.render(tester, frame);
+        await tester.pump(const Duration(minutes: 2));
+        return o;
+      });
+      await FrameRenderer.unmount(tester);
+      // Not the later render's error, which did not cause it.
+      expect(later.errors, isEmpty);
+      expect(renderer.takeStrays(), [
+        allOf(startsWith('thrown by the app after'), contains('the late flow failed')),
+      ]);
+      expect(renderer.takeStrays(), isEmpty);
+    });
+
     // Observed on an adopting app: a card merging its text and a button into one node was
     // tapped in the card's middle, above the button, and every such button read "stays here".
     testWidgets('a button merged into a card is tapped, and shown, where the button is', (

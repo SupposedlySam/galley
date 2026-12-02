@@ -167,7 +167,13 @@ void galley(GalleyHost host) {
         }
       }
       final errors = made.where((r) => r.status == FrameStatus.error);
-      if (errors.isNotEmpty) fail(errors.map(headline).join('\n'));
+      // What the app threw after the render or follow that started it (DESIGN D31). No record
+      // holds it, so the test fails saying it, and the CLI says a test failed that the round
+      // does not record. Unsaid, it would be an error the round reads as none.
+      final strays = renderer.takeStrays();
+      if (errors.isNotEmpty || strays.isNotEmpty) {
+        fail([...errors.map(headline), for (final s in strays) '${frame.key}: $s'].join('\n'));
+      }
     });
   }
 

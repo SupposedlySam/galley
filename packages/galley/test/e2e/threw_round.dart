@@ -6,8 +6,8 @@ import 'package:galley/galley.dart';
 
 import '../support/toy_app.dart';
 
-/// A host whose own code throws while the draft's taps are followed, and a round whose tests
-/// flutter_test would stop after a millisecond.
+/// A host whose own code throws while the draft's taps are followed, an app that throws after a
+/// follow is over, and a round whose tests flutter_test would stop after a millisecond.
 class ThrewRoundHost extends GalleyHost {
   const ThrewRoundHost();
 
@@ -16,6 +16,7 @@ class ThrewRoundHost extends GalleyHost {
   List<GalleyScenario> get scenarios => [
     GalleyScenario('draft', screens: [Uri.parse('/draft')]),
     GalleyScenario('opening', screens: [Uri.parse('/opening')]),
+    GalleyScenario('late', screens: [Uri.parse('/late')]),
   ];
 
   @override
@@ -36,6 +37,9 @@ class ThrewRoundHost extends GalleyHost {
       '/opening': (_) => const OpeningScreen(),
       '/draft': (_) => const DraftScreen(),
       '/review': (_) => const ReviewScreen(),
+      // Its "Later" throws five seconds after its tap: once its follow is over, in the settle
+      // of the next follow, which runs out a ten-second budget on the spinner (DESIGN D31).
+      '/late': (_) => const LateThrowScreen(after: Duration(seconds: 5), spinning: true),
     },
   );
 }

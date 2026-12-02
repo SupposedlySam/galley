@@ -449,9 +449,33 @@ void main() {
       final stdout = child.stdout as String;
       expect(stdout, isNot(contains('Guarded function conflict')));
       expect(stdout, isNot(contains('TimeoutException')));
-      // Only the draft's frames fail.
+      // Only the draft's frames fail, and the late one whose app threw after a follow.
       final failed = RegExp(r'-(\d+): Some tests failed').firstMatch(stdout);
-      expect(failed?.group(1), '${records().where((r) => r.status == FrameStatus.error).length}');
+      final erring = {
+        for (final r in records())
+          if (r.status == FrameStatus.error) '${r.key.values['screen']} ${r.key.values['device']}',
+      };
+      expect(failed?.group(1), '${erring.length + 1}');
+    });
+
+    test('what the app throws once a follow is over fails its frame\'s test, saying so', () {
+      final late = records().where((r) => r.key.values['screen'] == 'late').toList();
+      expect(late, isNotEmpty);
+      // Its records are not the stray's: the follows they hold were over when it was thrown.
+      for (final r in late) {
+        expect(r.status, isNot(FrameStatus.error), reason: '${r.key}: ${r.errors}');
+      }
+      final stdout = child.stdout as String;
+      final said = RegExp(
+        r'device=([\w-]+);[^\n]*screen=late[^\n]*:\s+thrown by the app after the render or '
+        r'follow that started it: Bad state: the late flow failed',
+      ).allMatches(stdout);
+      // Said by the test of the first device, which followed its taps. The second's leads are
+      // the first's (HotspotExplorer.screenOf): it follows none, so its app throws nothing.
+      expect([for (final m in said) m.group(1)], ['pixel-7']);
+      expect(late.map((r) => r.key.values['device']), containsAll(['pixel-7', 'small-phone']));
+      // And it was not stopped on flutter_test's assertion, as before DESIGN D31.
+      expect(stdout, isNot(contains('_pendingExceptionDetails != null')));
     });
   });
 

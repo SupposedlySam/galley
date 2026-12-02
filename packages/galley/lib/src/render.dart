@@ -81,6 +81,20 @@ final class FrameRenderer {
   /// What its renders and follows cost so far (DESIGN D27).
   final meter = CostMeter();
 
+  /// What the app threw out of a render or follow after it ended (DESIGN D31), each saying
+  /// which: a timer the app started there that fired once Galley had moved on.
+  final _strays = <String>[];
+
+  /// Takes what the app threw after its render or follow had ended, since the last take.
+  ///
+  /// The packer names these and fails the frame's test: no record can hold them, because the
+  /// render or follow they came from had already been recorded.
+  List<String> takeStrays() {
+    final taken = List<String>.unmodifiable(_strays);
+    _strays.clear();
+    return taken;
+  }
+
   /// Which widgets count as the app's.
   final TreeRecorder recorder;
 
@@ -355,6 +369,20 @@ final class FrameRenderer {
 
   /// Runs [body] with Flutter's errors collected instead of failing the test, network images
   /// drawn as placeholders, and the tickers on; and puts all three back after.
+  ///
+  /// [body] runs in a zone of its own, whose uncaught errors are the scope's too (DESIGN D31). A
+  /// tap's handler that awaits and then throws (a flow started by "Join" that fails) throws
+  /// out of no call Galley made, so no `catch` sees it: it is uncaught in the zone the handler
+  /// was called in. In the test's zone, flutter_test reports it to `FlutterError.onError`,
+  /// asserts that its own handler took it, and fails the test. Here the handler was this
+  /// scope's, so the assertion failed, the test failed, and the round recorded nothing.
+  /// Observed on the adopting app. Rejected: putting flutter_test's handler back while the app
+  /// runs. Its handler fails the test at the first error, which is what this scope exists to
+  /// prevent.
+  ///
+  /// An error from the zone once the scope is over is a stray ([takeStrays]): a timer the app
+  /// started here that fired in a later render. It is not this scope's, which is recorded, nor
+  /// the later one's, which did not cause it.
   Future<T> _scoped<T>(WidgetTester tester, Future<T> Function(_Scope scope) body) async {
     final scope = _Scope();
     final previousOnError = FlutterError.onError;
@@ -362,13 +390,37 @@ final class FrameRenderer {
     // test at the first error. Galley wants every error, so it can draw the error card.
     FlutterError.onError = (details) => scope.errors.add(_describe(details));
     final uninstall = scope.placeholder.install();
+    var open = true;
+    late T value;
+    (Object, StackTrace)? threw;
     try {
-      return await body(scope);
+      // Caught inside the zone and carried out: an error does not cross out of a zone that
+      // handles its own, so a future failing in it would never complete out here.
+      await runZonedGuarded(
+        () async {
+          try {
+            value = await body(scope);
+          } on Object catch (e, stack) {
+            threw = (e, stack);
+          }
+        },
+        (e, stack) {
+          final error = '$e\n${_firstFrames(stack)}';
+          if (open) {
+            scope.errors.add(error);
+          } else {
+            _strays.add('thrown by the app after the render or follow that started it: $error');
+          }
+        },
+      );
     } finally {
+      open = false;
       FlutterError.onError = previousOnError;
       uninstall();
       scope.tickers.dispose();
     }
+    if (threw case (final e, final stack)) Error.throwWithStackTrace(e, stack);
+    return value;
   }
 
   /// Taps the target [id] of the screen open, and settles. Returns whether it had to freeze.
