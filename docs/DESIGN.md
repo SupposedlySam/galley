@@ -1978,6 +1978,12 @@ as none.
 - **A render or follow runs in a zone of its own** (`FrameRenderer._scoped`), whose uncaught
   errors are its errors, as Flutter's are. A follow whose tap throws after an await is an
   unknown saying "tapping it threw" and what. A frame after that tap is an error frame.
+  - Measured on the adopting app, on 0.5.21, one page down at depth 1: 1673 of 1673 frames, no
+    failed test, and no stray. The tap that failed the test on 0.5.20 is now an unknown naming
+    the provider its flow could not find. The zone found four more that 0.5.20 had hidden: leads
+    on another screen whose taps read a provider that threw while it was built. Both were gaps in
+    the app's test host, not in the app or Galley, and five leads that were read as nothing are
+    now unknowns that say why.
   - Rejected: putting flutter_test's handler back while the app runs. It fails the test at the
     first error, which is what collecting them exists to prevent.
   - The zone handles its own errors, and an error does not cross out of such a zone: a future
