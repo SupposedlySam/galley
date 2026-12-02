@@ -2034,6 +2034,12 @@ carried exact. The cause was the server's, and so was the cost.
   - The judge reads a manifest list once and keeps what it read for that list
     (`judge.dart`, `_manifest`, an `Expando` on the list), as the kept row hands it the same
     list each time: 0.42 s a hundred, 11.6 s for the 2730. A round of 300 files took 356 ms.
+  - Measured on the adopting app's server, on 0.5.22 (an arm64 host with one vCPU): a fresh
+    round of the same 2730 files landed in one push, with no resume, no 504 and no 409. Its 28
+    requests of rows were flat, from 13.3 s for the first to 13.7 s for the 27th (max 14.4 s), so
+    the cost no longer grows with the round. But each row cost about 135 ms, 30 times the laptop's
+    figure, and the rows took 371 s of the 395 s upload. The bytes were nearly all stored from
+    earlier rounds already, and their 2728 checks took 38 s.
   - Rejected: a longer wait at the front door, and smaller requests. Both leave each row's cost
     growing with the round, so a larger round meets the wait again. Rejected: the server reading
     the manifest into a map before the judge is asked. It would put the judge's reading of what
@@ -2055,6 +2061,8 @@ carried exact. The cause was the server's, and so was the cost.
 
 ### Not done
 - **The kept round rows are tested only served** (`served_test.dart`), not on their own.
+- **A row costs about 135 ms on a one-vCPU host**, so a request of 100 takes about 13.5 s,
+  less than half the front door's 30 s. What a row costs there is not yet profiled.
 - **A request still reads its manifest once**, so its first row costs what the round's size
   does. It is once a request, not once a row.
 - **The race is not reproduced served.** The memory server models the 409, and ZonaiStore reads
