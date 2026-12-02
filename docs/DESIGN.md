@@ -1617,6 +1617,12 @@ choice made in a dialog that a reviewer can reach on the device and not in the p
     in 1586 s, and depth 2 planned 1472, so depth 2 is +563 frames (+62%). Its run lost 317
     frames to flutter_test's time limit (D28), and its looks were 85% of exploring (D29). Its
     wall time on 0.5.20 is still to be measured, so the default stays 1.
+    *Corrected on 0.5.20:* +563 was too low. An after-state is planned only once its tap is
+    found, and that run lost frames before their taps were found. On 0.5.20 depth 2 made 3207
+    of 3207 frames (385 opened cold, 2822 after a tap, 2298 of them after two) in 3536 s, with
+    0 errors and 94 frozen. That is +2298 frames (+253%) on depth 1's 909, and 2.2 times its
+    wall time, though depth 1 was measured on 0.5.19, before D29 made follows cheaper. The
+    default stays 1.
   - Rejected: a budget of frames per round. The planner orders frames by screen, so a budget
     would capture the first screens deeply and the last not at all, and which ones would
     change with every new screen.
@@ -1873,6 +1879,8 @@ test still held the binding. 317 frames went missing, and nothing in the round s
   host throws for one screen. The round writes 6 of 6 planned frames, 2 of them errors.
   Without `Timeout.none`, 3 of 4 frames are written, with TimeoutExceptions. Without the error
   frame, 4 of 6 frames are written and the round says 0 errors. Both mutations are caught.
+- **Measured on the adopting app on 0.5.20:** the round two taps deep wrote 3207 of 3207
+  planned frames with 0 errors. On 0.5.19 it wrote 1155 of 1472.
 
 ### Not done
 - **A real hang is not caught.** A pump that never returns hangs the pack, and the round
@@ -1902,10 +1910,15 @@ often again to see whether the screen moved. Each capture encoded a PNG and hash
   - Rejected: comparing the widget tree alone. A tap that only changes a colour changes no widget
     the tree records. The toy app's shade screen proves it: with the pixels ignored, its tap reads
     as doing nothing.
+- **Measured on the adopting app on 0.5.20**, in the round two taps deep: 20374 follows, and
+  looks took 1222 s of exploring's 2609 s (47%), about 60 ms a follow. On 0.5.19 they took
+  4558 s of 5383 s (85%), about 394 ms a follow, so a follow's looks are about 6.5 times
+  cheaper.
 
 ### Not done
-- **Not yet measured on the adopting app.** The figures above are from one screen in a test.
-  The round two taps deep is to be run again on this release and recorded here.
+- **What is left of a look's 60 ms is not broken down.** The toy's screen measured 4.6 ms. The
+  app's screens are larger trees, and each look also records the tree, but nobody has measured
+  which part costs the rest.
 - **The two renders of a kept frame (D4) still encode and hash.** They are what is stored, and
   they are about 2% of the time.
 
@@ -1941,7 +1954,54 @@ place, and it was not one.
 - **The cost.** A page's taps are now followed once for each device, text scale and language,
   where they were followed once for all. On the adopting app's round one page down, its 305
   pages and their 475 frames after a tap are explored per device. To be measured.
+  *Measured on 0.5.20*, one page down: 1673 of 1673 frames with 0 errors on pages (18 on
+  0.5.19), 7491 follows, and 1286 s in all, against 3111 s on 0.5.19. D29 landed in the same
+  release and cut every look, so this release is faster overall, and D30's own cost cannot be
+  separated from it: 0.5.19's follows were not counted.
 - **A frame after a tap on a page is keyed by the tap's id**, so the frames for one id are
   frames after different rows on different devices. Each is right for its own device, and a mark
   carries forward on its own key. Comparing them side by side across devices compares different
   rows.
+
+## D31 · What a tap's handler throws after an await is the render's error (2026-12-02)
+
+On the adopting app, a round one page down on 0.5.20 recorded 0 errors while the CLI said a test
+had failed that the round did not record. The test was a frame whose "Join" starts a flow: its
+handler awaits the flow, and the flow threw. That throw comes out of no call Galley made, so no
+`catch` of Galley's sees it. It is uncaught in the zone the handler was called in, the test's.
+flutter_test's zone reports it to `FlutterError.onError` and asserts that its own handler took
+it. During a follow the handler is Galley's (each render or follow collects Flutter's errors
+for its error card), so the assertion failed and failed the test, and the round said nothing.
+It is the class D28 closed for a throw out of Galley's own calls: an error that the round reads
+as none.
+
+- **A render or follow runs in a zone of its own** (`FrameRenderer._scoped`), whose uncaught
+  errors are its errors, as Flutter's are. A follow whose tap throws after an await is an
+  unknown saying "tapping it threw" and what. A frame after that tap is an error frame.
+  - Rejected: putting flutter_test's handler back while the app runs. It fails the test at the
+    first error, which is what collecting them exists to prevent.
+  - The zone handles its own errors, and an error does not cross out of such a zone: a future
+    failing in it would never complete outside. So the body's own throw is caught inside and
+    rethrown outside, and what Galley throws for its own misuse still reaches the caller.
+- **An error from that zone after the render or follow is over is a stray**
+  (`FrameRenderer.takeStrays`): a timer the app started there that fired later, in the settle
+  of another render. It is not the later render's, which did not cause it, and the record of
+  the one that started it is already made. The packer names each stray and fails the frame's
+  test. The CLI then says a test failed that the round does not record, and the log says why.
+- **Reproduced in the toy app.** `AwaitScreen`'s "Join" throws after an await. Before the fix
+  its follow and the frame after it each failed their test on flutter_test's assertion, as on
+  the adopting app. `LateThrowScreen` throws five seconds after a tap, on a screen whose spinner
+  makes each settle run out its budget, so the next follow's settle fires it. In
+  `test/e2e/threw_round.dart` that frame's test fails naming the stray, and its records are not
+  errors. Three mutations are caught: collecting nothing in the zone, collecting a stray into
+  the scope that has ended, and the packer not taking strays.
+
+### Not done
+- **A stray is not in the round.** No record holds it, so the canvas does not show it, and only
+  the test's failure and the CLI say it. A record cannot honestly hold it: the follow it came
+  from is part of a frame already recorded, and the tap's lead was what it was when followed.
+- **An error reported through `FlutterError.onError` after its render is over** (a late
+  `setState` that throws in a build) is taken by whichever render is running then, or by
+  flutter_test outside one. Only an uncaught throw knows its zone.
+- **A timer still pending when the frame's test ends** is flutter_test's to report ("A Timer is
+  still pending"), and it fails the test as before.

@@ -233,7 +233,8 @@ compares it, so it never makes a frame read as changed.
 
 A frame may take as long as it takes: its test has no time limit. A frame whose capture throws is
 kept as an error frame that says what threw, and the frames after it are still captured (DESIGN
-D28).
+D28). So is a tap's handler that throws after an await. One that throws after Galley has moved
+on, from a timer it started, fails its frame's test naming what threw (DESIGN D31).
 
 Galley picks the frames itself. Each screen is shown on the reference value of every axis, and
 then pairwise cover adds frames until every pair of values from two axes meets somewhere, with
