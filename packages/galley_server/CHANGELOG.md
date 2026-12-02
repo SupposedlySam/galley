@@ -4,6 +4,15 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.22
+
+- A round's rows cost the same however many it has: a file's row is judged against one fact, whether
+  the round has its path, and a manifest list is read once for all its files (DESIGN D32).
+- A row the round already has is stale, a conflict, not a rejection; `RoundPush` lists the round's
+  rows again and sends only the rest, three times at most (DESIGN D32).
+- `MemoryServer` refuses a stored row as a conflict, as the server does, and a path twice in one
+  request as invalid.
+
 ## 0.5.21
 
 - No change; released with 0.5.21.

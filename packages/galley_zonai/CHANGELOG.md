@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.22
+
+- The files hook asks whether the round has the row's path through the `files_round_path` index, and
+  keeps the round's row for the files of its push, so a round of 2730 files writes in 11.6 s, not 80
+  s, measured on a laptop (DESIGN D32).
+- A row the round already has is answered as a 409, stale, so a push reads again and lands the rest.
+
 ## 0.5.21
 
 - No change; released with 0.5.21.

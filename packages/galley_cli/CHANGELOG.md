@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.22
+
+- `galley push` lands a round whose rows were written under it, as when a request outlasted the
+  front door's wait and landed after it: it lists the rows again and sends the rest (DESIGN D32, in
+  galley_server).
+
 ## 0.5.21
 
 - No change; released with 0.5.21.
