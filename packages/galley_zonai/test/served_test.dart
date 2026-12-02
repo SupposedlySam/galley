@@ -314,6 +314,16 @@ void main() {
         'size': size,
       };
       expect((await rae.create('files', file('index.json', 10))).status, 403);
+      // The round is read for the rule, and kept: neither a round of another galley of the
+      // owner's nor one that is not there is taken, though both are asked about.
+      expect(
+        (await owner.create('files', {...file('index.json', 10), 'galley': otherGalley})).status,
+        403,
+      );
+      expect(
+        (await owner.create('files', {...file('index.json', 10), 'round': 'no_round'})).status,
+        403,
+      );
       final unlisted = await owner.create('files', file('other.json', 10));
       expect(
         (unlisted.status, unlisted.error),

@@ -2040,6 +2040,17 @@ carried exact. The cause was the server's, and so was the cost.
     the cost no longer grows with the round. But each row cost about 135 ms, 30 times the laptop's
     figure, and the rows took 371 s of the 395 s upload. The bytes were nearly all stored from
     earlier rounds already, and their 2728 checks took 38 s.
+- **The files' rule keeps the round too** (0.5.23). zonai 0.16.1 asks a create's row rule
+  twice for each row, once before the write and again as it builds it (`parts/create.dart`,
+  `_createMany` and `_createManyOperation`), and the rule read the round each time to check it
+  is of the row's galley (`isOfGalley`). It now asks `GalleyFacts.keptRound`, the row the hook
+  keeps, which is null for a round that is not there. Measured served on a laptop, the same
+  2730 files: 72 ms a hundred, flat, and 1.96 s in all, against 0.42 s and 11.6 s. A file
+  naming a round of another galley, or a round that is not there, is still refused (403), and
+  `served_test.dart` catches a rule that checks only that the round is there, and one that
+  throws for a missing round.
+  - The other rules that check a round's galley (marks, tries, finishes) still read it: each
+    writes one row a request.
   - Rejected: a longer wait at the front door, and smaller requests. Both leave each row's cost
     growing with the round, so a larger round meets the wait again. Rejected: the server reading
     the manifest into a map before the judge is asked. It would put the judge's reading of what
@@ -2061,8 +2072,11 @@ carried exact. The cause was the server's, and so was the cost.
 
 ### Not done
 - **The kept round rows are tested only served** (`served_test.dart`), not on their own.
-- **A row costs about 135 ms on a one-vCPU host**, so a request of 100 takes about 13.5 s,
-  less than half the front door's 30 s. What a row costs there is not yet profiled.
+- **A row cost about 135 ms on a one-vCPU host** on 0.5.22, and 0.5.23 is not yet measured
+  there. The laptop's figure fell sixfold, but the host's need not fall by as much.
+- **The writer's seats are still read for each asking** (`Seats.of`, twice a row). An owner's
+  seat is never revoked, so a kept "owns it" would stay true, but it is not kept until a
+  measurement on the host says the read is worth it.
 - **A request still reads its manifest once**, so its first row costs what the round's size
   does. It is once a request, not once a row.
 - **The race is not reproduced served.** The memory server models the 409, and ZonaiStore reads

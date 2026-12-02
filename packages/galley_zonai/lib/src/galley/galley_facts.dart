@@ -28,18 +28,33 @@ final class GalleyFacts {
         _ => throw StateError('$table $id is not there'),
       };
 
-  /// Round [id]'s row, read once and kept for the files of its push.
+  /// Round [id]'s row, read once and kept for the files of its push: [keptRound], for a hook
+  /// whose rule has already said the round is there, so one that is not is the server's fault.
+  static Future<JsonMap> round(String id) async =>
+      await keptRound(id) ?? (throw StateError('rounds $id is not there'));
+
+  /// Round [id]'s row, read once and kept for the files of its push, or null when there is
+  /// none. Null is not kept: a round made after is read when it is asked for.
   ///
   /// A round's row is never changed: no rule lets a round be updated (`GalleyRowRules`), and
   /// its finish is a row of its own (`finishes`), read for each write. So a row kept is the row
   /// stored, and the judge, handed the same manifest list each time, reads it once
-  /// (`judge.dart`, `_manifest`). Measured served on a laptop, a round of 2730 files: 1.4 s a
-  /// hundred rows read afresh for each, 0.7 s with the row kept, and the rest was the manifest
-  /// read again for each row. Only the [_kept] newest rounds are kept, as a push writes into
+  /// (`judge.dart`, `_manifest`). The files' rule asks it too, twice a row, as zonai 0.16.1
+  /// asks a create's row rule before the write and again as it builds it (`parts/create.dart`,
+  /// `_createMany` and `_createManyOperation`). Measured served on a laptop, a round of 2730
+  /// files: 1.4 s a hundred rows with the round read afresh for each, 0.7 s with the hook's
+  /// read kept, 0.42 s with the manifest read once a request, and 72 ms with the rule's reads
+  /// kept as well (DESIGN D32). Only the [_kept] newest rounds are kept, as a push writes into
   /// one round at a time. A round the server's superuser removed is refused all the same: its
   /// files would reference a round that is not there.
-  static Future<JsonMap> round(String id) async {
-    final kept = _rounds.remove(id) ?? await row('rounds', id);
+  static Future<JsonMap?> keptRound(String id) async {
+    final kept =
+        _rounds.remove(id) ??
+        switch (await rows('rounds', Eq('id', id))) {
+          [final one] => one,
+          _ => null,
+        };
+    if (kept == null) return null;
     _rounds[id] = kept;
     while (_rounds.length > _kept) {
       _rounds.remove(_rounds.keys.first);
