@@ -4,6 +4,10 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.23
+
+- No change; released with 0.5.23.
+
 ## 0.5.22
 
 - A round's rows cost the same however many it has: a file's row is judged against one fact, whether

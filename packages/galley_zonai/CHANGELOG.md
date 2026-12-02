@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.23
+
+- The files' rule reads a round once for its push, as the files hook does, not twice for every row:
+  a round of 2730 files writes in 1.96 s on a laptop, not 11.6 s. A file naming a round of another
+  galley, or a round that is not there, is still refused (DESIGN D32).
+
 ## 0.5.22
 
 - The files hook asks whether the round has the row's path through the `files_round_path` index, and
