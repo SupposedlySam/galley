@@ -4,19 +4,19 @@ import 'package:test/test.dart';
 void main() {
   test(
     'a label of one short line is itself',
-    () => expect(shortLabel('Start brewing'), 'Start brewing'),
+    () => expect(shortLabel('Start reading'), 'Start reading'),
   );
 
   test('a label of many lines is its first line with words on it', () {
-    expect(shortLabel('Start\nbrewing'), 'Start');
-    expect(shortLabel('\n  Start brewing \nmore'), 'Start brewing');
+    expect(shortLabel('Start\nreading'), 'Start');
+    expect(shortLabel('\n  Start reading \nmore'), 'Start reading');
   });
 
   test('a long line is cut at the limit, and a line of the limit is not', () {
     const merged =
-        'Pick your brewer and your coffee. We do the math, then pour along with you, step by '
-        'step.\nYour usual pour over';
-    expect(shortLabel(merged), 'Pick your brewer and your coffee. We do the math, then pour…');
+        'Pick your layout and your colors. We do the math, then walk along with you, step by '
+        'step.\nYour usual layout';
+    expect(shortLabel(merged), 'Pick your layout and your colors. We do the math, then walk…');
     expect(shortLabel('x' * labelLength), 'x' * labelLength);
     expect(shortLabel('x' * (labelLength + 1)), '${'x' * labelLength}…');
   });

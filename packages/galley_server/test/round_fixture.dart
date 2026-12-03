@@ -52,7 +52,7 @@ Map<String, List<int>> roundFiles({String note = '', int? guideLine}) {
           after: Hotspot(
             id: 'lib/home.dart:$line:5#0',
             rect: const LogicalRect(10, 60, 100, 40),
-            label: 'Brew guide',
+            label: 'Size guide',
             leads: ChangesHere.captured('line$line'),
           ),
         ).toJson(),

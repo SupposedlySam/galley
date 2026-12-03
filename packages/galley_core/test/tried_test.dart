@@ -12,33 +12,33 @@ void main() {
   Hotspot hotspot(String id, Lead leads) =>
       Hotspot(id: id, rect: const LogicalRect(0, 0, 40, 40), leads: leads);
 
-  final brew = TriedHotspot(hotspot('lib/brew.dart:12:7#0', const ChangesHere()));
-  final menu = TriedHotspot(hotspot('lib/brew.dart:30:9#1', LeadsTo(Uri.parse('/menu'))));
+  final cart = TriedHotspot(hotspot('lib/cart.dart:12:7#0', const ChangesHere()));
+  final menu = TriedHotspot(hotspot('lib/cart.dart:30:9#1', LeadsTo(Uri.parse('/menu'))));
 
   group('a place tried', () {
     test('is one place on every frame of its screen, and another on any other screen, round '
         'or reviewer', () {
-      final first = Tried(round: 3, frame: frame('brew'), place: brew, by: 'ana');
+      final first = Tried(round: 3, frame: frame('cart'), place: cart, by: 'ana');
       // The population: every way a second try can differ, each with what it should be.
       final cases = {
-        'another device of the screen': (frame(device: 'tablet', 'brew'), 3, 'ana', true),
-        'another state of the screen': (frame(scenario: 'closed', 'brew'), 3, 'ana', true),
+        'another device of the screen': (frame(device: 'tablet', 'cart'), 3, 'ana', true),
+        'another state of the screen': (frame(scenario: 'closed', 'cart'), 3, 'ana', true),
         'another screen': (frame('home'), 3, 'ana', false),
-        'another round': (frame('brew'), 4, 'ana', false),
-        'another reviewer': (frame('brew'), 3, 'ben', false),
+        'another round': (frame('cart'), 4, 'ana', false),
+        'another reviewer': (frame('cart'), 3, 'ben', false),
       };
       for (final MapEntry(key: why, value: (f, n, by, same)) in cases.entries) {
-        final again = Tried(round: n, frame: f, place: brew, by: by);
+        final again = Tried(round: n, frame: f, place: cart, by: by);
         expect(again.samePlace(first), same, reason: why);
         expect(withTried([first], again).length, same ? 1 : 2, reason: why);
       }
       // Another hotspot on the same frame is another place.
-      expect(Tried(round: 3, frame: frame('brew'), place: menu, by: 'ana').samePlace(first), false);
+      expect(Tried(round: 3, frame: frame('cart'), place: menu, by: 'ana').samePlace(first), false);
     });
 
     test('kept once, however often it is tapped, and in the order first tried', () {
-      final a = Tried(round: 3, frame: frame('brew'), place: brew, by: 'ana');
-      final b = Tried(round: 3, frame: frame('brew'), place: menu, by: 'ana');
+      final a = Tried(round: 3, frame: frame('cart'), place: cart, by: 'ana');
+      final b = Tried(round: 3, frame: frame('cart'), place: menu, by: 'ana');
       var kept = <Tried>[];
       for (var i = 0; i < 50; i++) {
         kept = withTried(kept, a);
@@ -90,15 +90,15 @@ void main() {
             [0],
             'Button',
             rect: const LogicalRect(0, 0, 40, 40),
-            at: loc(12, 7, 'lib/brew.dart'),
+            at: loc(12, 7, 'lib/cart.dart'),
           ),
         ]),
         5,
         5,
       );
-      expect(widget.widget, 'lib/brew.dart:12:7');
-      expect(widget.id, isNot(brew.id));
-      expect(brew.hotspot.id, startsWith(widget.widget));
+      expect(widget.widget, 'lib/cart.dart:12:7');
+      expect(widget.id, isNot(cart.id));
+      expect(cart.hotspot.id, startsWith(widget.widget));
       // Nor when a hotspot's id is only its widget's: Hotspot takes any id, and a place is
       // still kept apart by what was tapped.
       final bare = TriedHotspot(hotspot(widget.widget, const StaysHere()));
@@ -107,7 +107,7 @@ void main() {
 
     test('reads back what it writes, and refuses what cannot be', () {
       final kept = [
-        Tried(round: 3, frame: frame('brew'), place: brew, by: 'ana'),
+        Tried(round: 3, frame: frame('cart'), place: cart, by: 'ana'),
         Tried(round: 1, frame: frame('home'), place: menu, by: 'ben'),
         Tried(
           round: 2,
@@ -152,8 +152,8 @@ void main() {
       }
     });
     test('is refused on a frame its round does not have, or past its length', () {
-      final ok = Tried(round: 3, frame: frame('brew'), place: brew, by: 'ana');
-      final frames = [frame('brew'), frame('home')];
+      final ok = Tried(round: 3, frame: frame('cart'), place: cart, by: 'ana');
+      final frames = [frame('cart'), frame('home')];
       expect(triedRefusal(ok, frames), isNull);
       expect(triedRefusal(ok, [frame('home')]), contains('round 3 has no frame'));
       // A widget's name long enough to pass the limit, and one just within it.
@@ -163,13 +163,13 @@ void main() {
               jsonEncode(
                 Tried(
                   round: 3,
-                  frame: frame('brew'),
+                  frame: frame('cart'),
                   place: const TriedWidget(''),
                   by: 'ana',
                 ).toJson(),
               ).length);
       Tried widget(String w) =>
-          Tried(round: 3, frame: frame('brew'), place: TriedWidget(w), by: 'ana');
+          Tried(round: 3, frame: frame('cart'), place: TriedWidget(w), by: 'ana');
       expect(triedRefusal(widget(sized(maxTriedLength)), frames), isNull);
       expect(
         triedRefusal(widget(sized(maxTriedLength + 1)), frames),

@@ -44,7 +44,7 @@ class ToyRoundHost extends GalleyHost {
   Future<Widget> mount(GalleyFrame frame) async => ToyApp(
     opening: frame.uri,
     screens: {
-      '/img': (_) => Image.network('https://example.invalid/bean.jpg', width: 80, height: 80),
+      '/img': (_) => Image.network('https://example.invalid/item.jpg', width: 80, height: 80),
       '/drift': (_) => const DriftingLabel(),
       '/leaving': (_) => const ThrowsOnLeaving(),
       '/opening': (_) => const OpeningScreen(),

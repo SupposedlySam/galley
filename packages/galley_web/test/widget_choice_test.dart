@@ -12,9 +12,9 @@ void main() {
   group('of', () {
     // The first adopter's search field, as allAt gave it: four widgets in one box, then the page.
     final candidates = [
-      _n('TextField', field, label: 'Search brews', i: 4),
+      _n('TextField', field, label: 'Search notes', i: 4),
       _n('Column', field, i: 3),
-      _n('Semantics', field, label: 'Search brews', i: 2),
+      _n('Semantics', field, label: 'Search notes', i: 2),
       _n('MergeSemantics', field, i: 1),
       _n('Scaffold', page, i: 0),
     ];
@@ -38,7 +38,7 @@ void main() {
 
     test('leads with what is on screen, and keeps the types as detail', () {
       final choice = WidgetChoice.of(candidates).first;
-      expect(choice.title, '"Search brews" · text field');
+      expect(choice.title, '"Search notes" · text field');
       expect(choice.detail, 'TextField · Column · Semantics · MergeSemantics · 320 × 89');
     });
   });
@@ -48,7 +48,7 @@ void main() {
 
     test('a key stands in for a missing label, in words', () {
       expect(titleOf([_n('FilledButton', field, key: 'add')]), 'add · button');
-      expect(titleOf([_n('FilledButton', field, key: "[<'add_brew'>]")]), 'add brew · button');
+      expect(titleOf([_n('FilledButton', field, key: "[<'add_note'>]")]), 'add note · button');
     });
 
     test('a label is preferred to a key', () {
@@ -65,16 +65,16 @@ void main() {
     // label is every line in it, and a thread named its widget in fifteen lines.
     test('a label of many lines is its first line, cut to a line a designer reads at once', () {
       const merged =
-          'Pick your brewer and your coffee. We do the math, then pour along with you, step by '
-          'step.\nYour usual pour over\nVariation 3\nGrinder\nGrams';
+          'Pick your layout and your colors. We do the math, then walk along with you, step by '
+          'step.\nYour usual layout\nVariation 3\nPalette\nSizes';
       expect(
         titleOf([_n('Column', field, label: merged)]),
-        '"Pick your brewer and your coffee. We do the math, then pour…"',
+        '"Pick your layout and your colors. We do the math, then walk…"',
       );
-      expect(titleOf([_n('FilledButton', field, label: 'Start\nbrewing')]), '"Start" · button');
+      expect(titleOf([_n('FilledButton', field, label: 'Start\nreading')]), '"Start" · button');
       expect(
-        titleOf([_n('FilledButton', field, label: '\n  Start brewing ')]),
-        '"Start brewing" · button',
+        titleOf([_n('FilledButton', field, label: '\n  Start reading ')]),
+        '"Start reading" · button',
         reason: 'the first line with words on it',
       );
       expect(
@@ -93,10 +93,10 @@ void main() {
     test("reads an app's name for a widget as words", () {
       expect(
         [
-          for (final k in ["[<'add_brew'>]", "[<'addBrew'>]", "[<'brew-list.item'>]", 'save'])
+          for (final k in ["[<'add_note'>]", "[<'addNote'>]", "[<'note-list.item'>]", 'save'])
             WidgetChoice.humanKey(k),
         ],
-        ['add brew', 'add brew', 'brew list item', 'save'],
+        ['add note', 'add note', 'note list item', 'save'],
       );
     });
 
@@ -115,11 +115,11 @@ void main() {
     test('says what a comment is on in the composer\'s words', () {
       expect(
         [
-          WidgetChoice.describeAnchor(anchor('TextField', label: 'Search brews')),
-          WidgetChoice.describeAnchor(anchor('FilledButton', key: "[<'add_brew'>]")),
+          WidgetChoice.describeAnchor(anchor('TextField', label: 'Search notes')),
+          WidgetChoice.describeAnchor(anchor('FilledButton', key: "[<'add_note'>]")),
           WidgetChoice.describeAnchor(anchor('Padding')),
         ],
-        ['"Search brews" · text field', 'add brew · button', 'area 320 × 89'],
+        ['"Search notes" · text field', 'add note · button', 'area 320 × 89'],
       );
     });
   });

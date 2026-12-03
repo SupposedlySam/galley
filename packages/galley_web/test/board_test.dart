@@ -8,23 +8,23 @@ void main() {
   // `me` first, as the app's plan lists it: rows follow the round's order, not the alphabet.
   final frames = [
     frameOf('me', pixel7),
-    frameOf('coffees', pixel7),
-    frameOf('coffees', small),
-    frameOf('coffees.detail', pixel7),
+    frameOf('items', pixel7),
+    frameOf('items', small),
+    frameOf('items.detail', pixel7),
   ];
 
   group('Board.of', () {
     final board = Board.of(frames);
 
     test('rows are flows and columns are states, in the round order', () {
-      expect(board.rows.map((r) => r.flow), ['me', 'coffees']);
+      expect(board.rows.map((r) => r.flow), ['me', 'items']);
       expect(
         [
           for (final r in board.rows) [for (final c in r.columns) c.state],
         ],
         [
           ['me · base'],
-          ['coffees · base', 'coffees.detail · base'],
+          ['items · base', 'items.detail · base'],
         ],
       );
     });
@@ -213,15 +213,15 @@ void main() {
       final card = Hotspot(
         id: 'lib/x.dart:4:4#0',
         rect: const LogicalRect(0, 0, 10, 10),
-        label: 'Espresso\nTwo shots, 36 g out\nPull',
+        label: 'Standard\nTwo days, 36 kg max\nShip',
         leads: ChangesHere.captured('dddd000011112222'),
       );
       final named = Board.of([frameOf('home', pixel7), after(card, pixel7)]);
       expect(
         named.nameOf(after(card, pixel7).record.key),
-        'home · base · after tapping \u201cEspresso\u201d · pixel-7',
+        'home · base · after tapping \u201cStandard\u201d · pixel-7',
       );
-      expect(tapName(card, unnamed: 'this'), '\u201cEspresso\u201d');
+      expect(tapName(card, unnamed: 'this'), '\u201cStandard\u201d');
       final blank = Hotspot(id: 'b', rect: card.rect, label: ' \n', leads: const StaysHere());
       expect(
         tapName(blank, unnamed: 'this'),

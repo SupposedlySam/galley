@@ -231,7 +231,7 @@ void main() {
     Repinned repin(int m, {String by = 'claude'}) => Repinned(
       round: 4,
       frame: onSheet,
-      anchor: Anchor.of(node([0, 1], 'FilledButton', label: 'Brew', at: loc(9))),
+      anchor: Anchor.of(node([0, 1], 'FilledButton', label: 'Notes', at: loc(9))),
       pin: const PinOffset(0.5, 0.75),
       by: by,
       at: t(m),

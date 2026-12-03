@@ -32,7 +32,7 @@ final class WidgetChoice {
   WidgetNode get node => nodes.first;
 
   /// What a designer sees of it, as [describe] names it from the first label, key and kind of
-  /// thing in the box, such as `"Search brews" · text field`.
+  /// thing in the box, such as `"Search notes" · text field`.
   String get title => describe(
     label: nodes.map((n) => n.semanticsLabel).nonNulls.firstOrNull,
     key: nodes.map((n) => humanKey(n.key)).nonNulls.firstOrNull,
@@ -70,9 +70,9 @@ final class WidgetChoice {
 
   /// A widget's key in words, or null when it says nothing a designer can read.
   ///
-  /// The capture keeps a `ValueKey`'s `toString()` (`Capture.stableKey`): `[<'add_brew'>]` for a
+  /// The capture keeps a `ValueKey`'s `toString()` (`Capture.stableKey`): `[<'add_note'>]` for a
   /// string, `[<3>]` for a number. A string is the app's name for the widget, so it is shown as
-  /// words, `add brew`. A number is a position in a list, which names nothing.
+  /// words, `add note`. A number is a position in a list, which names nothing.
   static String? humanKey(String? key) {
     if (key == null) return null;
     final quoted = RegExp(r"^\[<'(.*)'>\]$").firstMatch(key);

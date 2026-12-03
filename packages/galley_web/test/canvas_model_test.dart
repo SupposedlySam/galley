@@ -471,24 +471,24 @@ void main() {
   });
 
   group('since your last visit', () {
-    final coffees = keyOf('coffees', pixel7);
-    final brew = keyOf('brew', pixel7);
+    final items = keyOf('items', pixel7);
+    final cart = keyOf('cart', pixel7);
     final me = keyOf('me', pixel7);
     final away = keyOf('away', pixel7);
     String digest(String c) => c * 64;
 
-    /// Round 1: home, coffees, brew and away. Round 2: home the same, coffees changed, brew
+    /// Round 1: home, items, cart and away. Round 2: home the same, items changed, cart
     /// with no digest, me new, and away gone.
     FakeGalley twoRounds() => FakeGalley(
       roundsList: [1],
       byRound: {
         1: roundFiles(
-          [home, coffees, brew, away],
-          pixels: {home: digest('a'), coffees: digest('b'), brew: digest('c'), away: digest('d')},
+          [home, items, cart, away],
+          pixels: {home: digest('a'), items: digest('b'), cart: digest('c'), away: digest('d')},
         ),
         2: roundFiles(
-          [home, coffees, brew, me],
-          pixels: {home: digest('a'), coffees: digest('e'), me: digest('f')},
+          [home, items, cart, me],
+          pixels: {home: digest('a'), items: digest('e'), me: digest('f')},
         ),
       },
     );
@@ -510,12 +510,12 @@ void main() {
       expect((model.since as ChangesSince).n, 1);
       expect(changes(model.since), [
         'FrameSame home',
-        'FrameChanged coffees',
-        'FrameUncompared brew',
+        'FrameChanged items',
+        'FrameUncompared cart',
         'FrameAdded me',
         'FrameGone away',
       ]);
-      expect(model.changeOf(coffees), isA<FrameChanged>());
+      expect(model.changeOf(items), isA<FrameChanged>());
       expect(model.changeOf(me), isA<FrameAdded>());
 
       await model.load();

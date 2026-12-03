@@ -652,8 +652,8 @@ it cannot disagree with it.
   validator answers `{"ok": true}` or `{"refused": "<why>"}`, which the hook returns as a 400.
   It folds the history as `Mark` does and checks the new event with `MarkEvent.apply`. It also
   checks the answer (a note, a commit of 7 to 40 hex digits), a reopen or withdrawal's note,
-  the anchor through `Anchor.fromJson`, and the pin's range. Seen on 0.40.6 (spike kept in
-  `.game_loop/notes/spike-exec/`, not tracked): `$os.exec` inside `runInTransaction` answers
+  the anchor through `Anchor.fromJson`, and the pin's range. Seen on 0.40.6 (the spike is kept
+  outside the repo): `$os.exec` inside `runInTransaction` answers
   in about 14 ms warm and 365 ms on the first call. A non-zero exit throws away the output, so
   the validator always exits 0. Rejected:
   - the fold written again in the hook's JavaScript, with a test that compares the two. The
@@ -996,8 +996,8 @@ validator. Only where it runs, and who it mails, change.
 The owner asked for the server to move to zonai, the Dart backend D7 measured as "the Dart
 candidate", and for a front door built on revali. D7 had set its own condition for reopening:
 "a release whose read rules can check a membership row". zonai 0.16.1 meets it. Every claim
-below was run on loopback against `zonai serve --release`. The spikes are kept in
-`.game_loop/spike/` (untracked), with their notes.
+below was run on loopback against `zonai serve --release`. The spikes and their notes are
+kept outside the repo.
 
 ### Why D7's two reasons no longer hold
 - **Revocation waited for a token refresh.** It no longer does. A *view* joins `members` to
@@ -1551,7 +1551,7 @@ owner before it was built, and four notes of theirs are answered below.
   label, or its id when the app gave it no label, so two unnamed taps are told apart.
   - Rejected: a caption on the tile, which would put a menu open beside the screen with it
     shut in one column, where they read as one state on two devices.
-- **Every message about a tap names it** by its label (the owner's note 1): "Tapping “Brew
+- **Every message about a tap names it** by its label (the owner's note 1): "Tapping “Size
   guide” changed nothing Galley could see." Before 0.5.11 each one said "this", which was
   correct only while the reviewer's cursor was still on it.
 

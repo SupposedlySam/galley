@@ -233,7 +233,7 @@ void main() {
     setUp(() => address = MemoryPageAddress(Uri.parse('http://galley.test/')));
 
     test('signs in, and the one galley the user is in opens as its link would', () async {
-      door.places_ = [joined('g7', 'Brew')];
+      door.places_ = [joined('g7', 'Notes')];
       final entry = entryOf(MemorySessionStore());
       await entry.start();
       expect(entry.step, isA<AskingEmail>());
@@ -273,9 +273,9 @@ void main() {
     test('several are listed as the server listed them, and the one chosen opens, its id in '
         'the address', () async {
       final places = [
-        joined('g7', 'Brew'),
+        joined('g7', 'Notes'),
         const GalleyPlace('g8', null, InvitedTo()),
-        joined('g9', 'Roast'),
+        joined('g9', 'Garden'),
       ];
       door.places_ = places;
       final entry = entryOf(MemorySessionStore(_rae));
@@ -294,7 +294,7 @@ void main() {
 
     test('a galley chosen keeps what else the address says', () async {
       address = MemoryPageAddress(Uri.parse('http://galley.test/?preview=a&round=2'));
-      door.places_ = [joined('g7', 'Brew')];
+      door.places_ = [joined('g7', 'Notes')];
       await entryOf(MemorySessionStore(_rae)).start();
       expect(address.uri.queryParameters, {'preview': 'a', 'round': '2', 'galley': 'g7'});
     });
@@ -318,7 +318,7 @@ void main() {
     test('when the server does not list them, says so, and lists them on a retry', () async {
       door
         ..placesRefused = const Refused.environment('connection refused')
-        ..places_ = [joined('g7', 'Brew'), joined('g9', 'Roast')];
+        ..places_ = [joined('g7', 'Notes'), joined('g9', 'Garden')];
       final entry = entryOf(MemorySessionStore(_rae));
       await entry.start();
       expect(
@@ -375,7 +375,7 @@ void main() {
       addTearDown(tester.view.reset);
       address = MemoryPageAddress(Uri.parse('http://galley.test/'));
       door.places_ = [
-        GalleyPlace('g7', 'Brew', Joined(_member(galley: 'g7'))),
+        GalleyPlace('g7', 'Notes', Joined(_member(galley: 'g7'))),
         const GalleyPlace('g8', null, InvitedTo()),
         GalleyPlace('g9', null, RevokedFrom(_member(galley: 'g9', revoked: true))),
         GalleyPlace('g6', null, Joined(_member(galley: 'g6'))),
@@ -385,7 +385,7 @@ void main() {
       await tester.pump();
       expect(find.byType(ListTile), findsNWidgets(4));
       for (final (title, subtitle) in [
-        ('Brew', 'You sign as Rae'),
+        ('Notes', 'You sign as Rae'),
         ('A galley you are invited to', 'Its name shows once you join'),
         ('A galley you signed in as Rae', 'Its owner revoked your access; what you wrote is kept'),
         ('A galley the server did not name (g6)', 'You sign as Rae'),
@@ -398,7 +398,7 @@ void main() {
         );
       }
 
-      await tester.tap(find.text('Brew'));
+      await tester.tap(find.text('Notes'));
       await tester.pump();
       await tester.pump();
       expect(address.uri.queryParameters, {'galley': 'g7'});

@@ -161,7 +161,7 @@ void main() {
     Hotspot tap(String id, String after) => Hotspot(
       id: id,
       rect: const LogicalRect(0, 0, 40, 40),
-      label: 'Brew guide',
+      label: 'Size guide',
       leads: ChangesHere.captured(after),
     );
     final guide = tap('lib/home.dart:40:12#0', 'aaaa');
@@ -236,7 +236,7 @@ void main() {
   group('placedNow: a mark pinned again (DESIGN D24)', () {
     final home = FrameKey({'screen': 'home'}), menu = FrameKey({'screen': 'menu'});
     final menuButton = Anchor.of(
-      node([0, 1], 'FilledButton', rect: const LogicalRect(200, 500, 100, 40), key: 'brew'),
+      node([0, 1], 'FilledButton', rect: const LogicalRect(200, 500, 100, 40), key: 'cart'),
     );
     Repinned repin(int round) => Repinned(
       round: round,

@@ -90,10 +90,10 @@ void main() {
   });
 
   testWidgets('a build that throws is an error, and the test itself does not fail', (tester) async {
-    final host = ToyHost(screens: {'/boom': (_) => throw StateError('no beans')});
+    final host = ToyHost(screens: {'/boom': (_) => throw StateError('no items')});
     final o = await render(tester, host, toyFrame('/boom'));
     expect(o.errors, hasLength(1));
-    expect(o.errors.single, contains('no beans'));
+    expect(o.errors.single, contains('no items'));
     expect(tester.takeException(), isNull);
     expect(o.pixels, isNotNull, reason: 'the error card still has a picture');
   });
@@ -197,7 +197,7 @@ void main() {
   });
 
   testWidgets('network images draw a placeholder and are listed', (tester) async {
-    final url = 'https://example.invalid/bean.jpg';
+    final url = 'https://example.invalid/item.jpg';
     final host = ToyHost(
       screens: {'/img': (_) => Image.network(url, width: 100, height: 100, fit: BoxFit.cover)},
     );

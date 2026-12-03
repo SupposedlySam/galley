@@ -21,7 +21,7 @@ import 'support.dart';
 /// Four flows, one frame each: a board 4,776 pixels tall, which fits the 1,000-pixel board
 /// at about 20%, well under [BoardViewState.thumbnailBelow].
 final _keys = [
-  for (final s in ['home', 'coffees', 'brew', 'me']) keyOf(s, pixel7),
+  for (final s in ['home', 'items', 'cart', 'me']) keyOf(s, pixel7),
 ];
 final _home = _keys.first;
 
@@ -139,7 +139,7 @@ void main() {
       await pumpCanvas(tester, apiOf());
       final scale = boardOf(tester).scale;
 
-      for (final (i, flow) in ['home', 'coffees', 'brew', 'me'].indexed) {
+      for (final (i, flow) in ['home', 'items', 'cart', 'me'].indexed) {
         final label = tester.widget<Text>(find.text(flow));
         expect(label.style!.fontSize! * scale, closeTo(14, 1e-9), reason: flow);
         // Its row's line, on screen: where the row's tiles start, less the column label.
@@ -963,18 +963,18 @@ void main() {
 
   group('since your last visit', () {
     String digest(String c) => c * 64;
-    final coffees = _keys[1];
+    final items = _keys[1];
     final away = keyOf('away', pixel7);
 
-    /// Round 1 has home, coffees and away; round 2 has every [_keys] frame, coffees changed.
+    /// Round 1 has home, items and away; round 2 has every [_keys] frame, items changed.
     FakeGalley visited() => FakeGalley(
       roundsList: [1, 2],
       byRound: {
         1: roundFiles(
-          [_home, coffees, away],
-          pixels: {_home: digest('a'), coffees: digest('b'), away: digest('c')},
+          [_home, items, away],
+          pixels: {_home: digest('a'), items: digest('b'), away: digest('c')},
         ),
-        2: roundFiles(_keys, pixels: {for (final k in _keys) k: digest(k == coffees ? 'e' : 'a')}),
+        2: roundFiles(_keys, pixels: {for (final k in _keys) k: digest(k == items ? 'e' : 'a')}),
       },
     )..visits['Tester'] = Visit(1);
 
@@ -997,8 +997,8 @@ void main() {
           ((t.title! as Text).data, (t.subtitle! as Text).data, t.onTap != null),
       ];
       expect(listed, [
-        ('coffees · base · pixel-7', 'changed', true),
-        ('brew · base · pixel-7', 'new', true),
+        ('items · base · pixel-7', 'changed', true),
+        ('cart · base · pixel-7', 'new', true),
         ('me · base · pixel-7', 'new', true),
         ('away · base · pixel-7', 'gone: not in this round', false),
       ]);
@@ -1010,7 +1010,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byKey(const ValueKey('since')),
-          matching: find.text('coffees · base · pixel-7'),
+          matching: find.text('items · base · pixel-7'),
         ),
       );
       await tester.pump();

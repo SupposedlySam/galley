@@ -20,7 +20,7 @@ void main() {
   setUp(() {
     server = MemoryServer();
     owner = server.user('owner@x.test', id: 'u1');
-    g = server.galley('Brew', owner: owner, alias: 'Owner');
+    g = server.galley('Notes', owner: owner, alias: 'Owner');
     server.user('rae@x.test', id: 'u2');
     rae = server.reviewer(g, 'rae@x.test', alias: 'Rae');
   });

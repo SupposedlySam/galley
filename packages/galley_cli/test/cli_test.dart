@@ -124,7 +124,7 @@ final class _FakeRenderer implements RoundRenderer {
 Hotspot _guide(int line) => Hotspot(
   id: 'package:app/screens.dart:$line:5#0',
   rect: const LogicalRect(10, 60, 100, 40),
-  label: 'Brew guide',
+  label: 'Size guide',
   leads: ChangesHere.captured('line$line'),
 );
 

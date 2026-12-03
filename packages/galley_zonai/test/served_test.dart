@@ -103,7 +103,7 @@ void main() {
         {
           'op': 'create',
           'table': 'galleys',
-          'object': {'id': id, 'name': 'Brew', 'owner': owner.id},
+          'object': {'id': id, 'name': 'Notes', 'owner': owner.id},
         },
         {
           'op': 'create',

@@ -340,7 +340,7 @@ class MergedCardScreen extends StatelessWidget {
 }
 
 /// A button at the foot of the view that opens a part below it, out of view: what the first
-/// adopting app's "Change the roast" row does.
+/// adopting app's "Change the plan" row does.
 class RevealBelowScreen extends StatefulWidget {
   const RevealBelowScreen({super.key});
 
@@ -411,7 +411,7 @@ class OpenedPanel extends StatelessWidget {
 }
 
 /// A scroll view whose content runs on under a bar pinned below it, as on the first adopting
-/// app's brew screen, so the view clips the content where the bar is. A child of the bar pokes
+/// app's screens, so the view clips the content where the bar is. A child of the bar pokes
 /// up out of it through a stack that does not clip, and is seen where it pokes.
 class ClippedScreen extends StatelessWidget {
   const ClippedScreen({super.key});

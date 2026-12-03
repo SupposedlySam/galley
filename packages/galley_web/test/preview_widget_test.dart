@@ -352,14 +352,14 @@ void main() {
       'guide#0',
       const LogicalRect(20, 520, 200, 40),
       const StaysHere(),
-      label: 'Brew guide',
+      label: 'Size guide',
     );
     final opened = home().withValue(FrameKey.afterAxis, 'cccc000011112222');
     final notFollowed = spot(
       'inside#0',
       const LogicalRect(20, 460, 200, 40),
       const LeadUnknown('the screen it is on did not open again: a timer'),
-      label: 'Espresso',
+      label: 'Standard',
     );
     final close = spot('close#0', const LogicalRect(20, 580, 200, 40), const GoesBack());
     // On the screen as the app opens it a tap goes back to nothing: not one a round records,
@@ -405,7 +405,7 @@ void main() {
       expect(shownKey(tester), opened);
       expect(
         said(tester),
-        'Galley does not know what \u201cEspresso\u201d does (the screen it is on did not open '
+        'Galley does not know what \u201cStandard\u201d does (the screen it is on did not open '
         'again: a timer).',
       );
 
@@ -482,7 +482,7 @@ void main() {
       await preview(tester, home());
       await tapHotspot(tester, 'guide#0');
       expect(shownKey(tester), home());
-      expect(said(tester), 'Tapping \u201cBrew guide\u201d changed nothing Galley could see.');
+      expect(said(tester), 'Tapping \u201cSize guide\u201d changed nothing Galley could see.');
     });
 
     testWidgets('a capture the round lacks is said, and the preview stays', (tester) async {
@@ -709,8 +709,8 @@ void main() {
     expect(HotspotLayer.tipOf(spot(null, const StaysHere())), 'changes nothing Galley could see');
     // A merged label, as a card's: its first line, cut (shortLabel).
     expect(
-      HotspotLayer.tipOf(spot('Espresso\nTwo shots\nPull', const LeadUnknown('it threw'))),
-      'Espresso\nnot known (it threw)',
+      HotspotLayer.tipOf(spot('Standard\nTwo days\nShip', const LeadUnknown('it threw'))),
+      'Standard\nnot known (it threw)',
     );
     expect(
       HotspotLayer.tipOf(spot('${'x' * 70}\nmore', LeadsTo(Uri.parse('/a')))),

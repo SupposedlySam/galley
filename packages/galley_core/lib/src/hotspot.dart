@@ -74,7 +74,7 @@ final class Hotspot {
   ///
   /// The parts are joined by a dash, and an unknown's reason is in brackets, not after colons:
   /// a reason is often worded with a colon of its own ("not followed: ..."), and colons
-  /// joining the parts read as "Brew: not known: not followed: ..." (observed on the first
+  /// joining the parts read as "Size: not known: not followed: ..." (observed on the first
   /// adopting app).
   ///
   /// By its label's first line ([shortLabel]): a card's label is every line in it.

@@ -44,7 +44,7 @@ void main() {
 
     // Observed on the first adopting app: a reason is often worded with a colon of its own
     // ("not followed: ..."), and a label can be one, so colons joining the parts read as
-    // "Brew: not known: not followed: ...". The parts are joined so that none is mistaken for
+    // "Size: not known: not followed: ...". The parts are joined so that none is mistaken for
     // another.
     test('a reason with a colon of its own is not stacked on the colons that join the parts', () {
       final d = _spot(const LeadUnknown('not followed: what a tap changed it to')).described;
@@ -208,12 +208,12 @@ void main() {
       essential: true,
       after: tapped,
     );
-    final tap = _spot(ChangesHere.captured('a1'), label: 'Add a coffee');
+    final tap = _spot(ChangesHere.captured('a1'), label: 'Add an item');
 
     test('names the tap it shows the screen after, and the frame it was tapped on', () {
       final back = FrameRecord.fromJson(after(tapped: tap).toJson(), 'r');
       expect(back.after!.id, tap.id);
-      expect(back.after!.label, 'Add a coffee');
+      expect(back.after!.label, 'Add an item');
       expect(back.before, FrameKey({'screen': 'home'}));
       // A frame no tap made: neither.
       expect(_record().after, isNull);

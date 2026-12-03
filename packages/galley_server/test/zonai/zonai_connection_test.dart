@@ -244,7 +244,7 @@ void main() {
 
     test('a galley and its owner\'s seat are one batch, the seat naming the galley', () async {
       answer = (_) => _data(<Object?>[]);
-      final id = await store.createGalley('Brew', alias: 'Owner');
+      final id = await store.createGalley('Notes', alias: 'Owner');
       final request = sent.single;
       expect((request.method, request.url.path), ('POST', '/db/batch'));
       final operations = (jsonDecode(request.body) as Map)['operations']! as List;

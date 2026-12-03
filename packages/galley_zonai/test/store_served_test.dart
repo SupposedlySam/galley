@@ -92,7 +92,7 @@ void main() {
 
   group('a galley', () {
     test('is made with its owner\'s seat, which reads back', () async {
-      galley = await asOwner.createGalley('Brew', alias: 'Owner');
+      galley = await asOwner.createGalley('Notes', alias: 'Owner');
       await scopeCacheExpires();
       final seats = await asOwner.members(galley);
       expect(
@@ -329,15 +329,15 @@ void main() {
       final other = await asOwner.createGalley('Other', alias: 'Owner');
       await scopeCacheExpires();
       // The population: the owner is named both, so the store does ask, and is answered.
-      expect(await asOwner.galleyNames([galley, other]), {galley: 'Brew', other: 'Other'});
-      expect(await asRae.galleyNames([galley, other]), {galley: 'Brew'});
+      expect(await asOwner.galleyNames([galley, other]), {galley: 'Notes', other: 'Other'});
+      expect(await asRae.galleyNames([galley, other]), {galley: 'Notes'});
       expect(await asRae.galleyNames([]), isEmpty);
       await asOwner.setRevoked(raeSeat.id, revoked: true);
       await scopeCacheExpires();
       expect(await asRae.galleyNames([galley, other]), isEmpty);
       await asOwner.setRevoked(raeSeat.id, revoked: false);
       await scopeCacheExpires();
-      expect(await asRae.galleyNames([galley]), {galley: 'Brew'});
+      expect(await asRae.galleyNames([galley]), {galley: 'Notes'});
     });
   });
 
