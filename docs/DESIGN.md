@@ -2344,6 +2344,16 @@ in order, the name at least 80 px, and the switch at the bar's end
 on a phone, the preview laid out wide, *Show here* leaving the panel up, the panel kept on
 opening and on closing, the panel's switches gone, and the name's slot loose.
 
+### 0.5.32: the preview's panel on a phone, worded for one
+Two things the first adopting team found at 390 px on 0.5.31. The panel's footer told a phone
+to press C, a key it does not have: where the panel is shown in place of the frame, it now says
+tap, and names the comment button alone. Rejected: asking whether a keyboard is attached, which
+a browser does not say; a narrow desktop window is told of the button alone, which still works
+there, as C does. And the two switches at the head of the panel, for the outlines and the
+comments, sat above "This screen" with no heading, so they read as part of it: they are headed
+"On the frame". Tested in `preview_widget_test.dart`, each wording at its width and the heading
+above the switches and the switches above "This screen"; mutations caught (3).
+
 ## D36 · A galley says who its reviewers are, and status names the ones still to speak (2026-12-03)
 
 `galley status` listed only the reviewers who had given a verdict (D35, Not done), so a round one

@@ -6,6 +6,9 @@ patch (DESIGN D8).
 
 ## 0.5.32
 
+- The preview's panel on a phone says tap, and names the comment button without the C key a
+  phone does not have; its switches for the outlines and the comments are headed "On the
+  frame" (DESIGN D35).
 - `pull --feature` says first what the feature's newest round touched, as `galley status` says
   it of the galley's newest; `--json` gives it as `feature_newest` (DESIGN D37).
 

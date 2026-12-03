@@ -800,6 +800,16 @@ void main() {
       expect(shownNow(find.byType(FrameTile)), isFalse);
       SwitchListTile switchOf(String k) => tester.widget(find.byKey(ValueKey(k)));
       expect((switchOf('hotspots').value, switchOf('pins').value), (false, true));
+      // Headed, above "This screen", so they do not read as part of it.
+      expect(find.text('On the frame'), findsOneWidget);
+      expect(
+        tester.getRect(find.byKey(const ValueKey('shows heading'))).bottom,
+        lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('hotspots'))).top),
+      );
+      expect(
+        tester.getRect(find.byKey(const ValueKey('pins'))).bottom,
+        lessThanOrEqualTo(tester.getRect(find.text('This screen')).top),
+      );
       await tester.tap(find.byKey(const ValueKey('hotspots')));
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('pins')));
@@ -811,6 +821,34 @@ void main() {
       expect(shownNow(find.byType(Variations)), isFalse);
       expect(outlined(tester), _homeSpots.length, reason: 'every hotspot outlined now');
       expect(tester.takeException(), isNull);
+    });
+
+    String how(WidgetTester tester) =>
+        tester.widget<Text>(find.byKey(const ValueKey('preview how'))).data!;
+
+    // Observed on 0.5.31: a phone, which has no C key, was told to press it.
+    testWidgets('the panel says tap, and names no C key', (tester) async {
+      await pumpCanvas(tester, apiOf(), size: const Size(390, 800));
+      await preview(tester, home());
+      await tester.tap(find.byKey(const ValueKey('panel')));
+      await tester.pump();
+      expect(
+        how(tester),
+        'Tap the app to move through it. To comment, tap the comment button, then what the '
+        'comment is about.',
+      );
+    });
+
+    testWidgets('beside the frame, the panel says click and names the C key, and the bar holds '
+        'the switches', (tester) async {
+      await pumpCanvas(tester, apiOf(), size: const Size(1400, 900));
+      await preview(tester, home());
+      expect(find.text('On the frame'), findsNothing, reason: 'the switches are in the bar');
+      expect(
+        how(tester),
+        'Click the app to move through it. To comment, press C, or the comment button, and '
+        'click what the comment is about.',
+      );
     });
 
     testWidgets('a thread opens in the panel, and its Show here shows the frame, not the panel', (

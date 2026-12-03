@@ -86,7 +86,7 @@ class PreviewView extends StatelessWidget {
             },
             showLabel: 'Show here',
           ),
-          null => Variations(session: session),
+          null => Variations(session: session, keyboard: panelShown == null),
         },
       );
       return Column(
@@ -144,7 +144,21 @@ class _Shows extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      // Headed as the panel's sections below are. Observed on 0.5.31 on a phone: without one,
+      // the two switches read as part of "This screen", under them.
+      Padding(
+        key: const ValueKey('shows heading'),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        child: Row(
+          children: [
+            const Icon(Icons.visibility_outlined, size: 18),
+            const SizedBox(width: 6),
+            Text('On the frame', style: Theme.of(context).textTheme.titleSmall),
+          ],
+        ),
+      ),
       SwitchListTile(
         key: const ValueKey('hotspots'),
         dense: true,
@@ -620,10 +634,17 @@ class _Note extends StatelessWidget {
 /// so a reviewer who turned on 2.0× text knows it is still on three screens later.
 class Variations extends StatelessWidget {
   /// The variations of [session].
-  const Variations({super.key, required this.session});
+  const Variations({super.key, required this.session, this.keyboard = true});
 
   /// Where the preview is.
   final PreviewSession session;
+
+  /// Whether the footer names the C key and says click: false on a screen too narrow for the
+  /// panel beside the frame, a phone's, where it says tap and names the comment button alone.
+  /// Observed on 0.5.31: a phone, which has no C key, was told to press it. Rejected: asking
+  /// whether a keyboard is attached, which a browser does not say; a narrow desktop window is
+  /// told of the button alone, which still works there, as C does.
+  final bool keyboard;
 
   /// What a reviewer calls [axis].
   static String axisName(String axis) => switch (axis) {
@@ -692,8 +713,12 @@ class Variations extends StatelessWidget {
         const Divider(height: 1),
         const SizedBox(height: 12),
         Text(
-          'Click the app to move through it. To comment, press C, or the comment button, and '
-          'click what the comment is about.',
+          key: const ValueKey('preview how'),
+          keyboard
+              ? 'Click the app to move through it. To comment, press C, or the comment button, '
+                    'and click what the comment is about.'
+              : 'Tap the app to move through it. To comment, tap the comment button, then what '
+                    'the comment is about.',
           style: muted,
         ),
       ],
