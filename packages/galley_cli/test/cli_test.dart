@@ -662,10 +662,22 @@ void main() {
     expect(of['feature'], 'checkout-v2');
     expect(of['feature_unknown'], isEmpty);
     expect(of['of_other_features'], 1, reason: 'm2');
+    // Round 1 is its newest, with no earlier round to compare with (DESIGN D37).
+    expect((of['feature_newest'] as Map)['round'], 1);
+    expect(
+      ((of['feature_newest'] as Map)['touched'] as Map)['value'],
+      containsPair('base', {'none': isA<String>()}),
+    );
     expect(placed(await pull()), ['m1 exact', 'm2 raised']);
 
     expect(await galley(['pull', '--feature', 'checkout-v2']), 0, reason: '$err');
     expect('$out', allOf(contains('m1  open'), isNot(contains('m2'))));
+    expect(
+      '$out',
+      startsWith(
+        'What round 1, the newest of feature checkout-v2, touched: Compared with no round',
+      ),
+    );
     expect('$out', endsWith('\n1 mark of other features, or of none, left out.\n'));
     // A name no round was pushed for, mistyped most often, is refused, and the names the
     // rounds were pushed for are given; with --json too.
@@ -679,12 +691,19 @@ void main() {
       );
     }
 
-    // A feature a round was pushed for with nothing waiting says so.
+    // A feature a round was pushed for with nothing waiting says so, under what its newest
+    // round touched: against round 2, whose frames have no digest of their pixels here, so
+    // none is compared, and each is listed as the feature's rather than as the same.
     expect(await galley(['pack', '--feature', 'search']), 0, reason: '$err');
+    const search =
+        'What round 3, the newest of feature search, touched: Compared with round 2, not '
+        'approved (no earlier round of another feature, or of none, is approved): 0 changed · '
+        '0 new · 0 gone · 2 not compared · 0 the same.\n'
+        '--json lists the 2 frames it touched.\n';
     expect(await galley(['pull', '--feature', 'search']), 0, reason: '$err');
     expect(
       '$out',
-      'No mark of feature search is waiting on an answer.\n'
+      '${search}No mark of feature search is waiting on an answer.\n'
           '2 marks of other features, or of none, left out.\n',
     );
 
@@ -695,7 +714,7 @@ void main() {
     expect(await galley(['pull', '--feature', 'search']), 0, reason: '$err');
     expect(
       '$out',
-      'm9  may be of feature search: the round it was raised on is not recorded\n'
+      '${search}m9  may be of feature search: the round it was raised on is not recorded\n'
           '2 marks of other features, or of none, left out.\n',
     );
 
@@ -713,6 +732,16 @@ void main() {
           'for checkout-v2. 1 of the 4 rounds did not read, and may have been: round 3, ',
         ),
         endsWith('\n'),
+      ),
+    );
+    // Round 3 may be checkout-v2's newest too: round 1 is found, and what it touched is not
+    // said as if it were the newest.
+    expect(await galley(['pull', '--feature', 'checkout-v2']), 0, reason: '$err');
+    expect(
+      '$out',
+      startsWith(
+        'What round 1, the newest of feature checkout-v2, touched is not known: a newer round '
+        'does not read, and may be its newest: round 3, ',
       ),
     );
   });

@@ -509,7 +509,19 @@ final class _Pull extends _GalleyCommand {
       c.out.writeln(const JsonEncoder.withIndent('  ').convert(work.toJson()));
       return 0;
     }
-    final WorkItems(:items, :damaged, :featureUnknown, :ofOtherFeatures) = work;
+    final WorkItems(:items, :damaged, :featureUnknown, :ofOtherFeatures, :featureNewest) = work;
+    // What the feature's newest round touched (DESIGN D37), first, as `galley status` says it of
+    // the galley's newest: where the marks below are to be looked for, and what to check.
+    if (featureNewest case FeatureNewest(:final round, :final touched)) {
+      final what = 'What round $round, the newest of feature $feature, touched';
+      switch (touched) {
+        case Known(value: final t):
+          c.out.writeln('$what: ${t.said}');
+          c.out.writeln(jsonListsTouched(t.touched.length));
+        case Unrecorded(:final reason):
+          c.out.writeln('$what is not known: $reason.');
+      }
+    }
     // Said under whatever else is said, so the marks listed can be checked against the whole.
     void other() {
       if (ofOtherFeatures == 0) return;
@@ -1016,7 +1028,7 @@ final class _Bundle extends _GalleyCommand {
   }
 }
 
-/// Where `galley status` points an agent for the [n] frames a feature touched; when it touched
+/// Where `galley status` and `pull --feature` point an agent for the [n] frames a feature touched; when it touched
 /// none, that, rather than "--json lists the 0 frames", which the first adopting team found
 /// read oddly on a round that changed nothing.
 String jsonListsTouched(int n) => switch (n) {

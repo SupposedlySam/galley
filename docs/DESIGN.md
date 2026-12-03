@@ -2439,8 +2439,8 @@ fallback for a frame left out, the fit, the base's words, the switch for nothing
 base not read, and a stale read kept.
 
 ### Not done
-- **`pull --feature` does not say what a feature touched.** `galley status` does, for the
-  newest round only (0.5.29, below); a feature's older rounds are read on the canvas.
+- **Only a feature's newest round is said outside the canvas.** `pull --feature` says what it
+  touched (0.5.32, below); its older rounds are read on the canvas.
 - **The base is not chosen.** A reviewer cannot compare with another round; the rule above is
   the only one.
 - **A frame the feature touched is found by its pixels.** A change no pixel shows (a semantics
@@ -2504,3 +2504,28 @@ The same release rewords the comparison, after the first adopting team found "Ag
 parse: now "Compared with round 12, not approved (no earlier round of another feature, or of
 none, is approved): …", one colon, before the counts. `galley status` says "It touched no
 frame." rather than "--json lists the 0 frames it touched."
+
+### 0.5.32: `pull --feature` says what the feature's newest round touched
+`pull --feature checkout-v2` says, before the marks, what the newest round pushed for
+checkout-v2 touched, in the words `galley status` uses; `--json` gives it as `feature_newest`,
+the round and each frame it touched. Observed: an agent answering a feature's marks was told
+what the galley's newest round touched, which is another feature's whenever a round was pushed
+for one since, and was told nothing of the frames its own feature changed that nobody marked.
+`touchedIn` in galley_core says it for both commands, so they cannot disagree.
+
+- **The newest round is found newest first**, each round's `feature.json` read until one
+  carries the name, and that walk also answers whether the name is absent. Rejected: the newest
+  of the rounds its marks were raised on, which reads no more but misses a round pushed since,
+  the one the agent has just pushed; and reading every round up front.
+- **Not known, with why, when a newer round does not read.** It may be the feature's newest, so
+  what an older round touched is not said as the newest's. The same when the round, or the one
+  it is compared with, does not read; the marks are listed all the same. Rejected: refusing the
+  pull, which would hide the marks over a comparison.
+- **What it costs:** the newer rounds' `feature.json`, and the round and its base read whole,
+  only with `--feature`.
+
+Tested in `galley_test.dart` (the round when it is not the galley's newest, the same words as
+`galley status`, each unknown, and nothing without a feature or for one absent) and
+`cli_test.dart` (the text, and a newer round that does not read). Mutations caught (8): the
+unread newer round ignored, the round never found, the walk oldest first, the JSON key
+dropped, a round that does not read thrown, and each line of the text.

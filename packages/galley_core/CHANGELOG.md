@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.32
+
+- `WorkItems.featureNewest` (`feature_newest` in JSON): with a feature, its newest round and
+  what it touched, or why that is not known (DESIGN D37). `touchedIn` says it for `galley status`
+  and `workItems` alike. Finding it reads each round's feature newest first, until one carries
+  the name.
+
 ## 0.5.31
 
 - `ReleaseSaid`: how a Galley server says its release at `/version`, written once for

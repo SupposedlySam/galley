@@ -3,7 +3,6 @@ import 'feature_base.dart';
 import 'galley.dart';
 import 'json.dart';
 import 'provenance.dart';
-import 'refused.dart';
 import 'stored_round.dart';
 import 'verdict.dart';
 
@@ -164,7 +163,7 @@ Future<GalleyStatus> galleyStatus(Galley galley) async {
     newest: newest == null ? null : NamedRound.of(newest, stored!),
     newestFeature: newest == null
         ? null
-        : await _touched(galley, rounds, approvals, newest, stored!),
+        : await touchedIn(galley, rounds, approvals, newest, stored!),
     approved: newest != null && approvals.approved(newest),
     onNewest: onNewest,
     newestApproved: await named(approvals.newestApproved),
@@ -179,30 +178,4 @@ Future<GalleyStatus> galleyStatus(Galley galley) async {
     unresolved: all.where((m) => !m.status.isFinal).length,
     damaged: marks.damaged,
   );
-}
-
-/// What round [n], [stored], touched, or why that is not known: a round compared with that
-/// does not read ([Refused], or [FormatException] from one a galley sent malformed).
-Future<Recorded<FeatureTouched>?> _touched(
-  Galley galley,
-  List<int> rounds,
-  Approvals approvals,
-  int n,
-  StoredRound stored,
-) async {
-  try {
-    final touched = await featureTouched(
-      rounds,
-      approvals,
-      shownN: n,
-      shown: stored,
-      featureOf: galley.feature,
-      read: galley.round,
-    );
-    return touched == null ? null : Known(touched);
-  } on Refused catch (e) {
-    return Unrecorded(e.message);
-  } on FormatException catch (e) {
-    return Unrecorded('a round it is compared with does not read: ${e.message}');
-  }
 }

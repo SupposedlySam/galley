@@ -136,7 +136,8 @@ to `GALLEY_BY`. A round can name the feature it is for: `pack --feature checkout
 (and `--ticket`, `--branch`) writes its `feature.json`, the canvas shows it under the round's
 number with what it touched against the newest approved round, and can show only those frames
 (DESIGN D37), and `pull --feature checkout-v2` lists only the marks raised on that feature's rounds
-(DESIGN D33), and refuses a name no round was pushed for (D35). `push` takes the same options. Reviewers will mark on the canvas; `mark` is for the
+(DESIGN D33), says first what that feature's newest round touched (D37), and refuses a name no
+round was pushed for (D35). `push` takes the same options. Reviewers will mark on the canvas; `mark` is for the
 app's owner and for tests. A mark is never deleted: whoever raised one takes it back with
 `withdraw`, and it is kept, with its history, waiting on no one. Do not delete files under
 `.galley/`; a galley that does not hold together is refused, naming the file.

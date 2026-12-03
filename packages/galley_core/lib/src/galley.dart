@@ -1,5 +1,6 @@
 import 'anchor.dart';
 import 'feature.dart';
+import 'feature_base.dart';
 import 'frame_key.dart';
 import 'frame_tree.dart';
 import 'hotspot.dart';
@@ -277,6 +278,7 @@ final class WorkItems {
     this.feature,
     this.featureUnknown = const [],
     this.featureAbsent,
+    this.featureNewest,
     this.ofOtherFeatures = 0,
   });
 
@@ -303,13 +305,18 @@ final class WorkItems {
   /// it finds nothing, which would read as a feature with nothing waiting.
   final FeatureAbsent? featureAbsent;
 
+  /// The newest round pushed for [feature], and what it touched (DESIGN D37): null when no
+  /// round read was ([featureAbsent]), and when [feature] is null.
+  final FeatureNewest? featureNewest;
+
   /// How many marks the [feature] filter left out as raised on a round of another feature, or
   /// of none: counted, so the items can be checked against the whole. Zero when [feature] is
   /// null.
   final int ofOtherFeatures;
 
   /// `{"latest_round", "items", "damaged"}`, and `feature` and `feature_unknown` when filtered
-  /// by one, with `feature_absent` when no round read carries it; with every mark, what
+  /// by one, with `feature_newest` when a round read carries it and `feature_absent` when none
+  /// does; with every mark, what
   /// [GalleyMarks.fromJson] reads.
   JsonMap toJson() => {
     'latest_round': latestRound,
@@ -319,7 +326,34 @@ final class WorkItems {
       'feature': f,
       'feature_unknown': [for (final u in featureUnknown) u.toJson()],
       'of_other_features': ofOtherFeatures,
+      if (featureNewest case final n?) 'feature_newest': n.toJson(),
       if (featureAbsent case final a?) 'feature_absent': a.toJson(),
+    },
+  };
+}
+
+/// The newest [round] pushed for a feature, and what it [touched] (DESIGN D37).
+///
+/// Given with `pull --feature`, so an agent answering a feature's marks is told which frames
+/// its newest round changed, as `galley status` tells it of the galley's newest round alone,
+/// which need not be the feature's.
+final class FeatureNewest {
+  /// Round [round], which touched [touched].
+  const FeatureNewest(this.round, this.touched);
+
+  /// The round's number.
+  final int round;
+
+  /// What it touched, or why that is not known: a round it is compared with does not read, or
+  /// a newer round does not, which may be the feature's newest instead.
+  final Recorded<FeatureTouched> touched;
+
+  /// `{"round", "touched": {"value": ...} | {"unknown": why}}`.
+  JsonMap toJson() => {
+    'round': round,
+    'touched': switch (touched) {
+      Known(:final value) => {'value': value.toJson()},
+      final Unrecorded<FeatureTouched> unknown => unknown.toJson(),
     },
   };
 }
@@ -416,12 +450,14 @@ final class LeftOut {
 /// [WorkItems.featureUnknown]. Rejected: the feature of the round it was last placed in, which
 /// moves every open mark to whichever feature was pushed last.
 ///
-/// A round's feature is read with [Galley.feature], its `feature.json` alone; a round is read
-/// whole only for a mark listed from it. When no round read was pushed for [feature],
-/// [WorkItems.featureAbsent] says which features were. The rounds are asked for it only then,
-/// newest first, and only until one carries it. Rejected: asking every round up front, which
-/// costs every pull a read per round, to answer a question asked only when a name finds
-/// nothing.
+/// A round's feature is read with [Galley.feature], its `feature.json` alone. The rounds are
+/// asked for it newest first, and only until one carries [feature]: that one is
+/// [WorkItems.featureNewest], read whole with the round it is compared with, to say what it
+/// touched. When none read carries it, [WorkItems.featureAbsent] says which features they
+/// were pushed for. A round is otherwise read whole only for a mark listed from it. Rejected:
+/// the feature's newest round among the rounds its marks were raised on, which reads no more
+/// but misses a round pushed since, the one an agent answering the marks has just pushed; and
+/// asking every round up front, which costs every pull a read per round.
 Future<WorkItems> workItems(
   Galley galley, {
   bool all = false,
@@ -453,6 +489,7 @@ Future<WorkItems> workItems(
     }
     items.add(await _item(galley, p, rounds, name));
   }
+  final found = feature == null ? null : await _newestOf(galley, numbers, features, feature);
   return WorkItems(
     numbers.lastOrNull,
     items,
@@ -460,22 +497,33 @@ Future<WorkItems> workItems(
     feature: feature,
     featureUnknown: unknown,
     ofOtherFeatures: other,
-    featureAbsent: feature == null ? null : await _absent(galley, numbers, features, feature),
+    featureNewest: switch (found) {
+      (newest: final n?, :final unread, pushedFor: _) => FeatureNewest(
+        n,
+        await _touchedNewest(galley, numbers, n, unread, rounds),
+      ),
+      _ => null,
+    },
+    featureAbsent: switch (found) {
+      (newest: null, :final pushedFor, :final unread) => FeatureAbsent(
+        numbers.length,
+        pushedFor,
+        unread,
+      ),
+      _ => null,
+    },
   );
 }
 
-/// Null when a round of [numbers] was pushed for [feature]; what they were pushed for when
-/// none read was. The features already [read] settle it without another read when one is
-/// [feature].
-Future<FeatureAbsent?> _absent(
+/// The newest of [numbers] pushed for [feature], with the newer rounds that did not read; or,
+/// when none read was, null, with the features those read were [pushedFor]. A feature already
+/// [read] is not read again.
+Future<({int? newest, List<String> pushedFor, List<UnreadRound> unread})> _newestOf(
   Galley galley,
   List<int> numbers,
   Map<int, Future<RoundFeature?>> read,
   String feature,
 ) async {
-  for (final of in read.values) {
-    if ((await of)?.name == feature) return null;
-  }
   final pushedFor = <String>[], unread = <UnreadRound>[];
   for (final n in numbers.reversed) {
     final RoundFeature? of;
@@ -488,10 +536,69 @@ Future<FeatureAbsent?> _absent(
       continue;
     }
     final name = of?.name;
-    if (name == feature) return null;
+    if (name == feature) return (newest: n, pushedFor: pushedFor, unread: unread);
     if (name != null) pushedFor.add(name);
   }
-  return FeatureAbsent(numbers.length, pushedFor, unread);
+  return (newest: null, pushedFor: pushedFor, unread: unread);
+}
+
+/// What round [n], the newest of [numbers] read that was pushed for its feature, touched; not
+/// known when a round [newer] than it did not read, which may be the feature's newest instead
+/// (an unknown is never nothing). [rounds] holds the rounds already read whole.
+Future<Recorded<FeatureTouched>> _touchedNewest(
+  Galley galley,
+  List<int> numbers,
+  int n,
+  List<UnreadRound> newer,
+  Map<int, Future<StoredRound>> rounds,
+) async {
+  if (newer.isNotEmpty) {
+    final which = [for (final u in newer) 'round ${u.round}, ${u.why}'].join('; ');
+    final are = newer.length == 1 ? 'a newer round does' : '${newer.length} newer rounds do';
+    return Unrecorded('$are not read, and may be its newest: $which');
+  }
+  final StoredRound stored;
+  try {
+    stored = await (rounds[n] ??= galley.round(n));
+  } on Object catch (e) {
+    final why = _unread(e);
+    if (why == null) rethrow;
+    return Unrecorded('round $n does not read: $why');
+  }
+  final approvals = Approvals.of(await galley.verdicts());
+  // Null only when the round read whole names no feature, though its feature.json named one.
+  return await touchedIn(galley, numbers, approvals, n, stored) ??
+      Unrecorded('round $n names no feature when read whole');
+}
+
+/// What round [n], [stored], of [galley]'s finished [rounds] touched (DESIGN D37), as
+/// [approvals] say which are approved; or why that is not known: a round compared with it does
+/// not read ([Refused], or [FormatException] from one a galley sent malformed). Null when
+/// [stored] names no feature.
+///
+/// One for `galley status` and `pull --feature`, so both say it in the same words.
+Future<Recorded<FeatureTouched>?> touchedIn(
+  Galley galley,
+  List<int> rounds,
+  Approvals approvals,
+  int n,
+  StoredRound stored,
+) async {
+  try {
+    final touched = await featureTouched(
+      rounds,
+      approvals,
+      shownN: n,
+      shown: stored,
+      featureOf: galley.feature,
+      read: galley.round,
+    );
+    return touched == null ? null : Known(touched);
+  } on Refused catch (e) {
+    return Unrecorded(e.message);
+  } on FormatException catch (e) {
+    return Unrecorded('a round it is compared with does not read: ${e.message}');
+  }
 }
 
 /// Why a round did not read, when [e] says it is damaged: null for anything else, such as a

@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.32
+
+- `pull --feature` says first what the feature's newest round touched, as `galley status` says
+  it of the galley's newest; `--json` gives it as `feature_newest` (DESIGN D37).
+
 ## 0.5.31
 
 - The canvas is pinned at 0.5.31. On a phone every toolbar control is in view: the zoom

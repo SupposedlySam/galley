@@ -16,6 +16,7 @@ final class MemoryGalley implements Galley {
     Recorded<List<String>>? known,
     this.numbers = const [1, 2],
     this.unreadable = const {},
+    this.unreadableWhole = const {},
   }) : known = known ?? Unrecorded('not known in memory');
 
   /// What [reviewers] answers.
@@ -26,6 +27,9 @@ final class MemoryGalley implements Galley {
 
   /// What reading each round named here throws.
   final Map<int, Object> unreadable;
+
+  /// What reading each round named here whole throws, though its feature reads.
+  final Map<int, Object> unreadableWhole;
 
   final List<PlacedMark> placed;
 
@@ -51,7 +55,7 @@ final class MemoryGalley implements Galley {
   @override
   Future<StoredRound> round(int n) async {
     reads.update(n, (r) => r + 1, ifAbsent: () => 1);
-    if (unreadable[n] case final e?) return Future.error(e);
+    if (unreadable[n] ?? unreadableWhole[n] case final e?) return Future.error(e);
     final record = n == 2 ? frameRecord(a, tree: null) : frameRecord(b, tree: null);
     final files = {
       'index.json': RoundManifest(frames: ['records/0.json'], planned: 1).toJson(),
@@ -297,8 +301,10 @@ void main() {
       expect(g.featureReads, {1: 1, 2: 1}, reason: 'm1 and m4 were raised on 1, m2 on 2');
       expect(g.reads, {2: 1, 1: 1}, reason: 'm1, listed, is placed in 2, and m4 in 1');
 
-      // A feature read for a mark that carries it settles that a round was pushed for it:
-      // round 3, newer, asked by nothing else, is not read to find out.
+      // The feature's newest round is looked for newest first: round 3, asked by no mark, is
+      // read for its feature, and the walk stops at round 1, which carries it. The features the
+      // marks asked for are not read again, and round 1 is read whole once, for m4 and for what
+      // it touched.
       final newer = MemoryGalley(
         population(),
         numbers: [1, 2, 3],
@@ -306,8 +312,92 @@ void main() {
       );
       final w = await workItems(newer, feature: 'checkout-v2');
       expect(w.featureAbsent, isNull);
-      expect(newer.featureReads, {1: 1});
+      expect(w.featureNewest?.round, 1);
+      expect(newer.featureReads, {1: 1, 2: 1, 3: 1});
       expect(newer.reads, {2: 1, 1: 1});
+    });
+
+    test('with a feature, says what its newest round touched, which need not be the galley\'s '
+        'newest, or why that is not known (DESIGN D37)', () async {
+      Future<Object?> of(MemoryGalley g) async =>
+          (await workItems(g, feature: 'cart')).toJson()['feature_newest'];
+      // Round 1 has frame b and round 2 frame a ([MemoryGalley.round]); round 3, the galley's
+      // newest, names no feature, so round 2 is cart's newest, compared with round 1.
+      final cart = {2: RoundFeature('cart')};
+      final touched = {
+        'round': 2,
+        'touched': {
+          'value': {
+            'base': {'round': 1, 'approved': false},
+            'counts': {'changed': 0, 'new': 1, 'gone': 1, 'uncompared': 0, 'same': 0},
+            'touched': [
+              {'frame': '${MemoryGalley.a}', 'change': 'new'},
+            ],
+          },
+        },
+      };
+      expect(await of(MemoryGalley(const [], features: cart, numbers: const [1, 2, 3])), touched);
+      // As `galley status` says it of the newest round, in the same words.
+      final newest = MemoryGalley(const [], features: cart);
+      expect(await of(newest), touched);
+      expect((await galleyStatus(newest)).toJson()['newest_feature'], touched['touched']);
+
+      // A round it is compared with does not read: not known, in its reader's words.
+      expect(
+        await of(
+          MemoryGalley(
+            const [],
+            features: cart,
+            unreadable: {1: const Refused.damaged('round 1 is cut short')},
+          ),
+        ),
+        {
+          'round': 2,
+          'touched': {'unknown': 'round 1 is cut short'},
+        },
+      );
+      // A newer round does not read, and may be cart's newest: round 2 is found, but what it
+      // touched is not said as if it were the newest.
+      expect(
+        await of(
+          MemoryGalley(
+            const [],
+            features: cart,
+            numbers: const [1, 2, 3],
+            unreadable: {3: const FormatException('feature.json: name is blank')},
+          ),
+        ),
+        {
+          'round': 2,
+          'touched': {
+            'unknown':
+                'a newer round does not read, and may be its newest: round 3, '
+                'feature.json: name is blank',
+          },
+        },
+      );
+
+      // Its own round does not read whole, though its feature does: not known, and said.
+      expect(
+        await of(
+          MemoryGalley(
+            const [],
+            features: cart,
+            unreadableWhole: {2: const Refused.damaged('records/0.json is cut short')},
+          ),
+        ),
+        {
+          'round': 2,
+          'touched': {'unknown': 'round 2 does not read: records/0.json is cut short'},
+        },
+      );
+
+      // None without a feature, and none when no round carries it, which is said instead.
+      expect((await workItems(newest)).toJson().keys, isNot(contains('feature_newest')));
+      final absent = await workItems(newest, feature: 'search');
+      expect(absent.featureNewest, isNull);
+      expect(absent.featureAbsent, isNotNull);
+      expect(absent.toJson().keys, isNot(contains('feature_newest')));
     });
 
     test('names the image by the galley: a path for a file, the URL otherwise', () async {
