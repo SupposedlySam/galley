@@ -152,9 +152,7 @@ void main() {
       };
       for (final MapEntry(key: status, value: kind) in kinds.entries) {
         answer = (_) => _error(status, 'said $status');
-        final expected = status == 401
-            ? contains(ZonaiRefusals.signInAgain)
-            : contains('said $status');
+        final expected = status == 401 ? contains(SignIn.ranOut) : contains('said $status');
         await expectLater(
           store.invite('ga1', 'dee@x.test'),
           throwsA(_refused(kind, allOf(contains('inviting dee@x.test'), expected))),
@@ -174,12 +172,12 @@ void main() {
               (_) => fail('$status was not refused'),
               onError: (Object e) => e as Refused,
             );
-        read[status] = ZonaiRefusals.isSignInAgain(refused);
+        read[status] = SignIn.isRanOut(refused);
       }
       expect(read, {for (final s in statuses) s: s == 401});
-      const words = ZonaiRefusals.signInAgain;
-      expect(ZonaiRefusals.isSignInAgain(const Refused.invalid('x: $words')), isFalse);
-      expect(ZonaiRefusals.isSignInAgain(const Refused.environment('x: $words, later')), isFalse);
+      const words = SignIn.ranOut;
+      expect(SignIn.isRanOut(const Refused.invalid('x: $words')), isFalse);
+      expect(SignIn.isRanOut(const Refused.environment('x: $words, later')), isFalse);
     });
 
     test('a 429 the server kept giving is the server being busy', () async {

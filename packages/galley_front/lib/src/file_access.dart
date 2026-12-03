@@ -82,7 +82,7 @@ final class ZonaiFileAccess implements FileAccess {
     try {
       return await question(connection.tables(token)) ? Access.granted : Access.denied;
     } on Refused catch (e) {
-      if (ZonaiRefusals.isSignInAgain(e)) return Access.signInAgain;
+      if (SignIn.isRanOut(e)) return Access.signInAgain;
       rethrow;
     }
   }

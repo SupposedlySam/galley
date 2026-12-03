@@ -5,6 +5,8 @@ import 'package:galley_core/galley_core.dart';
 import 'package:http/http.dart' as http;
 import 'package:zonai_client/zonai_client.dart' show ServerException;
 
+import '../sign_in.dart';
+
 /// What a Galley server built on zonai answered, read as a [Refused] of the kind it is.
 ///
 /// One reading for every request a client makes of the server, zonai's own routes and the
@@ -28,15 +30,13 @@ import 'package:zonai_client/zonai_client.dart' show ServerException;
 /// `data`) is the environment too: whatever answered was not a Galley server. A row inside a
 /// good envelope that does not read is damage, and is the reader's to refuse ([ZonaiRows]).
 abstract final class ZonaiRefusals {
-  /// What a refused session is told.
-  static const signInAgain = 'the server no longer takes this session: sign in again';
+  /// What a refused session is told: [SignIn.ranOut], which every store now says alike.
+  @Deprecated('Use SignIn.ranOut; kept so 0.5.26 is a patch (DESIGN D8)')
+  static const signInAgain = SignIn.ranOut;
 
-  /// Whether [refused] is a session the server no longer takes, as [ofStatus] reads a 401:
-  /// the one refusal a front door answers its own caller as 401 again, so the caller signs in
-  /// again rather than reading a file as missing. Read here, beside where it is made, so the
-  /// two cannot drift.
-  static bool isSignInAgain(Refused refused) =>
-      refused.kind == RefusalKind.environment && refused.message.endsWith(': $signInAgain');
+  /// Whether [refused] is a session the server no longer takes: [SignIn.isRanOut].
+  @Deprecated('Use SignIn.isRanOut; kept so 0.5.26 is a patch (DESIGN D8)')
+  static bool isSignInAgain(Refused refused) => SignIn.isRanOut(refused);
 
   /// What a client is told when the server limited it, or was too busy to answer.
   static const busy = 'the server is busy; try again in a minute';
@@ -44,7 +44,7 @@ abstract final class ZonaiRefusals {
   /// Whether [refused] is the server limiting the caller or too busy, as [ofStatus] reads a
   /// 429 or a 503: what a front door answers its own caller as 429 again, so the caller waits
   /// and asks again rather than failing. Read here, beside where it is made, as
-  /// [isSignInAgain] is.
+  /// [SignIn.isRanOut] is.
   static bool isBusy(Refused refused) =>
       refused.kind == RefusalKind.environment && refused.message.endsWith(': $busy');
 
@@ -57,7 +57,7 @@ abstract final class ZonaiRefusals {
     final said = '$what: ${reason ?? 'the server answered $status'}';
     return switch (status) {
       400 || 411 || 413 || 422 => Refused.invalid(said),
-      401 => Refused.environment('$what: $signInAgain'),
+      401 => Refused.environment('$what: ${SignIn.ranOut}'),
       403 || 404 => Refused.missing(said),
       409 => Refused.conflict(said),
       429 || 503 => Refused.environment('$what: $busy'),

@@ -138,7 +138,7 @@ void main() {
       const stranger = Session(userId: 'nobody', email: strangerEmail, token: 'not-a-token');
       await expectLater(
         zonai.as(stranger).members(galley),
-        throwsA(refused(RefusalKind.environment, contains(ZonaiRefusals.signInAgain))),
+        throwsA(refused(RefusalKind.environment, contains(SignIn.ranOut))),
       );
     });
   });
@@ -395,7 +395,7 @@ void main() {
       expect([for (final m in await zonai.as(fresh).memberships()) m.galley], seats);
       await expectLater(
         asOwner.memberships(),
-        throwsA(refused(RefusalKind.environment, contains(ZonaiRefusals.signInAgain))),
+        throwsA(refused(RefusalKind.environment, contains(SignIn.ranOut))),
       );
     });
   });

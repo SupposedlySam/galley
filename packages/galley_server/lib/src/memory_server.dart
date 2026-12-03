@@ -75,7 +75,17 @@ final class MemoryServer implements GalleyConnection {
   /// (`members`, `rounds`, `marks`, `events`, ...).
   final signedOut = <String>{};
 
-  /// Awaited as each of the store's members is entered, by its name and the session asking,
+  /// The tokens the server no longer takes: one a test said ran out, and each one a renewal
+  /// replaced, as zonai revokes the token it renews. A request carrying one is refused as
+  /// [signedOut] refuses, and so is renewing it.
+  final ranOut = <String>{};
+
+  /// How many sessions were renewed.
+  int get renewals => _renewals;
+  var _renewals = 0;
+
+  /// Awaited as each of the store's members is entered, and as a session is renewed (as
+  /// `refresh`), by its name and the session asking,
   /// before the store does anything: where a test does something in between, as another
   /// client would (raises a mark while a round is finished), or throws, as a connection
   /// dropped before the request was sent would.
@@ -113,6 +123,14 @@ final class MemoryServer implements GalleyConnection {
     final userId = _users[email] ??= id ?? _id('u');
     return Session(userId: userId, email: email, token: 'token-$userId');
   }
+
+  /// [session] with a token not issued before: a sign-in's, or a renewal's.
+  Session _issue(Session session) => Session(
+    userId: session.userId,
+    email: session.email,
+    token: 'token-${session.userId}-${++_tokens}',
+  );
+  var _tokens = 0;
 
   /// Makes galley [name], owned by [owner] signing as [alias], as [GalleyStore.createGalley]
   /// does, and returns its id.
@@ -211,8 +229,8 @@ final class _MemoryStore implements GalleyStore {
   /// refused as a server refuses a token that ran out, when the test said [name] is.
   Future<void> _enter(String name) async {
     await _server.before?.call(name, session);
-    if (_server.signedOut.contains(name)) {
-      throw const Refused.environment('the server no longer takes this session: sign in again');
+    if (_server.signedOut.contains(name) || _server.ranOut.contains(session.token)) {
+      throw Refused.environment('$name: ${SignIn.ranOut}');
     }
   }
 
@@ -658,9 +676,18 @@ final class _MemoryAuth implements GalleyAuth {
   Future<Session> signIn(String email, String code) async {
     final mailed = _server.mailed.remove(email);
     if (mailed == null || mailed != code) throw const Refused.invalid('the code is not right');
-    return _server.user(email);
+    return _server._issue(_server.user(email));
   }
 
+  /// A new token for [session], and [session]'s no longer taken: zonai's `/auth/refresh`.
   @override
-  Future<Session> refresh(Session session) async => session;
+  Future<Session> refresh(Session session) async {
+    await _server.before?.call('refresh', session);
+    if (_server.ranOut.contains(session.token)) {
+      throw const Refused.environment('refresh: ${SignIn.ranOut}');
+    }
+    _server.ranOut.add(session.token);
+    _server._renewals++;
+    return _server._issue(session);
+  }
 }
