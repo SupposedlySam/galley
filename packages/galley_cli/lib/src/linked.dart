@@ -91,7 +91,11 @@ final class SessionStore {
       '$root/${sha256.convert(utf8.encode('$server')).toString().substring(0, 32)}.json';
 
   /// The session for [server], or null when the user has not signed in to it here.
-  Session? read(Uri server) {
+  Session? read(Uri server) => kept(server)?.session;
+
+  /// The session for [server] and when it was kept, or null when the user has not signed in
+  /// to it here.
+  KeptSession? kept(Uri server) {
     final f = File(fileFor(server));
     if (!f.existsSync()) return null;
     try {
@@ -99,7 +103,11 @@ final class SessionStore {
       if (r.string('server') != '$server') {
         throw FormatException('${f.path} is the session for ${r.string('server')}, not $server');
       }
-      return r.read('session', Session.fromJson);
+      return KeptSession(
+        r.read('session', Session.fromJson),
+        // Absent in a file written before 0.5.26: unknown, so it is renewed when next used.
+        r.optionalUtcTime('kept'),
+      );
     } on FormatException catch (e) {
       throw Refused.damaged(
         'the saved sign-in ${f.path} does not read: ${e.message}. `galley login` again',
@@ -107,8 +115,8 @@ final class SessionStore {
     }
   }
 
-  /// Keeps [session] for [server], replacing the one before.
-  void write(Uri server, Session session) {
+  /// Keeps [session] for [server], issued at [at], replacing the one before.
+  void write(Uri server, Session session, {required DateTime at}) {
     final dir = Directory(root)..createSync(recursive: true);
     setMode(dir.path, 448); // 0700: listing the directory says which servers one uses.
     final f = File(fileFor(server));
@@ -116,7 +124,7 @@ final class SessionStore {
     f.writeAsStringSync('');
     setMode(f.path, 384); // 0600
     f.writeAsStringSync(
-      '${jsonEncode({'server': '$server', 'session': session.toJson()})}\n',
+      '${jsonEncode({'server': '$server', 'session': session.toJson(), 'kept': at.toUtc().toIso8601String()})}\n',
       flush: true,
     );
   }
@@ -144,4 +152,28 @@ Future<List<PushFile>> pushFilesOf(String dir) async {
   }
   pushed.sort((a, b) => a.path.compareTo(b.path));
   return pushed;
+}
+
+/// A session as [SessionStore] keeps it: the [session], and when it was issued, by this
+/// machine's clock.
+///
+/// The time is this machine's because the server's sign-in does not say when its token runs
+/// out, and only this machine's clock compares with it: renewing is decided by how long ago
+/// the session was kept, not by when it ends ([SignIn.renewAfter]).
+final class KeptSession {
+  /// [session], issued at [at]; [at] is null when that is not known.
+  const KeptSession(this.session, this.at);
+
+  /// The session.
+  final Session session;
+
+  /// When it was issued, in UTC, or null when not known: a file kept before the time was.
+  final DateTime? at;
+
+  /// Whether it is due to be renewed at [now]: kept [SignIn.renewAfter] ago or more, at a
+  /// time not known, or at one after [now], which is a clock that was set back since.
+  bool dueAt(DateTime now) {
+    final at = this.at;
+    return at == null || at.isAfter(now) || now.difference(at) >= SignIn.renewAfter;
+  }
 }

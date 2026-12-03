@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:galley_cli/galley_cli.dart';
+import 'package:galley_cli/src/linked.dart' show SessionStore;
 import 'package:galley_core/galley_core.dart';
+import 'package:galley_server/galley_server.dart' show SignIn;
 import 'package:galley_server/testing.dart';
 import 'package:test/test.dart';
 
@@ -39,7 +41,7 @@ void main() {
     String app,
     List<Uri> connected,
   })
-  machine(String name, {RoundRenderer? renderer}) {
+  machine(String name, {RoundRenderer? renderer, DateTime Function()? now}) {
     final app = Directory('${tmp.path}/$name')..createSync();
     final out = StringBuffer(), err = StringBuffer();
     final connected = <Uri>[];
@@ -60,6 +62,7 @@ void main() {
               connected.add(url);
               return server;
             },
+            now: now,
             environment: {'GALLEY_CACHE': '${app.path}/cache', 'GALLEY_BY': 'Ambient'},
             renderer: ({required app, required test, required flutter, required testArgs}) =>
                 renderer ?? (throw StateError('$name renders nothing')),
@@ -366,8 +369,16 @@ void main() {
     expect(await owner.run(['pull', '--json', '--feature', 'checkout-v2']), 0);
     final of = jsonDecode('${owner.out}') as Map;
     expect((of['items'] as List).length, 1, reason: '${owner.out}');
-    expect(await owner.run(['pull', '--json', '--feature', 'search']), 0);
-    expect((jsonDecode('${owner.out}') as Map)['items'], isEmpty);
+    expect((of['of_other_features']), 0);
+    // A feature no round on the server was pushed for is refused, naming what they were.
+    expect(await owner.run(['pull', '--json', '--feature', 'search']), 1);
+    expect(
+      '${owner.err}',
+      endsWith(
+        'no round was pushed for feature "search"; the rounds were pushed for '
+        'checkout-v2\n',
+      ),
+    );
   });
 
   test('a command on a server that no longer takes the session says to sign in again, and '
@@ -378,8 +389,142 @@ void main() {
     expect(await owner.run(['link', url, '--create', 'Lapsed', '--alias', 'L']), 0);
     server.signedOut.add('memberships');
     expect(await owner.run(['pull']), 1);
-    expect('${owner.err}', contains('sign in again'));
+    expect(
+      '${owner.err}',
+      'galley: memberships: ${SignIn.ranOut}: '
+          '`galley login $connectedTo --email lapsed@example.com`\n',
+    );
     expect(owner.connected, [connectedTo]);
+  });
+
+  group('a session', () {
+    final t0 = DateTime.utc(2026, 12, 3, 9);
+    late DateTime clock;
+    late ({
+      Future<int> Function(List<String>) run,
+      StringBuffer out,
+      StringBuffer err,
+      String app,
+      List<Uri> connected,
+    })
+    owner;
+    late SessionStore sessions;
+
+    setUp(() async {
+      clock = t0;
+      server.user('kept@example.com');
+      owner = machine('kept', renderer: _Rendering(), now: () => clock);
+      sessions = SessionStore('${owner.app}/cache/sessions');
+      expect(await owner.run(['login', url, '--email', 'kept@example.com']), 0);
+      expect(await owner.run(['link', url, '--create', 'Kept', '--alias', 'K']), 0);
+      expect(server.renewals, 0);
+    });
+
+    test('is renewed by the command that uses it an hour or more after it was kept, and by '
+        'none before', () async {
+      final file = File(sessions.fileFor(connectedTo));
+      // The population, in order: each time a command runs, and whether it renews.
+      final runs = <(String, Duration, bool)>[
+        ('a second short of an hour', const Duration(minutes: 59, seconds: 59), false),
+        ('an hour', const Duration(hours: 1), true),
+        ('a minute after the renewal', const Duration(hours: 1, minutes: 1), false),
+        ('the clock set back', const Duration(minutes: 30), true),
+        ('a minute after that', const Duration(minutes: 31), false),
+      ];
+      for (final (why, after, renews) in runs) {
+        clock = t0.add(after);
+        final before = sessions.kept(connectedTo)!;
+        final renewals = server.renewals;
+        expect(await owner.run(['pull']), 0, reason: '$why: ${owner.err}');
+        final now = sessions.kept(connectedTo)!;
+        expect(server.renewals - renewals, renews ? 1 : 0, reason: why);
+        expect(now.session.token != before.session.token, renews, reason: why);
+        expect(now.at, renews ? clock : before.at, reason: why);
+        if (renews) {
+          expect(server.ranOut, contains(before.session.token), reason: '$why: replaced');
+        }
+      }
+      // A session kept before the time was: renewed when next used, and kept with it then.
+      final json = jsonDecode(file.readAsStringSync()) as Map;
+      expect(json.remove('kept'), isNotNull);
+      file.writeAsStringSync(jsonEncode(json));
+      expect(sessions.kept(connectedTo)!.at, isNull);
+      final renewals = server.renewals;
+      expect(await owner.run(['pull']), 0, reason: '${owner.err}');
+      expect(server.renewals - renewals, 1);
+      expect(sessions.kept(connectedTo)!.at, clock);
+    });
+
+    test('that ran out says to sign in again, naming the email, and renews nothing', () async {
+      server.ranOut.add(sessions.read(connectedTo)!.token);
+      clock = t0.add(const Duration(days: 2));
+      final file = File(sessions.fileFor(connectedTo)).readAsStringSync();
+      expect(await owner.run(['pull']), 1);
+      expect(
+        '${owner.err}',
+        'galley: your sign-in to $connectedTo has run out: '
+            '`galley login $connectedTo --email kept@example.com`\n',
+      );
+      expect(File(sessions.fileFor(connectedTo)).readAsStringSync(), file);
+      // Signing in again is all it takes.
+      expect(await owner.run(['login', url, '--email', 'kept@example.com']), 0);
+      expect(await owner.run(['pull']), 0, reason: '${owner.err}');
+    });
+
+    test(
+      'whose renewal fails otherwise is used as it is, and renewed by the next command',
+      () async {
+        clock = t0.add(const Duration(hours: 2));
+        final kept = sessions.kept(connectedTo)!;
+        server.before = (member, _) async {
+          if (member == 'refresh') {
+            throw const Refused.environment('refresh: the server could not be reached');
+          }
+        };
+        expect(await owner.run(['pull']), 0, reason: '${owner.err}');
+        expect('${owner.err}', isEmpty);
+        expect(server.renewals, 0);
+        expect(sessions.kept(connectedTo)!.session.token, kept.session.token);
+        expect(sessions.kept(connectedTo)!.at, kept.at);
+        server.before = null;
+        expect(await owner.run(['pull']), 0, reason: '${owner.err}');
+        expect(server.renewals, 1);
+      },
+    );
+
+    test('renewed by another command while this one ran says to run this one again', () async {
+      clock = t0.add(const Duration(minutes: 10));
+      // Another command renews the session after this one has read it, as this one asks the
+      // server for its memberships.
+      var renewed = false;
+      server.before = (member, asking) async {
+        if (member != 'memberships' || renewed) return;
+        renewed = true;
+        sessions.write(connectedTo, await server.auth.refresh(asking), at: clock);
+      };
+      expect(await owner.run(['pull']), 1);
+      expect(
+        '${owner.err}',
+        'galley: memberships: ${SignIn.ranOut}. Another galley command renewed your sign-in '
+            'to $connectedTo while this one ran: run this one again\n',
+      );
+      expect(await owner.run(['pull']), 0, reason: '${owner.err}');
+      expect(server.renewals, 1, reason: 'the other command\'s, and no more');
+    });
+
+    test('renewed by another command at the same time is taken up from it', () async {
+      clock = t0.add(const Duration(hours: 2));
+      // Both find it due. The other renews first, so this one's renewal finds it gone.
+      var theirs = false;
+      server.before = (member, asking) async {
+        if (member != 'refresh' || theirs) return;
+        theirs = true;
+        sessions.write(connectedTo, await server.auth.refresh(asking), at: clock);
+      };
+      expect(await owner.run(['pull']), 0, reason: '${owner.err}');
+      expect(server.renewals, 1, reason: 'the other command\'s alone');
+      expect(server.ranOut, isNot(contains(sessions.read(connectedTo)!.token)));
+    });
   });
 }
 

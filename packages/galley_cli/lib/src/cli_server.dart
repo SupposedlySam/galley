@@ -13,10 +13,68 @@ SessionStore _sessions(GalleyContext c) => switch (cacheDirectory(c.environment)
   ),
 };
 
-/// The session for [url], refused with what to run when there is none.
-Session _signedIn(GalleyContext c, Uri url) =>
-    _sessions(c).read(url) ??
-    (throw Refused.environment('you are not signed in to $url: `galley login $url --email <you>`'));
+/// The session for [url], renewed when it is due ([KeptSession.dueAt]), and refused with what
+/// to run when there is none or it has run out.
+///
+/// A command renews the session as it starts, through the connection it then uses, so a
+/// user who runs a command at least once a day stays signed in. Before 0.5.26 nothing
+/// renewed a session, and every user signed in again each day: the token runs out a day
+/// after it was issued, unless the server says otherwise.
+///
+/// A renewal that fails other than by the session having run out (the server unreachable,
+/// or busy) is not the command's failure: the session it has is used as it is, and is
+/// renewed by the next command.
+Future<Session> _signedIn(GalleyContext c, Uri url) async {
+  final sessions = _sessions(c);
+  final kept =
+      sessions.kept(url) ??
+      (throw Refused.environment(
+        'you are not signed in to $url: `galley login $url --email <you>`',
+      ));
+  final now = c.now();
+  if (!kept.dueAt(now)) return c._signedInAs[url] = kept.session;
+  final Session renewed;
+  try {
+    renewed = await SignIn(c.connection(url).auth).refresh(kept.session);
+  } on Refused catch (e) {
+    if (!SignIn.isRanOut(e)) return c._signedInAs[url] = kept.session;
+    // Another command renewing the same session at the same time replaced it, and this
+    // renewal found it gone: the session that command kept is good.
+    if (sessions.read(url) case final other? when other.token != kept.session.token) {
+      return c._signedInAs[url] = other;
+    }
+    throw Refused.environment(
+      'your sign-in to $url has run out: `galley login $url --email ${kept.session.email}`',
+    );
+  }
+  sessions.write(url, renewed, at: now);
+  return c._signedInAs[url] = renewed;
+}
+
+/// [e]'s message, and when it is a server no longer taking the session a command signed in
+/// with, what to do about it.
+///
+/// Two reasons a session stops being taken while a command runs. It ran out: then the user
+/// signs in again. Or another galley command renewed it, which replaces the token (zonai
+/// revokes the one it renews): then the session kept now is good, and running the command
+/// again uses it. Told apart by whether the session kept is still the one this command used.
+String _refusalSaid(GalleyContext c, Refused e) {
+  if (!SignIn.isRanOut(e)) return e.message;
+  for (final MapEntry(key: url, value: used) in c._signedInAs.entries) {
+    final Session? now;
+    try {
+      now = _sessions(c).read(url);
+    } on Refused {
+      break;
+    }
+    if (now != null && now.token != used.token) {
+      return '${e.message}. Another galley command renewed your sign-in to $url while this one '
+          'ran: run this one again';
+    }
+    return '${e.message}: `galley login $url --email ${used.email}`';
+  }
+  return e.message;
+}
 
 /// A linked galley, opened: the server's galley as the signed-in user, and their membership.
 final class _Linked {
@@ -25,7 +83,7 @@ final class _Linked {
   /// [link]'s galley as the user signed in to its server, who must be a member of it, and not
   /// revoked.
   static Future<_Linked> open(GalleyContext c, ServerLink link) async {
-    final session = _signedIn(c, link.url);
+    final session = await _signedIn(c, link.url);
     final store = c.connection(link.url).as(session);
     final account = ServerAccount(store);
     final member = switch (await account.standingIn(link.galley)) {
@@ -106,7 +164,7 @@ final class _Login extends _GalleyCommand {
       throw const Refused.invalid('no code was given');
     }
     final session = await sign.withCode(email, code);
-    _sessions(c).write(url, session);
+    _sessions(c).write(url, session, at: c.now());
     c.out.writeln('Signed in to $url as ${session.email}.');
     return 0;
   }
@@ -154,7 +212,7 @@ final class _Link extends _GalleyCommand {
         'this galley is already linked to galley ${l.galley} on ${l.url}: `galley unlink` first',
       );
     }
-    final session = _signedIn(c, url);
+    final session = await _signedIn(c, url);
     final account = ServerAccount(c.connection(url).as(session));
     final String galleyId;
     final String how;

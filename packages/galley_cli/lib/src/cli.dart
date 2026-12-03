@@ -92,6 +92,9 @@ final class GalleyContext {
     _connections.clear();
   }
 
+  /// The session each server was signed in to with by this command, as [_signedIn] gave it.
+  final _signedInAs = <Uri, Session>{};
+
   /// A line the user types: the sign-in code `login` asks for. Null at the end of input.
   final String? Function() readLine;
 
@@ -139,7 +142,7 @@ Future<int> runGalley(List<String> args, [GalleyContext? context]) async {
     c.err.writeln(e);
     return 64;
   } on Refused catch (e) {
-    c.err.writeln('galley: ${e.message}');
+    c.err.writeln('galley: ${_refusalSaid(c, e)}');
     return 1;
   } on StateError catch (e) {
     c.err.writeln('galley: ${e.message}');
@@ -496,11 +499,23 @@ final class _Pull extends _GalleyCommand {
     final all = _args.flag('all');
     final feature = _args.option('feature')?.trim();
     final work = await workItems(target, all: all, feature: feature);
+    // Refused, with --json too: an agent reading the items alone would take a mistyped name
+    // for a feature with nothing waiting, which is the mistake this exists to stop.
+    if ((feature, work.featureAbsent) case (final f?, final absent?)) {
+      throw Refused.missing(absent.said(f));
+    }
     if (_args.flag('json')) {
       c.out.writeln(const JsonEncoder.withIndent('  ').convert(work.toJson()));
       return 0;
     }
-    final WorkItems(:items, :damaged, :featureUnknown) = work;
+    final WorkItems(:items, :damaged, :featureUnknown, :ofOtherFeatures) = work;
+    // Said under whatever else is said, so the marks listed can be checked against the whole.
+    void other() {
+      if (ofOtherFeatures == 0) return;
+      final marks = ofOtherFeatures == 1 ? 'mark' : 'marks';
+      c.out.writeln('$ofOtherFeatures $marks of other features, or of none, left out.');
+    }
+
     if (items.isEmpty && damaged.isEmpty && featureUnknown.isEmpty) {
       c.out.writeln(switch ((all, feature)) {
         (true, null) => 'No marks.',
@@ -508,6 +523,7 @@ final class _Pull extends _GalleyCommand {
         (true, final f?) => 'No mark is of feature $f.',
         (false, final f?) => 'No mark of feature $f is waiting on an answer.',
       });
+      other();
       return 0;
     }
     for (final i in items) {
@@ -526,6 +542,7 @@ final class _Pull extends _GalleyCommand {
     for (final u in featureUnknown) {
       c.out.writeln('${u.id}  may be of feature $feature: ${u.why}');
     }
+    other();
     return 0;
   }
 }

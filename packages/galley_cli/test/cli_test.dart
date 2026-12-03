@@ -615,19 +615,60 @@ void main() {
     expect(placed(of), ['m1 exact'], reason: 'm2 was raised on round 2, which names none');
     expect(of['feature'], 'checkout-v2');
     expect(of['feature_unknown'], isEmpty);
+    expect(of['of_other_features'], 1, reason: 'm2');
     expect(placed(await pull()), ['m1 exact', 'm2 raised']);
 
     expect(await galley(['pull', '--feature', 'checkout-v2']), 0, reason: '$err');
     expect('$out', allOf(contains('m1  open'), isNot(contains('m2'))));
+    expect('$out', endsWith('\n1 mark of other features, or of none, left out.\n'));
+    // A name no round was pushed for, mistyped most often, is refused, and the names the
+    // rounds were pushed for are given; with --json too.
+    for (final json in [false, true]) {
+      expect(await galley(['pull', '--feature', 'checkout v2', if (json) '--json']), 1);
+      expect('$out', isEmpty);
+      expect(
+        '$err',
+        'galley: no round was pushed for feature "checkout v2"; the rounds were pushed for '
+            'checkout-v2\n',
+      );
+    }
+
+    // A feature a round was pushed for with nothing waiting says so.
+    expect(await galley(['pack', '--feature', 'search']), 0, reason: '$err');
     expect(await galley(['pull', '--feature', 'search']), 0, reason: '$err');
-    expect('$out', 'No mark of feature search is waiting on an answer.\n');
+    expect(
+      '$out',
+      'No mark of feature search is waiting on an answer.\n'
+          '2 marks of other features, or of none, left out.\n',
+    );
 
     // A mark file written by hand is placed by no round, so none says where it was raised: it
     // is named, not dropped.
     File('${store().path}/marks/m9.json')
         .writeAsStringSync(jsonEncode(store().mark('m2')!.toJson()..['id'] = 'm9'));
     expect(await galley(['pull', '--feature', 'search']), 0, reason: '$err');
-    expect('$out', 'm9  may be of feature search: the round it was raised on is not recorded\n');
+    expect(
+      '$out',
+      'm9  may be of feature search: the round it was raised on is not recorded\n'
+          '2 marks of other features, or of none, left out.\n',
+    );
+
+    // A round that does not read may have been pushed for any feature: it is named, and the
+    // name is not said to be absent, only not found. Round 3, pushed for search, is one no mark
+    // was raised on or is now placed in, once round 4 is packed.
+    expect(await galley(['pack']), 0, reason: '$err');
+    File('${store().roundPath(3)}/feature.json').writeAsStringSync('{');
+    expect(await galley(['pull', '--feature', 'onboarding']), 1);
+    expect(
+      '$err',
+      allOf(
+        startsWith(
+          'galley: no round read was pushed for feature "onboarding"; those read were pushed '
+          'for checkout-v2. 1 of the 4 rounds did not read, and may have been: round 3, ',
+        ),
+        endsWith('\n'),
+      ),
+    );
   });
 
   test(
