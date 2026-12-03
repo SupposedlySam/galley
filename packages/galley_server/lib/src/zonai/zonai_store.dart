@@ -307,6 +307,18 @@ final class ZonaiStore implements GalleyStore {
     }, 'keeping a place tried');
   }
 
+  @override
+  Future<List<JsonMap>> verdicts(String galley) => _tables.list('verdicts', Eq('galley', galley));
+
+  /// The galley is written beside the round, as for a mark, so the table's rules scope it to
+  /// the galley's members. The row comes back with the server's `created`, the verdict's time.
+  @override
+  Future<JsonMap> createVerdict(JsonMap columns) async => _tables.create('verdicts', {
+    ...columns,
+    'galley': await _galleyOf('${columns['round']}'),
+    'author': session.userId,
+  }, 'giving a verdict');
+
   // --- Requests -----------------------------------------------------------------------------
 
   Future<String> _galleyOf(String round) async => _galleyOfRound[round] ??= ZonaiTables.string(

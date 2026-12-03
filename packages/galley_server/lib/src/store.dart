@@ -149,6 +149,16 @@ abstract interface class GalleyStore {
   /// Refused as a [RefusalKind.conflict] when the user tried that place on that screen of that
   /// round already: a place is kept once per reviewer (DESIGN D22).
   Future<void> createTried(JsonMap columns);
+
+  // --- Verdicts -----------------------------------------------------------------------------
+
+  /// Every verdict given in [galley], as rows, in the order they were given: every reviewer's
+  /// for a member, and none for anyone else.
+  Future<List<JsonMap>> verdicts(String galley);
+
+  /// Gives a verdict with [columns] (those [verdictRow] writes), and returns its row, whose
+  /// `created` is the verdict's time. Its author is the user.
+  Future<JsonMap> createVerdict(JsonMap columns);
 }
 
 /// A Galley server, connected to: signing in to it, and what it keeps as each signed-in user.

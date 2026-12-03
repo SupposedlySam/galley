@@ -11,7 +11,7 @@ library;
 import 'dart:convert';
 
 import 'package:galley_core/galley_core.dart';
-import 'package:galley_server/judge.dart' show eventRow, triedRow;
+import 'package:galley_server/judge.dart' show eventRow, triedRow, verdictRow;
 import 'package:test/test.dart';
 import 'package:zonai_schema/zonai_schema.dart' as z;
 
@@ -589,6 +589,68 @@ void main() {
         (await owner.set('tries', id, 'place', 'widget elsewhere')).status,
         (await rae.delete('tries', id)).status,
         (await owner.delete('tries', id)).status,
+      ], everyElement(403));
+    });
+  });
+
+  group('a verdict (DESIGN D34)', () {
+    Map<String, Object?> verdict(
+      Session by, {
+      VerdictKind kind = VerdictKind.changesAsked,
+      String? note,
+      JsonMap change = const {},
+    }) => {
+      ...verdictRow(
+        RoundVerdict(
+          round: 1,
+          kind: kind,
+          by: 'unused: the server signs it',
+          at: DateTime.utc(2000),
+          note: note,
+        ),
+        round: round1,
+      ),
+      'galley': galley,
+      'author': by.id,
+      ...change,
+    };
+
+    test('is given by a reviewer, as themselves, on the newest finished round, and read by '
+        'every member in the order given', () async {
+      expect((await cy.create('verdicts', verdict(cy))).status, 403, reason: 'not a member');
+      expect((await rae.create('verdicts', verdict(owner))).status, 403, reason: 'as another');
+      final byOwner = await owner.create('verdicts', verdict(owner));
+      expect(
+        (byOwner.status, byOwner.error),
+        (400, 'only a reviewer of the galley gives a verdict on a round'),
+      );
+      final unknown = await rae.create('verdicts', verdict(rae, change: {'verdict': 'ok'}));
+      expect((unknown.status, unknown.error), (400, 'verdict.verdict: unknown verdict "ok"'));
+
+      final asked = await rae.create('verdicts', verdict(rae, note: 'the buy button is clipped'));
+      expect(asked.status, 200, reason: '$asked');
+      final approved = await rae.create('verdicts', verdict(rae, kind: VerdictKind.approved));
+      expect(approved.status, 200, reason: '$approved');
+      // By `created`, the server's time, which is what a verdict's order is read by: a list
+      // through the front door is in no order of its own (the store orders it, D34).
+      for (final member in [rae, owner]) {
+        final rows = (await member.list('verdicts')).items
+          ..sort((a, b) => (a['created']! as int).compareTo(b['created']! as int));
+        expect(
+          [for (final v in rows) (v['author'], v['verdict'], v['note'])],
+          [(rae.id, 'changes_asked', 'the buy button is clipped'), (rae.id, 'approved', '')],
+        );
+      }
+      expect((await cy.list('verdicts')).items, isEmpty);
+    });
+
+    test('is never changed or removed, by anyone', () async {
+      final id = (await rae.list('verdicts')).items.first['id']! as String;
+      expect([
+        (await rae.set('verdicts', id, 'verdict', 'approved')).status,
+        (await owner.set('verdicts', id, 'verdict', 'approved')).status,
+        (await rae.delete('verdicts', id)).status,
+        (await owner.delete('verdicts', id)).status,
       ], everyElement(403));
     });
   });

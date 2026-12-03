@@ -701,4 +701,64 @@ void main() {
       );
     });
   });
+
+  group('a verdict (DESIGN D34)', () {
+    final given = RoundVerdict(
+      round: 3,
+      kind: VerdictKind.changesAsked,
+      by: 'Rae',
+      at: DateTime.utc(2026),
+      note: 'the buy button is clipped',
+    );
+    String? verdict(
+      JsonMap change, {
+      bool finished = true,
+      int? newest = 3,
+      Member? writer,
+      bool stranger = false,
+    }) => said(
+      RoundVerdictWrite(
+        row: {
+          ...verdictRow(given, round: 'r3'),
+          ...change,
+        },
+        round: ServerRound(number: 3, finished: finished, frames: ['$home']),
+        newestFinished: newest,
+        writer: stranger ? null : writer ?? member('Rae', MemberRole.reviewer),
+      ),
+    );
+
+    test('is a reviewer\'s, on the newest finished round, with or without a note', () {
+      expect(
+        [
+          verdict(const {}),
+          verdict(const {'verdict': 'approved', 'note': ''}),
+        ],
+        [null, null],
+      );
+    });
+
+    test('is refused, saying why, for each way it cannot be; stale only on an older round', () {
+      expect(
+        [
+          verdict(const {}, stranger: true),
+          verdict(const {}, writer: member('Owner', MemberRole.owner)),
+          verdict(const {}, finished: false),
+          verdict(const {}, newest: 4),
+          verdict(const {'verdict': 'ok'}),
+          verdict(const {'verdict': 3}),
+          verdict({'note': 'x' * (maxNoteLength + 1)}),
+        ],
+        [
+          'only a reviewer of the galley gives a verdict on a round',
+          'only a reviewer of the galley gives a verdict on a round',
+          'round 3 is still being pushed',
+          'stale: round 3 is not the newest finished round, 4; give the verdict on that',
+          'verdict.verdict: unknown verdict "ok"',
+          startsWith('verdict.verdict: '),
+          "a verdict's note is ${maxNoteLength + 1} characters, more than $maxNoteLength",
+        ],
+      );
+    });
+  });
 }

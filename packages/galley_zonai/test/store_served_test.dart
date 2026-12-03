@@ -312,6 +312,46 @@ void main() {
     });
   });
 
+  group('a verdict (DESIGN D34)', () {
+    test('is given signed by its writer with the server\'s time, listed in the order given, and '
+        'one on a replaced round is stale', () async {
+      RoundVerdict said(VerdictKind kind, int round, {String? note}) =>
+          RoundVerdict(round: round, kind: kind, by: 'rae', at: DateTime.utc(2000), note: note);
+      // Round 1 is replaced by round 2: a 409, the conflict a client reads again on.
+      await expectLater(
+        asRae.createVerdict(verdictRow(said(VerdictKind.approved, 1), round: round1)),
+        throwsA(
+          refused(
+            RefusalKind.conflict,
+            endsWith('round 1 is not the newest finished round, 2; give the verdict on that'),
+          ),
+        ),
+      );
+      final asked = await asRae.createVerdict(
+        verdictRow(said(VerdictKind.changesAsked, 2, note: 'too tight'), round: round2),
+      );
+      final approved = await asRae.createVerdict(
+        verdictRow(said(VerdictKind.approved, 2), round: round2),
+      );
+      expect(
+        (asked['galley'], asked['author'], asked['round'], asked['verdict'], asked['note']),
+        (galley, rae.userId, round2, 'changes_asked', 'too tight'),
+      );
+      expect(DateTime.parse(asked['created']! as String).isUtc, isTrue);
+      final rows = await asOwner.verdicts(galley);
+      expect([for (final r in rows) r['id']], [asked['id'], approved['id']]);
+      final back = [
+        for (final r in rows)
+          verdictOfRow(r, round: 2, by: 'rae', at: r['created']! as String, context: 'verdict'),
+      ];
+      expect(
+        [for (final v in back) (v.kind, v.note)],
+        [(VerdictKind.changesAsked, 'too tight'), (VerdictKind.approved, null)],
+      );
+      expect(back.first.at.isBefore(back.last.at) || back.first.at == back.last.at, isTrue);
+    });
+  });
+
   group('a seat', () {
     test('is revoked and restored by the owner, read back from the update', () async {
       final revoked = await asOwner.setRevoked(raeSeat.id, revoked: true);

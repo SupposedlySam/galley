@@ -221,6 +221,85 @@ final class ServerGalley implements Galley {
     return [for (final row in rows) _triedOf(row, numberOf, aliases)];
   }
 
+  /// [by] must be the member's alias, as for [raise], and the member a reviewer: the owner
+  /// pushes the rounds, and an approval is somebody else's word on them. Refused as
+  /// [verdictRefusal] says, checked here for the answer and judged again by the server: as a
+  /// conflict when a newer round was pushed since the reviewer read theirs, which reading again
+  /// mends. The verdict returned has the server's time.
+  @override
+  Future<RoundVerdict> giveVerdict({
+    required int round,
+    required VerdictKind kind,
+    required String by,
+    String? note,
+  }) async {
+    final members = await _members();
+    final mine = _mine(members);
+    if (by != mine.alias) {
+      throw Refused.invalid(
+        '${session.email} gives verdicts in this galley as ${mine.alias}, not $by',
+      );
+    }
+    if (mine.role != MemberRole.reviewer) {
+      throw const Refused.invalid('only a reviewer of the galley gives a verdict on a round');
+    }
+    final RoundVerdict verdict;
+    try {
+      verdict = RoundVerdict(round: round, kind: kind, by: by, at: _now().toUtc(), note: note);
+    } on ArgumentError catch (e) {
+      throw Refused.invalid('a verdict ${e.message}');
+    }
+    final newest = (await _finishedRounds()).lastOrNull;
+    if (verdictRefusal(verdict, newest: newest?.number) case final why?) {
+      throw round < (newest?.number ?? 0) ? Refused.conflict(why) : Refused.invalid(why);
+    }
+    final row = await store.createVerdict(verdictRow(verdict, round: newest!.id));
+    return _verdictOf(row, {newest.id: newest.number}, _aliasesOf(members));
+  }
+
+  /// Read whole or refused, as [tries] is: a verdict left out would change which rounds read
+  /// as approved.
+  @override
+  Future<List<RoundVerdict>> verdicts() async {
+    final membersOf = _members();
+    final finishedOf = _finishedRounds();
+    final rowsOf = store.verdicts(galleyId);
+    // Future.wait, not the record's `.wait`, for the reason in [_everything].
+    await Future.wait([membersOf, finishedOf, rowsOf]);
+    final (members, finished, rows) = (await membersOf, await finishedOf, await rowsOf);
+    // No rows is nothing only for a member.
+    _mine(members);
+    final aliases = _aliasesOf(members);
+    final numberOf = {for (final r in finished) r.id: r.number};
+    return [for (final row in rows) _verdictOf(row, numberOf, aliases)];
+  }
+
+  /// A `verdicts` row as the core's [RoundVerdict], its round read as its number, its author
+  /// as their alias, and its time as the server's `created`.
+  static RoundVerdict _verdictOf(
+    JsonMap row,
+    Map<String, int> numberOf,
+    Map<String, String> aliases,
+  ) {
+    final context = 'the server\'s verdict ${row['id']}';
+    try {
+      final r = JsonReader(row, context);
+      return verdictOfRow(
+        row,
+        round:
+            numberOf[row['round']] ??
+            (throw FormatException('$context: round ${row['round']} is not finished')),
+        by:
+            aliases[row['author']] ??
+            (throw FormatException('$context: ${row['author']} is not a member')),
+        at: r.string('created'),
+        context: context,
+      );
+    } on FormatException catch (e) {
+      throw Refused.damaged(e.message);
+    }
+  }
+
   /// A `tries` row as the core's [Tried], its round read as its number and its author as
   /// their alias.
   static Tried _triedOf(JsonMap row, Map<String, int> numberOf, Map<String, String> aliases) {

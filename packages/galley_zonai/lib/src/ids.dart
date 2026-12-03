@@ -86,3 +86,9 @@ final class TriesId extends Id {
   const TriesId(super.value);
   factory TriesId.generate() => TriesId(z.Id.generate('tr'));
 }
+
+/// A verdict's id.
+final class VerdictsId extends Id {
+  const VerdictsId(super.value);
+  factory VerdictsId.generate() => VerdictsId(z.Id.generate('vd'));
+}

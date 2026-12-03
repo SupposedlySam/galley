@@ -43,6 +43,7 @@ Verdict judge(Write write) {
       MemberWrite() => _member(write),
       VisitWrite() => _visit(write),
       TriedWrite() => _tried(write),
+      RoundVerdictWrite() => _roundVerdict(write),
     };
   } on FormatException catch (e) {
     return Rejected(e.message);
@@ -234,6 +235,33 @@ Verdict _tried(TriedWrite w) {
   if (!w.round.finished) return Rejected('round $n is still being pushed');
   final tried = triedOfRow(w.row, round: n, by: writer.alias, context: 'tried');
   return _unless(triedRefusal(tried, _frames(w.round.frames, 'round.frames')));
+}
+
+/// A verdict is a reviewer's, on the newest finished round, with a note within
+/// [maxNoteLength] ([verdictRefusal]).
+///
+/// A reviewer's, not the owner's: the owner pushes the rounds and answers the marks, and an
+/// approval is somebody else saying the answers are good. Rejected: any member, which would let
+/// the one who pushed a round approve it. On a round a newer one has replaced it is [Stale], as
+/// a mark there is: the reviewer read before the push landed, and reading again mends it.
+Verdict _roundVerdict(RoundVerdictWrite w) {
+  final writer = w.writer;
+  if (writer == null || writer.role != MemberRole.reviewer) {
+    return const Rejected('only a reviewer of the galley gives a verdict on a round');
+  }
+  final n = w.round.number, newest = w.newestFinished;
+  if (!w.round.finished) return Rejected('round $n is still being pushed');
+  final verdict = verdictOfRow(
+    w.row,
+    round: n,
+    by: writer.alias,
+    // The server's `created` is the verdict's time; any time judges the same.
+    at: DateTime.now().toUtc().toIso8601String(),
+    context: 'verdict',
+  );
+  final refusal = verdictRefusal(verdict, newest: newest);
+  if (refusal != null && newest != null && n < newest) return Stale(refusal);
+  return _unless(refusal);
 }
 
 /// What two aliases share when a reader would take them for one: case and runs of spaces

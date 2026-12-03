@@ -170,3 +170,34 @@ Tried triedOfRow(Object? row, {required int round, required String by, required 
   }
   return tried;
 }
+
+/// The columns that store [verdict], on round [round] (its record id): what a client writes.
+/// The author and time are not among them: the server takes them from who is signed in and
+/// when the write lands, as for an event. A verdict with no note writes "", as [eventRow] does.
+JsonMap verdictRow(RoundVerdict verdict, {required String round}) => {
+  'round': round,
+  'verdict': verdict.kind.json,
+  'note': verdict.note ?? '',
+};
+
+/// A `verdicts` row as the core's [RoundVerdict], on round number [round], by [by] (the
+/// author's alias) at [at] (the row's `created`): what the server's judge and `ServerGalley`
+/// both read it as.
+///
+/// Throws a [FormatException] naming the field when it does not read.
+RoundVerdict verdictOfRow(
+  Object? row, {
+  required int round,
+  required String by,
+  required String at,
+  required String context,
+}) {
+  final r = JsonReader(row, context);
+  return RoundVerdict.fromJson({
+    'round': round,
+    'verdict': r.string('verdict'),
+    'by': by,
+    'at': at,
+    'note': ?r.optionalString('note'),
+  }, context);
+}

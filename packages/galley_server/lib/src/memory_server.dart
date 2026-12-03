@@ -58,6 +58,10 @@ final class MemoryServer implements GalleyConnection {
   /// damage would.
   final tries = <JsonMap>[];
 
+  /// Every verdict, as rows, in the order they were given. A test may change one, as damage
+  /// would.
+  final verdicts = <JsonMap>[];
+
   /// The codes [auth] mailed, by email.
   final mailed = <String, String>{};
 
@@ -603,6 +607,32 @@ final class _MemoryStore implements GalleyStore {
   }
 
   static const _triedKey = ['round', 'screen', 'place'];
+
+  @override
+  Future<List<JsonMap>> verdicts(String galley) async {
+    await _enter('verdicts');
+    if (!_server._reads(galley, _user)) return const [];
+    return [
+      for (final v in _server.verdicts)
+        if (v['galley'] == galley) {...v},
+    ];
+  }
+
+  @override
+  Future<JsonMap> createVerdict(JsonMap columns) async {
+    await _enter('createVerdict');
+    final galley = _server._galleyOf('${columns['round']}');
+    _member(galley);
+    final row = {
+      ...columns,
+      'galley': galley,
+      'id': _server._id('ve'),
+      'author': _user,
+      'created': _server._created,
+    };
+    _server.verdicts.add(row);
+    return {...row};
+  }
 
   void _ownVisit(String member) {
     if (!_server.members.any((m) => m.id == member && m.user == _user && !m.revoked)) {

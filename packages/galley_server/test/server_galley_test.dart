@@ -511,4 +511,123 @@ void main() {
       expect(await as(rae).tries(), hasLength(1));
     });
   });
+
+  group('a verdict (DESIGN D34)', () {
+    test('is kept with the server\'s time, and read back by every member in the order '
+        'given', () async {
+      final r1 = server.round(g, 1, roundFiles(), frames: [home]);
+      final reviewer = as(rae);
+      final asked = await reviewer.giveVerdict(
+        round: 1,
+        kind: VerdictKind.changesAsked,
+        by: 'Rae',
+        note: ' the buy button is clipped ',
+      );
+      final approved = await reviewer.giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Rae');
+      expect(server.verdicts.first, {
+        'round': r1,
+        'verdict': 'changes_asked',
+        'note': 'the buy button is clipped',
+        'galley': g,
+        'id': isA<String>(),
+        'author': 'u2',
+        'created': '2026-11-27T14:34:47.123Z',
+      });
+      expect(server.verdicts.last['note'], '', reason: 'no note is "", as for an event');
+      // The server's time, not this machine's.
+      expect(asked.at, DateTime.utc(2026, 11, 27, 14, 34, 47, 123));
+      for (final galley in [reviewer, as(owner)]) {
+        expect(await galley.verdicts(), [asked, approved]);
+      }
+      expect(Approvals.of([asked, approved]).approved(1), isTrue, reason: 'the newest counts');
+    });
+
+    test('is refused before anything is sent for another alias, the owner, no round, or a round '
+        'a newer one replaced', () async {
+      final reviewer = as(rae);
+      Future<void> refused(
+        Galley galley,
+        RefusalKind kind,
+        String why, {
+        int round = 1,
+        String by = 'Rae',
+      }) => expectLater(
+        galley.giveVerdict(round: round, kind: VerdictKind.approved, by: by),
+        throwsA(
+          isA<Refused>()
+              .having((r) => r.kind, 'kind', kind)
+              .having((r) => r.message, 'message', why),
+        ),
+      );
+      await refused(
+        reviewer,
+        RefusalKind.invalid,
+        'the galley has no finished round to give a '
+        'verdict on',
+      );
+      server
+        ..round(g, 1, roundFiles(), frames: [home])
+        ..round(g, 2, roundFiles(), frames: [home]);
+      await refused(
+        reviewer,
+        RefusalKind.invalid,
+        'rae@x.test gives verdicts in this galley as Rae, not Cy',
+        round: 2,
+        by: 'Cy',
+      );
+      await refused(
+        as(owner),
+        RefusalKind.invalid,
+        'only a reviewer of the galley gives a verdict on a round',
+        round: 2,
+        by: 'Owner',
+      );
+      await refused(
+        reviewer,
+        RefusalKind.conflict,
+        'round 1 is not the newest finished round, 2; give the verdict on that',
+      );
+      await refused(
+        reviewer,
+        RefusalKind.invalid,
+        'round 3 is not the newest finished round, 2; give the verdict on that',
+        round: 3,
+      );
+      await expectLater(
+        as(server.user('stranger@x.test'))
+            .giveVerdict(round: 2, kind: VerdictKind.approved, by: 'S'),
+        throwsA(isA<Refused>().having((r) => r.message, 'message', contains('not a member'))),
+      );
+      expect(server.verdicts, isEmpty);
+      // The control: the same verdict, on the newest round, is kept.
+      await reviewer.giveVerdict(round: 2, kind: VerdictKind.approved, by: 'Rae');
+      expect(server.verdicts, hasLength(1));
+    });
+
+    test('a row that does not read is refused as damage, naming it, never left out', () async {
+      server.round(g, 1, roundFiles(), frames: [home]);
+      await as(rae).giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Rae');
+      final kept = {...server.verdicts.single};
+      for (final (change, says) in [
+        ({'verdict': 'ok'}, 'unknown verdict "ok"'),
+        ({'author': 'u9'}, 'u9 is not a member'),
+        ({'round': 'r9'}, 'round r9 is not finished'),
+        ({'created': '2026-11-27T14:34:47'}, '.at: '),
+      ]) {
+        server.verdicts[0] = {...kept, ...change};
+        await expectLater(
+          as(rae).verdicts(),
+          throwsA(
+            isA<Refused>()
+                .having((r) => r.kind, 'kind', RefusalKind.damaged)
+                .having((r) => r.message, 'message', contains('verdict ${kept['id']}'))
+                .having((r) => r.message, 'message', contains(says)),
+          ),
+          reason: '$change',
+        );
+      }
+      server.verdicts[0] = kept;
+      expect(await as(rae).verdicts(), hasLength(1));
+    });
+  });
 }

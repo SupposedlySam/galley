@@ -316,3 +316,28 @@ final class TriedWrite extends Write {
   /// The writer's membership of the round's galley, or null when they have none.
   final Member? writer;
 }
+
+/// A new verdict on a round (DESIGN D34): its row as written, the round it names, the galley's
+/// newest finished round, and who writes it.
+final class RoundVerdictWrite extends Write {
+  /// The row [row] ([verdictRow]'s columns, as written), on [round], by [writer], in a galley
+  /// whose newest finished round is [newestFinished].
+  const RoundVerdictWrite({
+    required this.row,
+    required this.round,
+    required this.newestFinished,
+    required this.writer,
+  });
+
+  /// The columns as the client wrote them: `verdict` and `note`.
+  final JsonMap row;
+
+  /// The round it is on.
+  final ServerRound round;
+
+  /// The newest finished round's number, or null.
+  final int? newestFinished;
+
+  /// The writer's membership of the round's galley, or null when they have none.
+  final Member? writer;
+}
