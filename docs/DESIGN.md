@@ -2368,9 +2368,25 @@ fallback for a frame left out, the fit, the base's words, the switch for nothing
 base not read, and a stale read kept.
 
 ### Not done
-- **Only the canvas shows it.** `galley status` and `pull --feature` do not say what a feature
-  touched; an agent reads the marks, not the frames.
+- **`pull --feature` does not say what a feature touched.** `galley status` does, for the
+  newest round only (0.5.29, below); a feature's older rounds are read on the canvas.
 - **The base is not chosen.** A reviewer cannot compare with another round; the rule above is
   the only one.
 - **A frame the feature touched is found by its pixels.** A change no pixel shows (a semantics
   label, a hit area) is not touched.
+
+### 0.5.29: an agent is told what it touched
+`galley status` says what the newest round's feature touched, against which round, with every
+count; `--json` gives each frame it touched and how (`newest_feature`). It is the canvas's
+rule, read from one place: `FeatureTouched` and `featureTouched` in galley_core, which the
+canvas now uses too, so a frame the canvas shows as the feature's is the frame an agent is
+told about. Observed: until then an agent handing a feature off read its marks and nothing
+else, and the frames it touched that nobody had marked could not be named outside the canvas.
+
+- **Null when the newest round names no feature**, as the canvas shows nothing then.
+- **Unknown, with why, when a round it is compared with does not read**, and the rest of the
+  status still reads: whether the round is approved does not depend on it. Rejected: refusing
+  the whole status, which would hide the verdicts over a comparison.
+- **The text gives the counts, not the frames.** A round with no base is every frame, which on
+  the first adopter is hundreds of lines in a summary; `--json` lists them. Rejected: listing
+  them in the text.
