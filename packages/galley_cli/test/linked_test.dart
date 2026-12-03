@@ -168,6 +168,18 @@ void main() {
     expect('${rae.err}', contains('only the galley\'s owner invites'));
     expect(await owner.run(['members']), 0);
     expect('${owner.out}', 'Ann  owner\nRae  reviewer\n');
+    // Status names the reviewer who has said nothing on the newest round, and not the owner,
+    // who gives no verdict (DESIGN D36).
+    expect(await owner.run(['status']), 0, reason: '${owner.err}');
+    expect('${owner.out}', contains('Newest: Round 1'));
+    expect('${owner.out}', contains('\n  Rae has given no verdict on it\n'));
+    expect('${owner.out}', isNot(contains('Ann has')));
+    expect(await owner.run(['status', '--json']), 0, reason: '${owner.err}');
+    expect((jsonDecode('${owner.out}') as Map)['every_reviewer'], {
+      'value': [
+        {'by': 'Rae', 'on_newest': null},
+      ],
+    });
 
     final mark = ['mark', '--frame', '$drawn', '--at', '20,20', '--note', 'Cramped'];
     expect(await rae.run([...mark, '--by', 'Someone']), 64);

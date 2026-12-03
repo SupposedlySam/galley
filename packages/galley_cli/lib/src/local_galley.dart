@@ -175,6 +175,15 @@ final class LocalGalley implements Galley {
   @override
   Future<List<RoundVerdict>> verdicts() async => directory.verdicts();
 
+  /// Unknown here (DESIGN D36): a galley on this machine has no members, and a reviewer is
+  /// whatever name was typed, so no list of them could be told from a list that is short.
+  @override
+  Future<Recorded<List<String>>> reviewers() async => Unrecorded(noReviewers);
+
+  /// Why a galley on this machine does not know its reviewers.
+  static const noReviewers =
+      'a galley on this machine has no members, and a reviewer is whatever name they typed';
+
   /// [path] made absolute with no `.` or `..` in it. `--app` defaults to `.`, and an agent
   /// handed `app/./.galley/...` has a path that works and reads as a mistake.
   static String _absolute(String path) => File(path).absolute.uri.normalizePath().toFilePath();

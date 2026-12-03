@@ -553,6 +553,8 @@ void main() {
     expect('$out'.split('\n'), [
       'Newest: Round 2 (commit not known), not approved.',
       '  Cy asked for changes on round 2: the buy button is clipped  (1 mark unresolved then)',
+      '  Who else reviews it is not known: a galley on this machine has no members, and a '
+          'reviewer is whatever name they typed.',
       'Newest approved: round 1 (commit not known, checkout-v2).',
       'Each reviewer\'s newest verdict:',
       '  Cy asked for changes on round 2: the buy button is clipped  (1 mark unresolved then)',
@@ -567,6 +569,7 @@ void main() {
       'commit': {'unknown': 'a fixture'},
     });
     expect(json['approved'], false);
+    expect(json['every_reviewer'], {'unknown': LocalGalley.noReviewers});
     expect((json['newest_approved'] as JsonMap)['feature'], {'name': 'checkout-v2'});
     expect(json['reviewers'], [
       {

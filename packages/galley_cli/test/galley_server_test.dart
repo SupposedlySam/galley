@@ -589,6 +589,15 @@ void main() {
     expect((await json('DELETE', '/api/verdicts')).$1, 405);
   });
 
+  test('the reviewers are said to be unknown here, not listed as none (DESIGN D36)', () async {
+    final (code, body) = await json('GET', '/api/reviewers');
+    expect(code, 200);
+    expect(body, {
+      'reviewers': {'unknown': LocalGalley.noReviewers},
+    });
+    expect((await json('POST', '/api/reviewers', body: {})).$1, 405);
+  });
+
   test('a wrong method is 405, a wrong path 404', () async {
     expect((await json('DELETE', '/api/marks')).$1, 405);
     expect((await json('GET', '/api/marks/m1/events')).$1, 405);

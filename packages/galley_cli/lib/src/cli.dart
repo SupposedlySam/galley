@@ -631,6 +631,16 @@ final class _Status extends _GalleyCommand {
     for (final v in status.onNewest) {
       c.out.writeln('  ${_given(v)}');
     }
+    // Said, not left out: with no line, "approved by one of three" reads as "approved by all"
+    // (DESIGN D36).
+    switch (status.everyReviewer) {
+      case Known(value: final every):
+        for (final r in every.where((r) => r.verdict == null)) {
+          c.out.writeln('  ${r.by} has given no verdict on it');
+        }
+      case Unrecorded(:final reason):
+        c.out.writeln('  Who else reviews it is not known: $reason.');
+    }
     c.out.writeln(switch (status.newestApproved) {
       null => 'No round is approved.',
       final a when a.round == newest.round => 'It is the newest approved.',

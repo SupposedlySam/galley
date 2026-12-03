@@ -28,6 +28,8 @@ import 'local_galley.dart';
 ///                                   "by", "note"?} -> 201 the verdict as kept, with the
 ///                                   galley's "at" (D34)
 /// GET  /api/verdicts                {"verdicts": [...]}, oldest first
+/// GET  /api/reviewers               {"reviewers": {"value": [alias...]} | {"unknown": "why"}}
+///                                   (D36)
 /// GET  /<path>                      the canvas's files, when there is one (DESIGN D14)
 /// ```
 ///
@@ -194,6 +196,8 @@ final class GalleyServer {
         _json(request.response, 200, {
           'verdicts': [for (final v in await _local.verdicts()) v.toJson()],
         });
+      case ['reviewers'] when get:
+        _json(request.response, 200, {'reviewers': (await _local.reviewers()).toJson()});
       case ['rounds', final n, ...final file] when get:
         final round = int.tryParse(n);
         if (round == null || !_local.directory.rounds().contains(round)) {
@@ -206,6 +210,7 @@ final class GalleyServer {
           ['visits'] ||
           ['tried'] ||
           ['verdicts'] ||
+          ['reviewers'] ||
           ['rounds', ...]:
         throw _Status(405, '${request.method} is not allowed here');
       default:
