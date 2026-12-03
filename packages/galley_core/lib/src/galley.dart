@@ -5,6 +5,7 @@ import 'hotspot.dart';
 import 'json.dart';
 import 'mark.dart';
 import 'pin.dart';
+import 'provenance.dart';
 import 'refused.dart';
 import 'write_rules.dart';
 import 'round.dart';
@@ -92,6 +93,12 @@ abstract interface class Galley {
   /// Every verdict given, by every reviewer, oldest first. [Approvals.of] reads what they add
   /// up to.
   Future<List<RoundVerdict>> verdicts();
+
+  /// Who may give a verdict now, by alias, sorted, when the galley knows (DESIGN D36): on a
+  /// server, its reviewers who were not revoked. A galley on this machine does not know who
+  /// its reviewers are, since a name is whatever a reviewer typed, and says so: an empty list
+  /// would read as "nobody is waited on".
+  Future<Recorded<List<String>>> reviewers();
 }
 
 /// Where a file is read from ([url]), and the [headers] a fetch of it carries.

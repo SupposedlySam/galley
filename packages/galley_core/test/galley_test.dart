@@ -13,9 +13,13 @@ final class MemoryGalley implements Galley {
     this.damaged = const [],
     this.features = const {},
     this.given = const [],
+    Recorded<List<String>>? known,
     this.numbers = const [1, 2],
     this.unreadable = const {},
-  });
+  }) : known = known ?? Unrecorded('not known in memory');
+
+  /// What [reviewers] answers.
+  final Recorded<List<String>> known;
 
   /// The finished rounds, in order.
   final List<int> numbers;
@@ -91,6 +95,9 @@ final class MemoryGalley implements Galley {
 
   @override
   Future<List<RoundVerdict>> verdicts() async => given;
+
+  @override
+  Future<Recorded<List<String>>> reviewers() async => known;
 }
 
 void main() {
@@ -611,6 +618,47 @@ void main() {
         ]);
       },
     );
+
+    test('names every reviewer the galley knows, with their word on the newest round or none '
+        '(DESIGN D36)', () async {
+      final g = MemoryGalley(
+        population(),
+        given: [
+          said('ana', 1, VerdictKind.approved, 28),
+          said('ben', 2, VerdictKind.approved, 29),
+          // dee was revoked after this: their word stays, and nobody waits on them.
+          said('dee', 2, VerdictKind.approved, 29),
+        ],
+        known: Known(['ana', 'ben', 'cy']),
+      );
+      final status = await galleyStatus(g);
+      expect(status.approved, true, reason: 'D34: one approval and no request for changes');
+      expect([for (final v in status.onNewest) v.verdict.by], ['ben', 'dee']);
+      expect(status.toJson()['every_reviewer'], {
+        'value': [
+          // ana's verdict was on round 1, so on round 2 she is waited on.
+          {'by': 'ana', 'on_newest': null},
+          {'by': 'ben', 'on_newest': status.onNewest.first.toJson()},
+          {'by': 'cy', 'on_newest': null},
+        ],
+      });
+    });
+
+    test('says why it does not know the reviewers, and lists none as known', () async {
+      final g = MemoryGalley(
+        population(),
+        given: [said('ana', 2, VerdictKind.approved, 28)],
+        known: Unrecorded('no members here'),
+      );
+      expect((await galleyStatus(g)).toJson()['every_reviewer'], {'unknown': 'no members here'});
+      // And with no round at all, a known reviewer is listed, waited on.
+      final none = MemoryGalley(const [], numbers: const [], known: Known(['ana']));
+      expect((await galleyStatus(none)).toJson()['every_reviewer'], {
+        'value': [
+          {'by': 'ana', 'on_newest': null},
+        ],
+      });
+    });
 
     test('an approved newest round is the newest approved', () async {
       final g = MemoryGalley(population(), given: [said('ana', 2, VerdictKind.approved, 28)]);

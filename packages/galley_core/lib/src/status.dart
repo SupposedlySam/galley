@@ -50,6 +50,22 @@ final class GivenVerdict {
   JsonMap toJson() => {...verdict.toJson(), 'unresolved_then': unresolvedThen};
 }
 
+/// A reviewer the galley knows, and their newest verdict on the newest round: null when they
+/// have given none on it (D36).
+final class ReviewerOnNewest {
+  /// [by], who said [verdict] on the newest round, or nothing yet.
+  const ReviewerOnNewest(this.by, this.verdict);
+
+  /// Their alias.
+  final String by;
+
+  /// Their newest verdict on the newest round, or null when they have given none on it.
+  final GivenVerdict? verdict;
+
+  /// `{"by", "on_newest": {...} | null}`.
+  JsonMap toJson() => {'by': by, 'on_newest': verdict?.toJson()};
+}
+
 /// Where a galley's review stands (D34): its newest round and whether it is approved, each
 /// reviewer's newest verdict, the newest approved round, and how many marks are unresolved.
 ///
@@ -65,6 +81,7 @@ final class GalleyStatus {
     required List<GivenVerdict> onNewest,
     required this.newestApproved,
     required List<GivenVerdict> reviewers,
+    required this.everyReviewer,
     required this.unresolved,
     required List<DamagedMark> damaged,
   }) : onNewest = List.unmodifiable(onNewest),
@@ -86,6 +103,12 @@ final class GalleyStatus {
   /// Each reviewer's newest verdict, on whichever round, by name.
   final List<GivenVerdict> reviewers;
 
+  /// Every reviewer the galley knows, sorted, with their word on [newest] or none yet (D36); or
+  /// why the galley does not know them ([Galley.reviewers]). Unlike [onNewest], it names the
+  /// reviewers who have said nothing, so "approved" can be told from "approved by one of three".
+  /// A revoked reviewer is not in it, though their verdicts stay in [onNewest] and [reviewers].
+  final Recorded<List<ReviewerOnNewest>> everyReviewer;
+
   /// How many marks are unresolved now: neither verified nor withdrawn.
   final int unresolved;
 
@@ -99,6 +122,12 @@ final class GalleyStatus {
     'on_newest': [for (final v in onNewest) v.toJson()],
     'newest_approved': newestApproved?.toJson(),
     'reviewers': [for (final v in reviewers) v.toJson()],
+    'every_reviewer': switch (everyReviewer) {
+      Known(value: final every) => {
+        'value': [for (final r in every) r.toJson()],
+      },
+      final Unrecorded<List<ReviewerOnNewest>> unknown => unknown.toJson(),
+    },
     'unresolved': unresolved,
     'damaged': [for (final d in damaged) d.toJson()],
   };
@@ -114,13 +143,22 @@ Future<GalleyStatus> galleyStatus(Galley galley) async {
   GivenVerdict given(RoundVerdict v) => GivenVerdict(v, unresolvedWhen(v, all));
   Future<NamedRound?> named(int? n) async =>
       n == null ? null : NamedRound.of(n, await galley.round(n));
+  final known = await galley.reviewers();
   final newest = rounds.lastOrNull;
+  final onNewest = [if (newest != null) ...approvals.on(newest).map(given)];
   return GalleyStatus(
     newest: await named(newest),
     approved: newest != null && approvals.approved(newest),
-    onNewest: [if (newest != null) ...approvals.on(newest).map(given)],
+    onNewest: onNewest,
     newestApproved: await named(approvals.newestApproved),
     reviewers: [...approvals.latest.map(given)],
+    everyReviewer: switch (known) {
+      Known(value: final names) => Known([
+        for (final name in names)
+          ReviewerOnNewest(name, onNewest.where((v) => v.verdict.by == name).firstOrNull),
+      ]),
+      Unrecorded(:final reason) => Unrecorded(reason),
+    },
     unresolved: all.where((m) => !m.status.isFinal).length,
     damaged: marks.damaged,
   );
