@@ -91,6 +91,9 @@ extension type const JsonReader._(({JsonMap map, String context}) _r) {
     return time;
   }
 
+  /// The UTC time at [key] as [utcTime] reads it, or null when the key is absent or null.
+  DateTime? optionalUtcTime(String key) => optionalString(key) == null ? null : utcTime(key);
+
   /// The context this reader names in its errors, such as `tree.nodes[3]`.
   String get context => _r.context;
 

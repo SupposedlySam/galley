@@ -258,6 +258,8 @@ final class WorkItems {
     this.damaged, {
     this.feature,
     this.featureUnknown = const [],
+    this.featureAbsent,
+    this.ofOtherFeatures = 0,
   });
 
   /// The newest finished round, or null before the first.
@@ -278,8 +280,19 @@ final class WorkItems {
   /// when [feature] is null.
   final List<LeftOut> featureUnknown;
 
+  /// What the rounds say when no round read was pushed for [feature]: null when one was, and
+  /// when [feature] is null. A name no round carries is most often mistyped, and filtering by
+  /// it finds nothing, which would read as a feature with nothing waiting.
+  final FeatureAbsent? featureAbsent;
+
+  /// How many marks the [feature] filter left out as raised on a round of another feature, or
+  /// of none: counted, so the items can be checked against the whole. Zero when [feature] is
+  /// null.
+  final int ofOtherFeatures;
+
   /// `{"latest_round", "items", "damaged"}`, and `feature` and `feature_unknown` when filtered
-  /// by one; with every mark, what [GalleyMarks.fromJson] reads.
+  /// by one, with `feature_absent` when no round read carries it; with every mark, what
+  /// [GalleyMarks.fromJson] reads.
   JsonMap toJson() => {
     'latest_round': latestRound,
     'items': items,
@@ -287,8 +300,70 @@ final class WorkItems {
     if (feature case final f?) ...{
       'feature': f,
       'feature_unknown': [for (final u in featureUnknown) u.toJson()],
+      'of_other_features': ofOtherFeatures,
+      if (featureAbsent case final a?) 'feature_absent': a.toJson(),
     },
   };
+}
+
+/// No round read was pushed for the feature asked for: how many finished [rounds] there are,
+/// the features they were [pushedFor], and the rounds that did not read, which may be.
+final class FeatureAbsent {
+  /// Of [rounds] finished rounds, those read were pushed for [pushedFor]; [unread] did not
+  /// read.
+  FeatureAbsent(this.rounds, Iterable<String> pushedFor, Iterable<UnreadRound> unread)
+    : pushedFor = List.unmodifiable(pushedFor.toSet().toList()..sort()),
+      unread = List.unmodifiable(unread);
+
+  /// How many finished rounds there are, read or not.
+  final int rounds;
+
+  /// Every feature a round read was pushed for, once each, in order.
+  final List<String> pushedFor;
+
+  /// The rounds that did not read, newest first. Any of them may have been pushed for it, so
+  /// with one here the feature is not known to be absent, only not found.
+  final List<UnreadRound> unread;
+
+  /// Why a filter by [feature] is refused: the features the rounds were pushed for, which is
+  /// where a mistyped name is corrected, and the rounds that did not read.
+  String said(String feature) {
+    if (rounds == 0) return 'no round was pushed for feature "$feature": there are no rounds yet';
+    final read = unread.isEmpty ? 'round' : 'round read';
+    final were = switch ((pushedFor, unread)) {
+      ([], []) => 'no round names a feature',
+      ([], _) => 'none read names a feature',
+      (_, []) => 'the rounds were pushed for ${pushedFor.join(', ')}',
+      _ => 'those read were pushed for ${pushedFor.join(', ')}',
+    };
+    final may = unread.isEmpty
+        ? ''
+        : '. ${unread.length} of the $rounds rounds did not read, and may have been: '
+              '${[for (final u in unread) 'round ${u.round}, ${u.why}'].join('; ')}';
+    return 'no $read was pushed for feature "$feature"; $were$may';
+  }
+
+  /// `{"rounds", "pushed_for", "unread"}`.
+  JsonMap toJson() => {
+    'rounds': rounds,
+    'pushed_for': pushedFor,
+    'unread': [for (final u in unread) u.toJson()],
+  };
+}
+
+/// Finished [round], which did not read because of [why].
+final class UnreadRound {
+  /// Round [round], unread because of [why].
+  const UnreadRound(this.round, this.why);
+
+  /// The round's number.
+  final int round;
+
+  /// Why it did not read.
+  final String why;
+
+  /// `{"round", "why"}`.
+  JsonMap toJson() => {'round': round, 'why': why};
 }
 
 /// A mark left out of a list it may belong in, by its [id], and [why].
@@ -322,6 +397,12 @@ final class LeftOut {
 /// it has been carried since. A mark whose round of raising is not recorded is listed in
 /// [WorkItems.featureUnknown]. Rejected: the feature of the round it was last placed in, which
 /// moves every open mark to whichever feature was pushed last.
+///
+/// When no round read was pushed for [feature], [WorkItems.featureAbsent] says which features
+/// were. The rounds are read for it only then, newest first, and only until one carries it:
+/// a round is read whole, and a feature with work waiting is found among the rounds already
+/// read for its marks. Rejected: reading every round's features up front, which costs every
+/// pull a read of every round, to answer a question asked only when a name finds nothing.
 Future<WorkItems> workItems(
   Galley galley, {
   bool all = false,
@@ -332,9 +413,10 @@ Future<WorkItems> workItems(
   final rounds = <int, Future<StoredRound>>{};
   // One after the other: a record's `.wait` throws a ParallelWaitError, which would hide the
   // Refused that says what was refused.
-  final latest = (await galley.rounds()).lastOrNull;
+  final numbers = await galley.rounds();
   final marks = await galley.marks();
   final items = <JsonMap>[], unknown = <LeftOut>[];
+  var other = 0;
   for (final p in marks.placed) {
     if (!all && !p.mark.status.awaitsAnswer) continue;
     if (feature != null) {
@@ -344,12 +426,63 @@ Future<WorkItems> workItems(
         continue;
       }
       final stored = await (rounds[raised] ??= galley.round(raised));
-      if (stored.feature?.name != feature) continue;
+      if (stored.feature?.name != feature) {
+        other++;
+        continue;
+      }
     }
     items.add(await _item(galley, p, rounds, name));
   }
-  return WorkItems(latest, items, marks.damaged, feature: feature, featureUnknown: unknown);
+  return WorkItems(
+    numbers.lastOrNull,
+    items,
+    marks.damaged,
+    feature: feature,
+    featureUnknown: unknown,
+    ofOtherFeatures: other,
+    featureAbsent: feature == null ? null : await _absent(galley, numbers, rounds, feature),
+  );
 }
+
+/// Null when a round of [numbers] was pushed for [feature]; what they were pushed for when
+/// none read was. The rounds [read] already settle it without another read when one carries
+/// it.
+Future<FeatureAbsent?> _absent(
+  Galley galley,
+  List<int> numbers,
+  Map<int, Future<StoredRound>> read,
+  String feature,
+) async {
+  for (final round in read.values) {
+    if ((await round).feature?.name == feature) return null;
+  }
+  final pushedFor = <String>[], unread = <UnreadRound>[];
+  for (final n in numbers.reversed) {
+    final StoredRound stored;
+    try {
+      stored = await (read[n] ??= galley.round(n));
+    } on Object catch (e) {
+      final why = _unread(e);
+      if (why == null) rethrow;
+      unread.add(UnreadRound(n, why));
+      continue;
+    }
+    final name = stored.feature?.name;
+    if (name == feature) return null;
+    if (name != null) pushedFor.add(name);
+  }
+  return FeatureAbsent(numbers.length, pushedFor, unread);
+}
+
+/// Why a round did not read, when [e] says it is damaged: null for anything else, such as a
+/// server that cannot be reached or a session that ran out, which says nothing of the round
+/// and is not to be listed as if it did.
+String? _unread(Object e) => switch (e) {
+  Refused(kind: RefusalKind.damaged, :final message) => message,
+  FormatException(:final message) => message,
+  RoundFileMissing(:final path) => 'it has no $path',
+  _ => null,
+};
 
 String _named(FileAt file) => file.url.isScheme('file') ? file.url.toFilePath() : '${file.url}';
 

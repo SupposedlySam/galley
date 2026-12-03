@@ -13,7 +13,15 @@ final class MemoryGalley implements Galley {
     this.damaged = const [],
     this.features = const {},
     this.given = const [],
+    this.numbers = const [1, 2],
+    this.unreadable = const {},
   });
+
+  /// The finished rounds, in order.
+  final List<int> numbers;
+
+  /// What reading each round named here throws.
+  final Map<int, Object> unreadable;
 
   final List<PlacedMark> placed;
 
@@ -31,18 +39,19 @@ final class MemoryGalley implements Galley {
   static final a = FrameKey({'screen': 'a'}), b = FrameKey({'screen': 'b'});
 
   @override
-  Future<List<int>> rounds() async => [1, 2];
+  Future<List<int>> rounds() async => numbers;
 
   @override
-  Future<StoredRound> round(int n) {
+  Future<StoredRound> round(int n) async {
     reads.update(n, (r) => r + 1, ifAbsent: () => 1);
+    if (unreadable[n] case final e?) return Future.error(e);
     final record = n == 2 ? frameRecord(a, tree: null) : frameRecord(b, tree: null);
     final files = {
       'index.json': RoundManifest(frames: ['records/0.json'], planned: 1).toJson(),
       'records/0.json': n == 2 ? (record.toJson()..['image'] = 'frames/a.png') : record.toJson(),
       if (features[n] case final f?) 'feature.json': f.toJson(),
     };
-    return StoredRound.read(MemoryRoundFiles(files));
+    return await StoredRound.read(MemoryRoundFiles(files));
   }
 
   @override
@@ -128,19 +137,32 @@ void main() {
       final waiting = await workItems(g, feature: 'checkout-v2');
       expect(ids(waiting), ['m1', 'm4'], reason: 'both raised on round 1; m3 on none known');
       expect(unknown(waiting), [('m3', why)]);
+      expect(waiting.ofOtherFeatures, 0, reason: 'm2 is answered, so not looked at');
       // m2, raised on round 2, which names no feature, is answered: with all it is looked at,
       // and is left out as not of this feature, not as unknown.
       final every = await workItems(g, all: true, feature: 'checkout-v2');
       expect(ids(every), ['m1', 'm4']);
       expect(unknown(every), [('m3', why)]);
+      expect(every.ofOtherFeatures, 1, reason: 'm2, raised on round 2');
       expect(every.toJson()['feature'], 'checkout-v2');
+      expect(every.toJson()['of_other_features'], 1);
       expect(every.toJson()['feature_unknown'], [
         {'id': 'm3', 'why': why},
       ]);
 
+      expect(every.featureAbsent, isNull);
+      expect(every.toJson().keys, contains('feature_unknown'));
+      expect(every.toJson().keys, isNot(contains('feature_absent')));
+
       final other = await workItems(g, all: true, feature: 'search');
       expect(ids(other), isEmpty);
       expect(unknown(other), [('m3', why)], reason: 'it may be of any feature');
+      expect(other.ofOtherFeatures, 3, reason: 'm1, m2 and m4: all four counted, none twice');
+      expect(other.featureAbsent?.toJson(), {
+        'rounds': 2,
+        'pushed_for': ['checkout-v2'],
+        'unread': <Object?>[],
+      });
 
       final unfiltered = await workItems(g, all: true);
       expect(ids(unfiltered), ['m1', 'm2', 'm3', 'm4']);
@@ -148,10 +170,122 @@ void main() {
       expect(unfiltered.toJson().keys, ['latest_round', 'items', 'damaged']);
     });
 
+    test('with a feature no round read was pushed for, says what each round was pushed for, '
+        'and which did not read', () async {
+      final g = MemoryGalley(
+        [placed(7, markOn('m1', MemoryGalley.a), raisedIn: 1)],
+        numbers: [1, 2, 3, 4, 5, 6, 7],
+        features: {
+          1: RoundFeature('checkout-v2'),
+          3: RoundFeature('search'),
+          5: RoundFeature('checkout-v2'),
+          7: RoundFeature('onboarding'),
+        },
+        unreadable: {
+          2: const Refused.damaged('round 2: records/0.json is not JSON'),
+          4: const FormatException('feature.json: name is blank'),
+          6: const RoundFileMissing('index.json'),
+        },
+      );
+      final w = await workItems(g, feature: 'checkout v2');
+      expect(w.items, isEmpty);
+      final absent = w.featureAbsent!;
+      expect(absent.rounds, 7);
+      // Each named once, in order, whichever rounds named it; round 2 names none.
+      expect(absent.pushedFor, ['checkout-v2', 'onboarding', 'search']);
+      expect(
+        [for (final u in absent.unread) (u.round, u.why)],
+        [
+          (6, 'it has no index.json'),
+          (4, 'feature.json: name is blank'),
+          (2, 'round 2: records/0.json is not JSON'),
+        ],
+      );
+      expect(w.toJson()['feature_absent'], {
+        'rounds': 7,
+        'pushed_for': ['checkout-v2', 'onboarding', 'search'],
+        'unread': [
+          {'round': 6, 'why': 'it has no index.json'},
+          {'round': 4, 'why': 'feature.json: name is blank'},
+          {'round': 2, 'why': 'round 2: records/0.json is not JSON'},
+        ],
+      });
+      expect(g.reads, {
+        for (final n in [1, 2, 3, 4, 5, 6, 7]) n: 1,
+      }, reason: 'each read once');
+
+      // A feature some round carries is found, newest first, and the reading stops there.
+      final seen = MemoryGalley(
+        [placed(7, markOn('m1', MemoryGalley.a), raisedIn: 1)],
+        numbers: [1, 2, 3, 4, 5, 6, 7],
+        features: {1: RoundFeature('checkout-v2'), 5: RoundFeature('search')},
+        unreadable: {6: const RoundFileMissing('index.json')},
+      );
+      final found = await workItems(seen, feature: 'search');
+      expect(found.items, isEmpty, reason: 'm1 was raised on round 1, of checkout-v2');
+      expect(found.featureAbsent, isNull);
+      expect(seen.reads, {1: 1, 7: 1, 6: 1, 5: 1});
+    });
+
+    test('with a feature, a round that cannot be reached for a reason not its own is not '
+        'listed as unread: the pull is refused', () async {
+      const away = Refused.environment('the server no longer takes this session: sign in again');
+      final g = MemoryGalley(const [], unreadable: {2: away});
+      await expectLater(
+        workItems(g, feature: 'search'),
+        throwsA(isA<Refused>().having((r) => r.message, 'message', away.message)),
+      );
+      for (final other in [
+        const Refused.missing('round 2 is gone'),
+        const Refused.conflict('round 2 is not finished'),
+        StateError('a bug'),
+      ]) {
+        await expectLater(
+          workItems(MemoryGalley(const [], unreadable: {2: other}), feature: 'search'),
+          throwsA(same(other)),
+        );
+      }
+    });
+
+    test('an absent feature is said with the rounds it was not found among', () async {
+      String said(int rounds, List<String> pushedFor, List<(int, String)> unread) => FeatureAbsent(
+        rounds,
+        pushedFor,
+        [for (final (n, why) in unread) UnreadRound(n, why)],
+      ).said('x');
+      expect(said(0, [], []), 'no round was pushed for feature "x": there are no rounds yet');
+      expect(said(2, [], []), 'no round was pushed for feature "x"; no round names a feature');
+      expect(
+        said(3, ['a', 'b'], []),
+        'no round was pushed for feature "x"; the rounds were pushed for a, b',
+      );
+      expect(
+        said(3, [], [(3, 'it has no index.json'), (1, 'bad')]),
+        'no round read was pushed for feature "x"; none read names a feature. 2 of the 3 rounds '
+        'did not read, and may have been: round 3, it has no index.json; round 1, bad',
+      );
+      expect(
+        said(3, ['a'], [(2, 'bad')]),
+        'no round read was pushed for feature "x"; those read were pushed for a. 1 of the 3 '
+        'rounds did not read, and may have been: round 2, bad',
+      );
+    });
+
     test('with a feature, reads each round a mark was raised on once', () async {
       final g = MemoryGalley(population(), features: {1: RoundFeature('checkout-v2')});
       await workItems(g, all: true, feature: 'checkout-v2');
       expect(g.reads, {1: 1, 2: 1}, reason: 'round 1 both raised m1 and m4 and placed m4');
+
+      // A round read for a mark that carries the feature settles that one was pushed for it:
+      // round 3, newer, read by nothing else, is not read to find out.
+      final newer = MemoryGalley(
+        population(),
+        numbers: [1, 2, 3],
+        features: {1: RoundFeature('checkout-v2')},
+      );
+      final w = await workItems(newer, feature: 'checkout-v2');
+      expect(w.featureAbsent, isNull);
+      expect(newer.reads, {1: 1, 2: 1});
     });
 
     test('names the image by the galley: a path for a file, the URL otherwise', () async {
