@@ -10,3 +10,21 @@
 /// pubspec at run time. A compiled server or bundle carries no pubspec, so it would answer
 /// "unknown" exactly where the answer is needed.
 const galleyVersion = '0.5.30';
+
+/// How a Galley server says which release it is: `GET /version`, answered
+/// `{"galley": "<version>"}`. Both servers answer it, the front door and `galley serve`, and
+/// `galley host` and `serve` read it to name a server already on their port, so the shape is
+/// written here once.
+abstract final class ReleaseSaid {
+  /// The path it is asked at.
+  static const path = '/version';
+
+  /// This release, as a server answers it.
+  static Map<String, Object?> get json => {'galley': galleyVersion};
+
+  /// The release [json] says, or null when it is not a Galley server's answer.
+  static String? of(Object? json) => switch (json) {
+    {'galley': final String version} => version,
+    _ => null,
+  };
+}

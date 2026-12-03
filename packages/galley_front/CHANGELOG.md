@@ -6,7 +6,7 @@ patch (DESIGN D8).
 
 ## 0.5.31
 
-- No change; released with 0.5.31.
+- `/version` is answered from `ReleaseSaid` (galley_core); what it says is unchanged.
 
 ## 0.5.30
 

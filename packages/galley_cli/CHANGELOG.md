@@ -12,6 +12,10 @@ patch (DESIGN D8).
   turn, switched from its bar, which keeps the screen's name (DESIGN D35).
 - "Show only the frames it touched" is no longer offered when the feature touched every frame
   of its round, as it would show the same (DESIGN D37).
+- `galley host` refuses a port another server holds before it builds or starts anything, and
+  says what holds it: a Galley with its release, or something that is not one. `galley serve`
+  says the same when it cannot listen, and answers `/version` as the front door does (DESIGN
+  D19).
 
 ## 0.5.30
 

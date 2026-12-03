@@ -10,6 +10,7 @@ import 'package:galley_server/galley_server.dart';
 import 'bundle.dart';
 import 'canvas.dart';
 import 'pinned.dart';
+import 'port_holder.dart';
 import 'galley_directory.dart';
 import 'galley_server.dart';
 import 'host.dart';
@@ -824,8 +825,10 @@ final class _Serve extends _GalleyCommand {
     try {
       server = await GalleyServer.start(local, port: port, canvas: canvas);
     } on SocketException catch (e) {
+      final holder = port == 0 ? null : await portHolder(port);
       throw Refused.environment(
-        'could not listen on port $port (${e.osError?.message ?? e.message})',
+        'could not listen on port $port (${e.osError?.message ?? e.message})'
+        '${holder == null ? '' : ': $holder'}',
       );
     }
     c.out.writeln('Serving ${galley.path} at ${server.url}  (Ctrl-C stops it)');

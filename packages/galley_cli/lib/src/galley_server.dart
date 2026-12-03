@@ -30,6 +30,9 @@ import 'local_galley.dart';
 /// GET  /api/verdicts                {"verdicts": [...]}, oldest first
 /// GET  /api/reviewers               {"reviewers": {"value": [alias...]} | {"unknown": "why"}}
 ///                                   (D36)
+/// GET  /version                    {"galley": "<version>"}, as the front door says it
+///                                   ([ReleaseSaid]): `galley host` and `serve` name a server
+///                                   already on their port by it
 /// GET  /<path>                      the canvas's files, when there is one (DESIGN D14)
 /// ```
 ///
@@ -109,6 +112,8 @@ final class GalleyServer {
       final segments = request.uri.pathSegments;
       if (segments.firstOrNull == 'api') {
         await _api(request, segments.sublist(1));
+      } else if (request.uri.path == ReleaseSaid.path && request.method == 'GET') {
+        _json(response, 200, ReleaseSaid.json);
       } else {
         await _static(request, segments);
       }

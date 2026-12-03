@@ -1162,6 +1162,36 @@ The judge also checks a file's SHA-256 against its manifest's. Before, a file ro
 under a hash its manifest did not list, and no reader could ever read it: the bytes are stored
 by the row's hash, and checked against the manifest's.
 
+### 0.5.31: a port another server holds is named
+`galley host` asks its port before anything starts (`portHolder`), and refuses one that is
+taken, saying what holds it: a Galley, with its release, or something that is not one.
+`galley serve`, which fails to listen there itself, adds the same words to its refusal. Both
+servers say their release at `/version` now, `galley serve` as the front door does, in one shape
+(`ReleaseSaid`, galley_core).
+
+Observed on the first adopter: a host stopped by killing its launcher left its server running,
+an older release on the port. The next `galley host` built, started zonai, and failed on zonai's
+words about another `zonai serve`, which named neither the port nor the server to stop. When
+zonai does start, it is worse, as the test without the check showed: the door's readiness is
+asked at the port, the server holding it answered, and `galley host` announced itself there
+before its own door died, then said the server "stopped by itself".
+
+- **Asked first:** the build takes minutes, and its cache and the data are made only once the
+  port is free.
+- **An unknown is not free:** a holder that takes the connection and says nothing, or a page,
+  is "something that is not a Galley server". Only a port that binds is free.
+- **Rejected:** "in use" alone, as the system says it, which does not say which of the person's
+  servers to stop; and holding the port open for the door, which a child process cannot be
+  handed here.
+- **Not seen:** a server that takes the port in the instant after it is asked. It fails to
+  listen, as before.
+
+Tested: `port_holder_test.dart` (a free port, a Galley, its release at another path, a page, a
+500 and a holder that says nothing), `host_test.dart` (refused with nothing built or made), and
+`galley_server_test.dart` (`serve` names another `serve` by its release, which it says at
+`/version`). Mutations caught (6): a free port taken, the status, a page read as a crash, the
+path, an unknown read as free, and the check left out of `host`.
+
 ### Not built, and open
 - A review on a hosted server. The `linux-x64` bundle of 0.4.0 runs on Fly (2026-11-29,
   docs/HOSTING.md): it starts, answers ready, serves the canvas, and limits sign-ins per client

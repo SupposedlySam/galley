@@ -247,6 +247,34 @@ void main() {
       expect(Directory('${tmp.path}/noweb').existsSync(), isFalse);
     });
 
+    test('refuses a port another Galley holds, naming its release, before starting anything '
+        '(the build, zonai, or its data)', () async {
+      final held = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => held.close(force: true));
+      held.listen((request) {
+        request.response.write(jsonEncode({'galley': '0.5.25'}));
+        request.response.close();
+      });
+      final out = StringBuffer(), err = StringBuffer();
+      final code = await runGalley([
+        'host',
+        '--port',
+        '${held.port}',
+        '--data',
+        '${tmp.path}/held',
+        '--web',
+        canvas(),
+      ], GalleyContext(out: out, err: err, environment: {'GALLEY_CACHE': '${tmp.path}/nocache'}));
+      expect(code, 1);
+      expect(
+        '$err',
+        'galley: port ${held.port} is taken: Galley 0.5.25 answers there: a `galley host` or '
+            'Galley server still running. Stop it, or give another --port (0 picks a free one)\n',
+      );
+      expect(Directory('${tmp.path}/held').existsSync(), isFalse);
+      expect(Directory('${tmp.path}/nocache').existsSync(), isFalse, reason: 'nothing built');
+    });
+
     test('refuses a port that is not one, before starting anything', () async {
       final err = StringBuffer();
       final code = await runGalley([

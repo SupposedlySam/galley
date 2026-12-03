@@ -182,7 +182,9 @@ blank.
 
 For reviewers who are not at the owner's machine, a galley lives on a Galley server: zonai,
 behind Galley's front door (DESIGN D15, D19). `galley host` runs one on this machine, writing sign-in codes to a directory rather than
-mailing them, and serves the canvas at its root (the pinned release's, or `--web <dir>`).
+mailing them, and serves the canvas at its root (the pinned release's, or `--web <dir>`). A
+port another server already holds is refused before anything starts, naming what holds it: a
+Galley server by its release, which both servers say at `/version`.
 `galley bundle <dir>` writes the same server out for a Linux host, set by its environment, with
 its codes mailed through your relay: [docs/HOSTING.md](docs/HOSTING.md) hosts it on Fly.io.
 

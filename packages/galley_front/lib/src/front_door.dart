@@ -1,4 +1,4 @@
-import 'package:galley_core/galley_core.dart' show galleyVersion;
+import 'package:galley_core/galley_core.dart' show ReleaseSaid, galleyVersion;
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
@@ -77,7 +77,7 @@ final class FrontDoor {
   /// read the same from the canvas a reviewer is sent, and the code is public.
   static final _version = Answer.json(
     200,
-    {'galley': galleyVersion},
+    ReleaseSaid.json,
     headers: {'cache-control': 'no-store'},
   );
 
@@ -110,7 +110,7 @@ final class FrontDoor {
     if (path.startsWith(_files)) return files.answer(request, path.substring(_files.length));
     if (path == '/files') return Answer.notFound;
     if (path == '/status') return request.method == 'GET' ? status.answer() : Answer.notFound;
-    if (path == '/version') return request.method == 'GET' ? _version : Answer.notFound;
+    if (path == ReleaseSaid.path) return request.method == 'GET' ? _version : Answer.notFound;
     if (path == _api || path.startsWith('$_api/')) return notServe;
     if (request.method == 'GET' || request.method == 'HEAD') return canvas.answer(request);
     return Answer.notFound;

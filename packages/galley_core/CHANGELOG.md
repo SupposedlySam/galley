@@ -6,7 +6,8 @@ patch (DESIGN D8).
 
 ## 0.5.31
 
-- No change; released with 0.5.31.
+- `ReleaseSaid`: how a Galley server says its release at `/version`, written once for
+  the front door, `galley serve`, and the CLI that reads it (DESIGN D19).
 
 ## 0.5.30
 

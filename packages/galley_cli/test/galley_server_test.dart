@@ -598,6 +598,13 @@ void main() {
     expect((await json('POST', '/api/reviewers', body: {})).$1, 405);
   });
 
+  test('it says its release as the front door says it, so a server on its port is named', () async {
+    final (code, body) = await json('GET', ReleaseSaid.path);
+    expect(code, 200);
+    expect(ReleaseSaid.of(body), galleyVersion);
+    expect((await json('POST', ReleaseSaid.path, body: {})).$1, isNot(200));
+  });
+
   test('a wrong method is 405, a wrong path 404', () async {
     expect((await json('DELETE', '/api/marks')).$1, 405);
     expect((await json('GET', '/api/marks/m1/events')).$1, 405);
@@ -649,7 +656,17 @@ void main() {
       1,
       reason: 'the port is taken',
     );
-    expect('$err', contains('could not listen on port ${server.url.port}'));
+    // The reason in brackets is the system's, or Dart's when the holder is this process.
+    expect(
+      '$err',
+      matches(
+        RegExp(
+          'could not listen on port ${server.url.port} \\(.+\\): '
+          'Galley ${RegExp.escape(galleyVersion)} answers there',
+        ),
+      ),
+      reason: 'another galley serve holds it, and says its release',
+    );
     expect(await runGalley(['--app', dir.path, 'serve', '--web', dir.path], context()), 1);
     expect('$err', contains('has no index.html'));
     expect(await runGalley(['--app', dir.path, 'serve', '--port', 'x'], context()), 64);

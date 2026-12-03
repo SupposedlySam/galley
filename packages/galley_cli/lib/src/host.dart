@@ -8,6 +8,7 @@ import 'package:galley_server/mail_sink.dart';
 
 import 'modes.dart';
 import 'pinned.dart';
+import 'port_holder.dart';
 import 'server_source.dart';
 
 // A Galley server on this machine (docs/DESIGN.md D19): galley_zonai served by the pinned
@@ -82,6 +83,15 @@ final class LocalServer {
     void Function(String line)? log,
     void Function(String line)? say,
   }) async {
+    // First: the build takes minutes, and a port another server holds answers the door's
+    // readiness in its place ([portHolder] says what was observed).
+    if (port != 0) {
+      if (await portHolder(port) case final holder?) {
+        throw Refused.environment(
+          'port $port is taken: $holder. Stop it, or give another --port (0 picks a free one)',
+        );
+      }
+    }
     final build = await GalleySource.resolve().build(cache, say: say);
 
     Directory(data).createSync(recursive: true);

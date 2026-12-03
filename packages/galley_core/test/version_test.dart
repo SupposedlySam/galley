@@ -29,4 +29,20 @@ void main() {
     };
     expect(versions, {for (final name in pubspecs.keys) name: galleyVersion});
   });
+
+  test('a server\'s release is read back as it is said, and nothing else is read as one', () {
+    expect(ReleaseSaid.of(ReleaseSaid.json), galleyVersion);
+    expect(ReleaseSaid.of({'galley': '0.5.25', 'more': 1}), '0.5.25');
+    expect(
+      [
+        null,
+        'galley',
+        <String, Object?>{},
+        {'version': '0.5.25'},
+        {'galley': 525},
+        ['0.5.25'],
+      ].map(ReleaseSaid.of),
+      everyElement(isNull),
+    );
+  });
 }
