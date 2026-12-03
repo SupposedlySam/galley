@@ -10,6 +10,8 @@ patch (DESIGN D8).
   every count; `--json` gives each frame it touched (`newest_feature`, DESIGN D37).
 - The canvas is pinned at 0.5.29. It reads what a feature touched through galley_core's
   `FeatureTouched`, the rule `galley status` uses; what it shows is unchanged.
+  The galley's owner is told, in the verdict bar, that they give no verdict, instead of being
+  offered *Approve* and *Ask for changes* that the server refuses (DESIGN D34).
 
 ## 0.5.28
 

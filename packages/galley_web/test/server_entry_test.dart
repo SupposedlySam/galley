@@ -14,12 +14,16 @@ import 'support.dart';
 const _rae = Session(userId: 'u-rae', email: 'rae@example.com', token: 't1');
 const _renewed = Session(userId: 'u-rae', email: 'rae@example.com', token: 't2');
 
-Member _member({bool revoked = false, String galley = 'g1'}) => Member(
+Member _member({
+  bool revoked = false,
+  String galley = 'g1',
+  MemberRole role = MemberRole.reviewer,
+}) => Member(
   id: 'm-$galley',
   galley: galley,
   user: 'u-rae',
   alias: 'Rae',
-  role: MemberRole.reviewer,
+  role: role,
   revoked: revoked,
 );
 
@@ -109,6 +113,22 @@ void main() {
   ServerEntry entryOf(SessionStore store) => ServerEntry(door, store, address);
 
   group('a new visit', () {
+    test('signs the galley\'s owner in as its owner, and a reviewer as not, so only a reviewer '
+        'is offered a verdict (DESIGN D34)', () async {
+      for (final role in MemberRole.values) {
+        door.standing_ = Joined(_member(role: role));
+        final entry = entryOf(MemorySessionStore());
+        await entry.start();
+        await entry.sendCode('rae@example.com');
+        await entry.signIn('246810');
+        expect(
+          (entry.step as Entered).canvas.signedIn?.owns,
+          role == MemberRole.owner,
+          reason: '$role',
+        );
+      }
+    });
+
     test('asks for an email, refuses one that is not, mails a code, and takes only the right '
         'one', () async {
       final store = MemorySessionStore();

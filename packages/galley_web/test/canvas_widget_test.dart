@@ -33,12 +33,16 @@ Future<CanvasModel> pumpCanvas(
   String reviewer = 'Owner',
   Size board = const Size(1600, 1000),
   PageAddress? address,
+  SignedIn? signedIn,
 }) async {
   tester.view
     ..physicalSize = Size(board.width, board.height + CanvasToolbar.height)
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final model = CanvasModel(api, reviewer: reviewer, now: () => DateTime.utc(2026, 11, 26));
+  DateTime now() => DateTime.utc(2026, 11, 26);
+  final model = signedIn == null
+      ? CanvasModel(api, reviewer: reviewer, now: now)
+      : CanvasModel.signedIn(api, signedIn, now: now);
   await tester.pumpWidget(
     GalleyCanvasApp(
       model: model,
@@ -1548,6 +1552,29 @@ void main() {
         (label('verdict changes_asked'), pressable('verdict changes_asked')),
         ('You asked for changes', false),
       );
+    });
+
+    testWidgets('the galley\'s owner is told they give no verdict, and offered none; a '
+        'reviewer signed in is offered both', (tester) async {
+      for (final owns in [true, false]) {
+        await tester.pumpWidget(const SizedBox());
+        await pumpCanvas(
+          tester,
+          apiOf(),
+          signedIn: SignedIn(email: 'a@example.com', alias: 'Ana', signOut: () {}, owns: owns),
+        );
+        final offered = [
+          for (final key in ['verdict approved', 'verdict changes_asked', 'verdict owner'])
+            if (find.byKey(ValueKey(key)).evaluate().isNotEmpty) key,
+        ];
+        expect(
+          offered,
+          owns ? ['verdict owner'] : ['verdict approved', 'verdict changes_asked'],
+          reason: owns ? 'the owner' : 'a reviewer',
+        );
+        // What was said of the round is shown to either.
+        expect(textOf(tester, 'verdict headline'), 'No verdict on round 1 yet');
+      }
     });
 
     testWidgets('another reviewer\'s verdict is not shown as the reviewer\'s own', (tester) async {

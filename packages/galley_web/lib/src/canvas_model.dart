@@ -752,14 +752,24 @@ final class SinceUnknown extends Since {
 
 /// The member a canvas on a server acts as, and how they sign out.
 final class SignedIn {
-  /// [alias], signed in as [email]; [signOut] ends the session on this browser.
-  const SignedIn({required this.email, required this.alias, required this.signOut});
+  /// [alias], signed in as [email], the galley's owner when [owns]; [signOut] ends the session
+  /// on this browser.
+  const SignedIn({
+    required this.email,
+    required this.alias,
+    required this.signOut,
+    this.owns = false,
+  });
 
   /// What they signed in with.
   final String email;
 
   /// What the galley signs their marks and events with.
   final String alias;
+
+  /// Whether they own the galley. An owner gives no verdict: a round is approved by its
+  /// reviewers (DESIGN D34), and the server refuses an owner's.
+  final bool owns;
 
   /// Forgets the session on this browser and goes back to signing in.
   final void Function() signOut;

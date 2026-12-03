@@ -2204,6 +2204,18 @@ check, the judge's role, stale and unfinished checks, the conflict mapping, the 
 galley's clock, the canvas re-reading after a verdict, a review read for a replaced round said,
 a review not read taken for none, the note kept on a refusal, and the headline's rule.
 
+### 0.5.29: the owner is told they give no verdict
+The canvas offered the galley's owner *Approve* and *Ask for changes*, and the server refused
+either with a 403 (`judge.dart`: only a reviewer of the galley gives a verdict). The first
+adopting team's owner met that refusal. The canvas now knows who signed in owns the galley
+(`SignedIn.owns`, from the member's role on entry) and says, in the bar, that they give no
+verdict and that its reviewers approve the round or ask for changes. Hiding the two actions
+without a word was rejected: the owner would look for them and not know why they were gone.
+On `galley serve` everyone is a reviewer, as before. Proved by `canvas_widget_test.dart` (the
+owner offered neither action and told why, a reviewer both) and `server_entry_test.dart` (each
+role signs in owning or not); mutations caught (2): the bar's rule, and the role not passed on
+entry.
+
 ### Not done
 - **A reviewer is whoever names themselves on `galley serve`.** That is the same trust as a
   mark there: one machine, its owner's.

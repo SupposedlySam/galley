@@ -131,8 +131,23 @@ class _VerdictBarState extends State<VerdictBar> {
   /// The choice the reviewer's newest verdict on the round made is shown as given, with a tick,
   /// and cannot be pressed: pressable, it read as not yet given (observed on 0.5.25). The other
   /// stays, as a reviewer may change their mind, and nothing is replaced (D34).
+  ///
+  /// The galley's owner is offered neither, and told why: the server refuses an owner's verdict,
+  /// so the two buttons offered them only a refusal (observed on the first adopter, signed in
+  /// as its owner). Rejected: hiding the bar's actions without a word, which reads as the
+  /// verdicts not having loaded.
   List<Widget> _actions(Approvals approvals, ThemeData theme, TextStyle? quiet) {
     final n = widget.shown.n;
+    if (widget.model.signedIn?.owns ?? false) {
+      return [
+        Text(
+          key: const ValueKey('verdict owner'),
+          'You own this galley, so you give no verdict: its reviewers approve round $n or ask '
+          'for changes.',
+          style: quiet,
+        ),
+      ];
+    }
     if (widget.model.reviewer.isEmpty) {
       return [
         Text(

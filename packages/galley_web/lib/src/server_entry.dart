@@ -398,7 +398,12 @@ final class ServerEntry extends ChangeNotifier {
       Joined(:final member) => Entered(
         CanvasModel.signedIn(
           door.galley(() => _current(session), galley),
-          SignedIn(email: session.email, alias: member.alias, signOut: signOut),
+          SignedIn(
+            email: session.email,
+            alias: member.alias,
+            signOut: signOut,
+            owns: member.role == MemberRole.owner,
+          ),
           now: now,
         ),
       ),
