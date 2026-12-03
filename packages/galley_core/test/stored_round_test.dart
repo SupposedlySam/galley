@@ -24,7 +24,11 @@ final class _Files implements RoundFiles {
   }
 }
 
-Map<String, Object?> _round({bool withProvenance = true, bool withMenuTree = true}) => {
+Map<String, Object?> _round({
+  bool withProvenance = true,
+  bool withMenuTree = true,
+  RoundFeature? feature,
+}) => {
   'index.json': RoundManifest(
     frames: ['records/home.json', 'records/menu.json'],
     planned: 3,
@@ -36,6 +40,7 @@ Map<String, Object?> _round({bool withProvenance = true, bool withMenuTree = tru
       flutter: const Known('3.50.0'),
       at: DateTime.utc(2026, 11, 26),
     ).toJson(),
+  if (feature != null) 'feature.json': feature.toJson(),
   'records/home.json': frameRecord(_home, tree: 'trees/home.json').toJson(),
   'records/menu.json': frameRecord(_menu, tree: 'trees/menu.json').toJson(),
   'trees/home.json': withBuy(buyRect).toJson(),
@@ -60,6 +65,27 @@ void main() {
       final stored = await StoredRound.read(_Files(_round(withProvenance: false)));
       expect((stored.provenance as Unrecorded).reason, contains('before 0.3.2'));
       expect(stored.frames, hasLength(2));
+    });
+
+    test('reads the feature it was pushed for, and none when it names none', () async {
+      final feature = RoundFeature('checkout-v2', pr: '#12');
+      final files = _Files(_round(feature: feature));
+      expect((await StoredRound.read(files)).feature, feature);
+      expect(files.read, contains('feature.json'));
+
+      // Every round before 0.5.24, and every one pushed without --feature.
+      expect((await StoredRound.read(_Files(_round()))).feature, isNull);
+    });
+
+    test('a feature.json that does not read is refused, never taken for none', () async {
+      await expectLater(
+        StoredRound.read(_Files(_round()..['feature.json'] = {'pr': '#12'})),
+        throwsFormatException,
+      );
+      await expectLater(
+        StoredRound.read(_Files(_round()..['feature.json'] = _notJson)),
+        throwsFormatException,
+      );
     });
 
     test('a missing tree leaves its frame treeless, so its marks are Unplaced', () async {

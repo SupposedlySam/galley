@@ -7,6 +7,7 @@ export 'src/below.dart';
 export 'src/changes.dart';
 export 'src/commit.dart';
 export 'src/device.dart';
+export 'src/feature.dart';
 export 'src/frame_key.dart';
 export 'src/frame_tree.dart';
 export 'src/galley.dart';

@@ -1,4 +1,5 @@
 import 'frame_tree.dart';
+import 'feature.dart';
 import 'provenance.dart';
 import 'record.dart';
 import 'round.dart';
@@ -42,13 +43,15 @@ final class RoundFileMissing implements Exception {
 
 /// A round as stored: where it came from, its index, and its frames, read once.
 final class StoredRound {
-  StoredRound._(this.provenance, this.manifest, this.frames);
+  StoredRound._(this.provenance, this.feature, this.manifest, this.frames);
 
   /// Reads `round.json`, `index.json`, every record the index lists, and each record's tree.
   ///
   /// - A round with no `index.json` did not finish, and is refused.
   /// - A round with no `round.json` was packed before 0.3.2: its [provenance] is [Unrecorded],
   ///   and it is still read.
+  /// - A round with no `feature.json` names no feature: its [feature] is null. One that does
+  ///   not read is refused, so a damaged file is not taken for a round that named none.
   /// - A record that is missing or malformed is refused. Carrying a round without it would
   ///   retire the marks on a frame that is in the round.
   /// - A tree that is missing leaves the frame with no tree, so its marks are Unplaced, not
@@ -61,6 +64,12 @@ final class StoredRound {
       provenance = Known(RoundProvenance.fromJson(await files.json(_provenance), _provenance));
     } on RoundFileMissing {
       provenance = Unrecorded('the round has no $_provenance: it was packed before 0.3.2');
+    }
+    RoundFeature? feature;
+    try {
+      feature = RoundFeature.fromJson(await files.json(_feature), _feature);
+    } on RoundFileMissing {
+      feature = null;
     }
     final frames = <RoundFrame>[];
     for (final path in manifest.frames) {
@@ -76,11 +85,17 @@ final class StoredRound {
       }
       frames.add(RoundFrame(record, tree == null ? null : FrameTree.fromJson(tree, treePath!)));
     }
-    return StoredRound._(provenance, manifest, List.unmodifiable(frames));
+    return StoredRound._(provenance, feature, manifest, List.unmodifiable(frames));
   }
 
   /// Where the round came from, or why that is not known.
   final Recorded<RoundProvenance> provenance;
+
+  /// The feature it was pushed for (DESIGN D33), or null when whoever pushed it named none.
+  ///
+  /// Null is a fact here, not an unknown: naming a feature is the pusher's choice, and a round
+  /// pushed without `--feature` and a round pushed before 0.5.24 both named none.
+  final RoundFeature? feature;
 
   /// Its `index.json`.
   final RoundManifest manifest;
@@ -93,4 +108,5 @@ final class StoredRound {
 
   static const _index = 'index.json';
   static const _provenance = 'round.json';
+  static const _feature = 'feature.json';
 }

@@ -128,12 +128,14 @@ class _Tabs extends StatelessWidget {
   }
 }
 
-/// The round shown, and how many comments it lists: those that do not read counted apart, so
-/// the count of comments is never read as all of them.
+/// The round shown, the feature it was pushed for (DESIGN D33), and how many comments it
+/// lists: those that do not read counted apart, so the count of comments is never read as all
+/// of them.
 String roundSummary(Shown shown) {
   String n(int count, String one, String many) => '$count ${count == 1 ? one : many}';
   return [
     'Round ${shown.n}',
+    if (shown.round.feature case final f?) '$f',
     n(shown.round.frames.length, 'frame', 'frames'),
     n(shown.marks.length, 'comment', 'comments'),
     if (shown.damaged.isNotEmpty) n(shown.damaged.length, 'that does not read', 'that do not read'),

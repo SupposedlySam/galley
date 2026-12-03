@@ -7,9 +7,17 @@ import 'trees.dart';
 /// A galley held in memory: two rounds, where round 2's frame `a` has an image and round 1's
 /// frame `b` has none, and the marks given, each placed in the round given (null: none).
 final class MemoryGalley implements Galley {
-  MemoryGalley(this.placed, {this.base = 'file:///g/rounds', this.damaged = const []});
+  MemoryGalley(
+    this.placed, {
+    this.base = 'file:///g/rounds',
+    this.damaged = const [],
+    this.features = const {},
+  });
 
   final List<PlacedMark> placed;
+
+  /// The feature each round was pushed for; a round not named here names none.
+  final Map<int, RoundFeature> features;
   final List<DamagedMark> damaged;
   final String base;
 
@@ -28,6 +36,7 @@ final class MemoryGalley implements Galley {
     final files = {
       'index.json': RoundManifest(frames: ['records/0.json'], planned: 1).toJson(),
       'records/0.json': n == 2 ? (record.toJson()..['image'] = 'frames/a.png') : record.toJson(),
+      if (features[n] case final f?) 'feature.json': f.toJson(),
     };
     return StoredRound.read(MemoryRoundFiles(files));
   }
@@ -90,6 +99,44 @@ void main() {
         [for (final i in (await workItems(g, all: true)).items) i['id']],
         ['m1', 'm2', 'm3', 'm4'],
       );
+    });
+
+    test('with a feature, lists only the marks raised on its rounds, and names those raised on '
+        'a round no galley recorded (DESIGN D33)', () async {
+      final g = MemoryGalley(population(), features: {1: RoundFeature('checkout-v2')});
+      List<Object?> ids(WorkItems w) => [for (final i in w.items) i['id']];
+      List<(String, String)> unknown(WorkItems w) => [
+        for (final u in w.featureUnknown) (u.id, u.why),
+      ];
+      const why = 'the round it was raised on is not recorded';
+
+      final waiting = await workItems(g, feature: 'checkout-v2');
+      expect(ids(waiting), ['m1', 'm4'], reason: 'both raised on round 1; m3 on none known');
+      expect(unknown(waiting), [('m3', why)]);
+      // m2, raised on round 2, which names no feature, is answered: with all it is looked at,
+      // and is left out as not of this feature, not as unknown.
+      final every = await workItems(g, all: true, feature: 'checkout-v2');
+      expect(ids(every), ['m1', 'm4']);
+      expect(unknown(every), [('m3', why)]);
+      expect(every.toJson()['feature'], 'checkout-v2');
+      expect(every.toJson()['feature_unknown'], [
+        {'id': 'm3', 'why': why},
+      ]);
+
+      final other = await workItems(g, all: true, feature: 'search');
+      expect(ids(other), isEmpty);
+      expect(unknown(other), [('m3', why)], reason: 'it may be of any feature');
+
+      final unfiltered = await workItems(g, all: true);
+      expect(ids(unfiltered), ['m1', 'm2', 'm3', 'm4']);
+      expect(unfiltered.featureUnknown, isEmpty);
+      expect(unfiltered.toJson().keys, ['latest_round', 'items', 'damaged']);
+    });
+
+    test('with a feature, reads each round a mark was raised on once', () async {
+      final g = MemoryGalley(population(), features: {1: RoundFeature('checkout-v2')});
+      await workItems(g, all: true, feature: 'checkout-v2');
+      expect(g.reads, {1: 1, 2: 1}, reason: 'round 1 both raised m1 and m4 and placed m4');
     });
 
     test('names the image by the galley: a path for a file, the URL otherwise', () async {

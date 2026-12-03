@@ -334,7 +334,7 @@ void main() {
         throw const Refused.environment('the connection dropped');
       }
     };
-    expect(await owner.run(['push']), 1);
+    expect(await owner.run(['push', '--feature', 'checkout-v2', '--pr', '#12']), 1);
     expect('${owner.err}', contains('dropped'));
     expect('${owner.err}', contains('kept in ${owner.app}/.galley/push'));
     expect('${owner.err}', contains('--resume'));
@@ -345,9 +345,12 @@ void main() {
     expect(await owner.run(['push']), 1);
     expect('${owner.err}', contains('a push stopped'));
     expect(rendering.renders, 1, reason: 'refused before rendering again');
+    expect(await owner.run(['push', '--resume', '--feature', 'search']), 64);
+    expect('${owner.err}', contains('a resumed push sends the feature its render was named for'));
     expect(await owner.run(['push', '--resume']), 0, reason: '${owner.err}');
     expect(rendering.renders, 1);
     expect('${owner.out}', contains('Round 1, which an earlier push began,'));
+    expect('${owner.out}', contains('Feature: checkout-v2 (PR #12).'), reason: 'as kept');
     expect(server.rounds.map((r) => (r.number, r.finished)), [(1, true)]);
     expect(
       server.writes.values.fold(0, (a, b) => a + b),
@@ -357,6 +360,14 @@ void main() {
     expect(Directory('${owner.app}/.galley/push').existsSync(), isFalse);
     expect(await owner.run(['push', '--resume']), 1);
     expect('${owner.err}', contains('no render kept'));
+
+    // The server reads the feature from the round as pushed.
+    expect(await owner.run(['mark', '--frame', '$drawn', '--at', '20,20', '--note', 'x']), 0);
+    expect(await owner.run(['pull', '--json', '--feature', 'checkout-v2']), 0);
+    final of = jsonDecode('${owner.out}') as Map;
+    expect((of['items'] as List).length, 1, reason: '${owner.out}');
+    expect(await owner.run(['pull', '--json', '--feature', 'search']), 0);
+    expect((jsonDecode('${owner.out}') as Map)['items'], isEmpty);
   });
 
   test('a command on a server that no longer takes the session says to sign in again, and '

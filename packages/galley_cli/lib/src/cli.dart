@@ -222,6 +222,45 @@ abstract class _GalleyCommand extends Command<int> {
 
   String? get note => _args.option('note');
 
+  static const _featureLinks = ['pr', 'ticket', 'branch'];
+
+  /// `--feature` and its links, for a command that renders a round (DESIGN D33).
+  void addFeature() {
+    argParser
+      ..addOption(
+        'feature',
+        help: 'The feature the round is for: the same name on each of its rounds.',
+        valueHelp: 'name',
+      )
+      ..addOption('pr', help: 'The feature\'s pull request, as a URL or #12.', valueHelp: 'link')
+      ..addOption('ticket', help: 'The feature\'s ticket, such as SHOP-88.', valueHelp: 'key')
+      ..addOption('branch', help: 'The branch the feature is built on.', valueHelp: 'name');
+  }
+
+  /// The feature `--feature` names, with its links; null when none is named.
+  ///
+  /// Asked before rendering, which takes minutes, so a mistyped option costs nothing. A link
+  /// without a name is refused rather than kept: it would name no feature, and the round would
+  /// quietly record less than it was given.
+  RoundFeature? get feature {
+    final links = {for (final k in _featureLinks) k: ?_args.option(k)};
+    final name = _args.option('feature');
+    if (name == null) {
+      if (links.keys.firstOrNull case final k?) {
+        throw UsageException('--$k names a link of a feature: give --feature too', usage);
+      }
+      return null;
+    }
+    try {
+      return RoundFeature(name, pr: links['pr'], ticket: links['ticket'], branch: links['branch']);
+    } on ArgumentError catch (e) {
+      throw UsageException('--${e.name == 'name' ? 'feature' : e.name} ${e.message}', usage);
+    }
+  }
+
+  /// Whether `--feature` or one of its links was given.
+  bool get featureGiven => ['feature', ..._featureLinks].any((k) => _args.option(k) != null);
+
   LocalGalley get local => LocalGalley(galley, repository: app, now: c.now, newId: c.newId);
 
   /// The one positional argument: a mark's id.
@@ -281,6 +320,7 @@ final class _Pack extends _GalleyCommand {
         defaultsTo: 'flutter',
         help: 'The flutter executable (one path, not a command).',
       );
+    addFeature();
   }
 
   @override
@@ -299,6 +339,7 @@ final class _Pack extends _GalleyCommand {
         'this galley is linked to ${l.url}: `galley push` renders a round and pushes it there',
       );
     }
+    final named = feature;
     final g = galley;
     final n = g.nextRound();
     final exit = await c
@@ -315,6 +356,7 @@ final class _Pack extends _GalleyCommand {
         'What it did write is kept in ${g.roundPath(n)}.',
       );
     }
+    if (named != null) GalleyDirectory.writeFeature(g.roundPath(n), named);
     final stored = await g.readRound(n);
     final last = g.lastPlaced();
     final carried = stored.round.carryAll([
@@ -323,12 +365,12 @@ final class _Pack extends _GalleyCommand {
     g.savePlacements(n, Placements(carried));
 
     final errors = stored.frames.where((f) => f.record.status == FrameStatus.error).length;
-    c.out
-      ..writeln(
-        'Round $n: ${stored.frames.length} of ${stored.manifest.planned} planned frames, '
-        '$errors errors. ${_provenance(stored.provenance)}',
-      )
-      ..writeln(_placementCounts(carried));
+    c.out.writeln(
+      'Round $n: ${stored.frames.length} of ${stored.manifest.planned} planned frames, '
+      '$errors errors. ${_provenance(stored.provenance)}',
+    );
+    if (_featureLine(stored) case final line?) c.out.writeln(line);
+    c.out.writeln(_placementCounts(carried));
     for (final p in carried) {
       c.out.writeln('  ${p.mark.id}  ${p.placement.name}  ${p.frame}');
     }
@@ -352,6 +394,12 @@ final class _Pack extends _GalleyCommand {
       : 'The galley test exited $exit, and no frame is an error: a test failed that the round '
             'does not record, such as its setup or teardown. The test\'s output above says '
             'which. The round is $done as it was recorded.';
+
+  /// The feature [stored] was rendered for, as a line; null when it names none.
+  static String? _featureLine(StoredRound stored) => switch (stored.feature) {
+    final f? => 'Feature: $f.',
+    null => null,
+  };
 
   static String _provenance(Recorded<RoundProvenance> recorded) => switch (recorded) {
     Unrecorded(:final reason) => 'Provenance unknown: $reason.',
@@ -427,7 +475,12 @@ final class _Pull extends _GalleyCommand {
   _Pull(super.c) {
     argParser
       ..addFlag('json', help: 'One JSON document, for an agent.')
-      ..addFlag('all', help: 'Every mark, not only those waiting on an answer.');
+      ..addFlag('all', help: 'Every mark, not only those waiting on an answer.')
+      ..addOption(
+        'feature',
+        help: 'Only the marks raised on a round of this feature.',
+        valueHelp: 'name',
+      );
   }
 
   @override
@@ -440,14 +493,20 @@ final class _Pull extends _GalleyCommand {
   Future<int> run() async {
     final (galley: target, by: _) = await acting(needsBy: false);
     final all = _args.flag('all');
-    final work = await workItems(target, all: all);
+    final feature = _args.option('feature')?.trim();
+    final work = await workItems(target, all: all, feature: feature);
     if (_args.flag('json')) {
       c.out.writeln(const JsonEncoder.withIndent('  ').convert(work.toJson()));
       return 0;
     }
-    final WorkItems(:items, :damaged) = work;
-    if (items.isEmpty && damaged.isEmpty) {
-      c.out.writeln(all ? 'No marks.' : 'Nothing is waiting on an answer.');
+    final WorkItems(:items, :damaged, :featureUnknown) = work;
+    if (items.isEmpty && damaged.isEmpty && featureUnknown.isEmpty) {
+      c.out.writeln(switch ((all, feature)) {
+        (true, null) => 'No marks.',
+        (false, null) => 'Nothing is waiting on an answer.',
+        (true, final f?) => 'No mark is of feature $f.',
+        (false, final f?) => 'No mark of feature $f is waiting on an answer.',
+      });
       return 0;
     }
     for (final i in items) {
@@ -462,6 +521,9 @@ final class _Pull extends _GalleyCommand {
     // Whatever its status: a mark that does not read has no status anyone knows.
     for (final d in damaged) {
       c.out.writeln('${d.id}  does not read: ${d.why}');
+    }
+    for (final u in featureUnknown) {
+      c.out.writeln('${u.id}  may be of feature $feature: ${u.why}');
     }
     return 0;
   }

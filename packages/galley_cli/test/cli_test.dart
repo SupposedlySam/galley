@@ -148,6 +148,7 @@ void main() {
   setUp(() {
     dir = Directory.systemTemp.createTempSync('galley_cli_');
     fake = _App();
+    renderedWith = null;
     out = StringBuffer();
     err = StringBuffer();
     ids = 0;
@@ -513,6 +514,62 @@ void main() {
     expect(await galley(['tried', '--json']), 0, reason: '$err');
     expect((jsonDecode('$out') as JsonMap)['tries'], [for (final t in kept) t.toJson()]);
   });
+
+  test('a round names the feature it was packed for, and pull --feature lists the marks raised '
+      'on its rounds alone (DESIGN D33)', () async {
+    expect(
+      await galley(['pack', '--feature', 'checkout-v2', '--pr', '#12', '--branch', 'feat/co']),
+      0,
+      reason: '$err',
+    );
+    expect('$out', contains('Feature: checkout-v2 (PR #12, branch feat/co).'));
+    expect(jsonDecode(File('${store().roundPath(1)}/feature.json').readAsStringSync()), {
+      'name': 'checkout-v2',
+      'pr': '#12',
+      'branch': 'feat/co',
+    });
+    await galley(['mark', '--frame', '$_home', '--node', '0', '--note', 'a', '--by', 'r']);
+
+    expect(await galley(['pack']), 0, reason: '$err');
+    expect('$out', contains('Round 2:'), reason: 'the population looked at');
+    expect('$out', isNot(contains('Feature:')));
+    expect((await store().readRound(2)).feature, isNull);
+    await galley(['mark', '--frame', '$_home', '--node', '0', '--note', 'b', '--by', 'r']);
+
+    final of = await pull(['--feature', 'checkout-v2']);
+    expect(placed(of), ['m1 exact'], reason: 'm2 was raised on round 2, which names none');
+    expect(of['feature'], 'checkout-v2');
+    expect(of['feature_unknown'], isEmpty);
+    expect(placed(await pull()), ['m1 exact', 'm2 raised']);
+
+    expect(await galley(['pull', '--feature', 'checkout-v2']), 0, reason: '$err');
+    expect('$out', allOf(contains('m1  open'), isNot(contains('m2'))));
+    expect(await galley(['pull', '--feature', 'search']), 0, reason: '$err');
+    expect('$out', 'No mark of feature search is waiting on an answer.\n');
+
+    // A mark file written by hand is placed by no round, so none says where it was raised: it
+    // is named, not dropped.
+    File('${store().path}/marks/m9.json')
+        .writeAsStringSync(jsonEncode(store().mark('m2')!.toJson()..['id'] = 'm9'));
+    expect(await galley(['pull', '--feature', 'search']), 0, reason: '$err');
+    expect('$out', 'm9  may be of feature search: the round it was raised on is not recorded\n');
+  });
+
+  test(
+    'a feature\'s links without its name, or a blank one, are refused before rendering',
+    () async {
+      for (final (args, says) in [
+        (['--pr', '#12'], '--pr names a link of a feature: give --feature too'),
+        (['--feature', 'checkout-v2', '--ticket', ' '], '--ticket is blank'),
+        (['--feature', 'two\nlines'], '--feature is more than one line'),
+      ]) {
+        expect(await galley(['pack', ...args]), 64, reason: '$args');
+        expect('$err', contains(says));
+        expect(renderedWith, isNull, reason: 'refused before the galley test ran');
+      }
+      expect(store().nextRound(), 1);
+    },
+  );
 
   test('what is refused, and how', () async {
     expect(await galley(['pull']), 0);

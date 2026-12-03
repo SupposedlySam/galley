@@ -122,6 +122,11 @@ final class GalleyDirectory {
     }
   }
 
+  /// Writes [feature] as the `feature.json` of the round rendered at [dir] (DESIGN D33): after
+  /// the packer has run, so a round is named by the CLI whatever the packer's version.
+  static void writeFeature(String dir, RoundFeature feature) =>
+      _write('$dir/feature.json', feature.toJson());
+
   /// Where every mark is in round [n], or null when it was never carried (it has no
   /// `placements.json`).
   Placements? placements(int n) {

@@ -1104,6 +1104,15 @@ void main() {
     });
   });
 
+  testWidgets('the round summary names the feature its round was pushed for (DESIGN D33)', (
+    tester,
+  ) async {
+    final api = apiOf([buttonMark('b', _home)]);
+    api.files['feature.json'] = RoundFeature('checkout-v2', pr: '#12').toJson();
+    await pumpCanvas(tester, api, reviewer: 'Tester');
+    expect(find.text('Round 1 · checkout-v2 (PR #12) · 4 frames · 1 comment'), findsOneWidget);
+  });
+
   group('cropAround', () {
     const frame = (width: 400.0, height: 800.0);
     List<double> of(LogicalRect r) => [r.left, r.top, r.width, r.height];

@@ -235,6 +235,7 @@ final class _Push extends _LinkedCommand {
         negatable: false,
         help: 'Push the render a push that stopped kept, rather than rendering again.',
       );
+    addFeature();
   }
 
   @override
@@ -260,8 +261,18 @@ final class _Push extends _LinkedCommand {
     // The galley test's exit, when this push rendered the round; a resumed push did not.
     int? exit;
     if (_args.flag('resume')) {
+      // Rejected: naming it again here. The push may have begun on the server, with the
+      // manifest that lists the feature it was rendered for, and a resume finishes that push.
+      if (featureGiven) {
+        throw UsageException(
+          'a resumed push sends the feature its render was named for: leave out --feature and '
+          'its links',
+          usage,
+        );
+      }
       if (!rendered) throw Refused.missing('there is no render kept in ${pending.path} to push');
     } else {
+      final named = feature;
       if (rendered) {
         throw Refused.conflict(
           'a push stopped, and its render is kept in ${pending.path}. `galley push --resume` '
@@ -289,6 +300,7 @@ final class _Push extends _LinkedCommand {
           'What it did write is in ${pending.path}, and the next push replaces it.',
         );
       }
+      if (named != null) GalleyDirectory.writeFeature(pending.path, named);
     }
 
     final stored = await GalleyDirectory.readRendered(pending.path, 'the render');
@@ -307,13 +319,13 @@ final class _Push extends _LinkedCommand {
     pending.deleteSync(recursive: true);
 
     final errors = stored.frames.where((f) => f.record.status == FrameStatus.error).length;
-    c.out
-      ..writeln(
-        'Round ${pushed.number}${pushed.resumed ? ', which an earlier push began,' : ''}: '
-        '${stored.frames.length} of ${stored.manifest.planned} planned frames, $errors errors. '
-        '${_Pack._provenance(stored.provenance)}',
-      )
-      ..writeln(_Pack._placementCounts(pushed.carried));
+    c.out.writeln(
+      'Round ${pushed.number}${pushed.resumed ? ', which an earlier push began,' : ''}: '
+      '${stored.frames.length} of ${stored.manifest.planned} planned frames, $errors errors. '
+      '${_Pack._provenance(stored.provenance)}',
+    );
+    if (_Pack._featureLine(stored) case final line?) c.out.writeln(line);
+    c.out.writeln(_Pack._placementCounts(pushed.carried));
     for (final p in pushed.carried) {
       c.out.writeln('  ${p.mark.id}  ${p.placement.name}  ${p.frame}');
     }

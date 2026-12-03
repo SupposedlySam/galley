@@ -2088,3 +2088,55 @@ carried exact. The cause was the server's, and so was the cost.
 - **The race is not reproduced served.** The memory server models the 409, and ZonaiStore reads
   a 409 as a conflict (`zonai_refusals.dart`), but no served test lands a request under a push's
   list.
+
+## D33 · A round names the feature it was pushed for (2026-12-03)
+
+A team that ships a feature at a time reviews a feature at a time: its rounds, the marks raised
+on them, and the pull request and ticket where its work is tracked. Until now a round said only
+its number and its commit, so the owner sorted the marks by memory.
+
+- **`--feature` on `pack` and `push`, with `--pr`, `--ticket` and `--branch`.** The CLI writes
+  them as the round's `feature.json` (`RoundFeature`), beside `round.json`, once the galley test
+  has finished, and a push sends it with the round's other files. The server takes it as it
+  takes any file the manifest lists, so naming a round needs no server change.
+  - Rejected: putting it in `round.json`. That file holds what the packer read for itself
+    (D11), and is written by the app's pinned `galley` package; a feature is what a person
+    said, and an app on an older package can name its rounds too. Rejected: passing it to the
+    packer as a `--dart-define`, for the same reason.
+  - A link is kept as given, a URL or `#12` or `SHOP-88`. Rejected: requiring URLs. Galley
+    cannot tell a tracker's key from a typo either way, and a key is what a team says aloud.
+  - A link without `--feature`, a blank value, or one of more than one line is refused before
+    the galley test runs, which takes minutes. A blank is refused rather than dropped: a script
+    that passed an empty variable has a bug, and the round should not record less than it was
+    given.
+  - `push --resume` refuses `--feature`. The push may have begun on the server, with the
+    manifest that lists the feature the render was named for, and a resume finishes that push.
+- **A round with no `feature.json` names no feature.** That is a fact, not an unknown: naming
+  one is the pusher's choice, and every round before 0.5.24 named none. A `feature.json` that
+  does not read is refused, never taken for none (`StoredRound.read`).
+- **`pull --feature <name>` lists the marks raised on a round of that feature**
+  (`workItems(feature:)`, shared by every galley). A mark belongs to the feature whose round
+  the reviewer was looking at when they raised it, wherever it has been carried since.
+  Rejected: the feature of the round it was last placed in, which would move every open mark to
+  whichever feature was pushed last. A mark whose round of raising is not recorded (a mark
+  file written by hand) may be of any feature: it is listed apart, in `feature_unknown` and as
+  "may be of feature", never dropped unseen.
+- **The canvas names the feature** in the round summary: `Round 3 · checkout-v2 (PR #12) · …`.
+
+Tested: `feature_test.dart` and `stored_round_test.dart` in the core; `workItems` filtered by a
+feature, with the population and the mark it cannot place (`galley_test.dart`); `pack`, `pull`
+and their refusals (`cli_test.dart`); a push that stops and is resumed with its feature, read
+back from the server by `pull --feature` (`linked_test.dart`); and the summary
+(`canvas_widget_test.dart`). Mutations caught: the filter that keeps every mark, the unknown
+mark kept or not listed, the JSON without the feature, the CLI writing no `feature.json` from
+`pack` or from `push`, a resume that takes `--feature`, a link without a name taken, `pull`
+ignoring `--feature`, and the "may be of feature" line left out.
+
+### Not done
+- **The links are text.** The canvas shows `PR #12` and does not link it: a key names no URL
+  until a galley knows its tracker.
+- **A feature no round names is not told from a typo.** `pull --feature serch` says no mark of
+  it is waiting. Listing a galley's features would read every round's `feature.json`.
+- **Approval per round** (whether a round's frames are signed off) and **the feature's own
+  view** (its rounds, compared with the last approved one, by D29's pixels) build on this, and
+  are not built yet.

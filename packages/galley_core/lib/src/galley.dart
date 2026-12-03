@@ -233,8 +233,15 @@ PlacedMark placedNow(PlacedMark last) {
 /// What `pull --json` prints and `galley serve` sends: the latest round, the marks as work
 /// items, and the marks that do not read.
 final class WorkItems {
-  /// The work of a galley whose newest finished round is [latestRound].
-  const WorkItems(this.latestRound, this.items, this.damaged);
+  /// The work of a galley whose newest finished round is [latestRound]; of [feature] alone
+  /// when one is named, with the marks [featureUnknown] that could not be told to be of it.
+  const WorkItems(
+    this.latestRound,
+    this.items,
+    this.damaged, {
+    this.feature,
+    this.featureUnknown = const [],
+  });
 
   /// The newest finished round, or null before the first.
   final int? latestRound;
@@ -246,12 +253,40 @@ final class WorkItems {
   /// [items] is told a mark is missing from them rather than shown fewer.
   final List<DamagedMark> damaged;
 
-  /// `{"latest_round", "items", "damaged"}`; with every mark, what [GalleyMarks.fromJson] reads.
+  /// The feature [items] were asked for (DESIGN D33), or null when they were not filtered.
+  final String? feature;
+
+  /// The marks a [feature] would have filtered that are left out because the round they were
+  /// raised on is not known: listed, as [damaged] is, so that none is dropped unseen. Empty
+  /// when [feature] is null.
+  final List<LeftOut> featureUnknown;
+
+  /// `{"latest_round", "items", "damaged"}`, and `feature` and `feature_unknown` when filtered
+  /// by one; with every mark, what [GalleyMarks.fromJson] reads.
   JsonMap toJson() => {
     'latest_round': latestRound,
     'items': items,
     'damaged': [for (final d in damaged) d.toJson()],
+    if (feature case final f?) ...{
+      'feature': f,
+      'feature_unknown': [for (final u in featureUnknown) u.toJson()],
+    },
   };
+}
+
+/// A mark left out of a list it may belong in, by its [id], and [why].
+final class LeftOut {
+  /// Mark [id], left out because of [why].
+  const LeftOut(this.id, this.why);
+
+  /// The mark's id.
+  final String id;
+
+  /// Why it is left out.
+  final String why;
+
+  /// `{"id", "why"}`.
+  JsonMap toJson() => {'id': id, 'why': why};
 }
 
 /// Every mark of [galley] waiting on an answer (every mark, with [all]), where it was last
@@ -264,9 +299,16 @@ final class WorkItems {
 /// machine, which an agent can open, and the URL otherwise. A server's URL is fetched only
 /// with the headers [FileAt] carries, so a caller reading a server names the image its own
 /// way, as one it can open.
+///
+/// With a [feature], only the marks raised on a round pushed for it (DESIGN D33): a mark
+/// belongs to the feature whose round a reviewer was looking at when they raised it, wherever
+/// it has been carried since. A mark whose round of raising is not recorded is listed in
+/// [WorkItems.featureUnknown]. Rejected: the feature of the round it was last placed in, which
+/// moves every open mark to whichever feature was pushed last.
 Future<WorkItems> workItems(
   Galley galley, {
   bool all = false,
+  String? feature,
   String Function(int round, String image)? imageAt,
 }) async {
   final name = imageAt ?? (n, image) => _named(galley.file(n, image));
@@ -275,10 +317,21 @@ Future<WorkItems> workItems(
   // Refused that says what was refused.
   final latest = (await galley.rounds()).lastOrNull;
   final marks = await galley.marks();
-  return WorkItems(latest, [
-    for (final p in marks.placed)
-      if (all || p.mark.status.awaitsAnswer) await _item(galley, p, rounds, name),
-  ], marks.damaged);
+  final items = <JsonMap>[], unknown = <LeftOut>[];
+  for (final p in marks.placed) {
+    if (!all && !p.mark.status.awaitsAnswer) continue;
+    if (feature != null) {
+      final raised = p.raisedIn;
+      if (raised == null) {
+        unknown.add(LeftOut(p.mark.id, 'the round it was raised on is not recorded'));
+        continue;
+      }
+      final stored = await (rounds[raised] ??= galley.round(raised));
+      if (stored.feature?.name != feature) continue;
+    }
+    items.add(await _item(galley, p, rounds, name));
+  }
+  return WorkItems(latest, items, marks.damaged, feature: feature, featureUnknown: unknown);
 }
 
 String _named(FileAt file) => file.url.isScheme('file') ? file.url.toFilePath() : '${file.url}';
