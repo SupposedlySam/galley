@@ -133,6 +133,8 @@ class _CanvasPageState extends State<CanvasPage> {
       _view.tool = CanvasTool.move;
       _view.cancelDraft();
       setState(() {
+        // On a phone, the preview opens on the frame, not on the panel the board was behind.
+        _panelShown = false;
         _preview?.dispose();
         // A comment half placed belongs to the frame it was placed on: moving drops it.
         _preview = PreviewSession(shown.n, shown.round.frames, frame)
@@ -150,7 +152,11 @@ class _CanvasPageState extends State<CanvasPage> {
     if (preview == null) return;
     final at = preview.current.record.key;
     _view.cancelDraft();
-    setState(() => _preview = null);
+    // On a phone, back to the board itself, where the frame is shown.
+    setState(() {
+      _preview = null;
+      _panelShown = false;
+    });
     preview.dispose();
     _keepAddress();
     // The board is built afresh, and fits itself as it is laid out: show the frame after that.
@@ -301,12 +307,16 @@ class _CanvasPageState extends State<CanvasPage> {
         Loading() => const Center(child: CircularProgressIndicator()),
         Unavailable(:final message) => _Unavailable(message, onRetry: widget.model.load),
         final Shown shown => switch (_previewOf(shown)) {
-          final preview? => PreviewView(
-            model: widget.model,
-            view: _view,
-            shown: shown,
-            session: preview,
-            onClose: _closePreview,
+          final preview? => LayoutBuilder(
+            builder: (context, constraints) => PreviewView(
+              model: widget.model,
+              view: _view,
+              shown: shown,
+              session: preview,
+              onClose: _closePreview,
+              panelShown: constraints.maxWidth < narrow ? _panelShown : null,
+              togglePanel: () => setState(() => _panelShown = !_panelShown),
+            ),
           ),
           null => _canvas(shown),
         },

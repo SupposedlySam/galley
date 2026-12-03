@@ -11,9 +11,13 @@ import 'side_panel.dart' show RoundHead;
 /// whole: in the toolbar, a feature's name was cut to ten characters at 1,024 px, and the
 /// toolbar ran off a phone's screen (observed on 0.5.24).
 ///
-/// [compact] on a narrow screen: no name, no zoom in and out (a phone pinches), Preview as an
-/// icon, and the reviewer as their avatar. Whatever still does not fit scrolls, rather than
-/// being cut off; the board or panel switch and the reviewer stay in view.
+/// [compact] on a narrow screen: no name, no zoom (a phone pinches, and Fit stays), no rules
+/// between the groups, Preview as an icon, and the reviewer as their avatar. That is five tools
+/// of 48 px, the touch target kept whole, which fit beside the board or panel switch and the
+/// reviewer on a phone of 360 px. Observed on 0.5.29: with the zoom and the rules kept, the
+/// tools needed 358 px, had 278 at 390, and scrolled, with Preview under the switch and nothing
+/// to say there was more. Rejected: smaller touch targets, under Material's 48 px. Below 336 px
+/// the tools still scroll rather than being cut off.
 ///
 /// Every control names its shortcut in its tooltip, as Figma's toolbar does, so the keys are
 /// found by using the mouse (DESIGN D20). Rejected: a help page of shortcuts, which nobody opens
@@ -87,7 +91,7 @@ class CanvasToolbar extends StatelessWidget {
         on: view.tool == CanvasTool.comment,
         onPressed: () => view.tool = CanvasTool.comment,
       ),
-      const ToolbarGap(),
+      if (!compact) const ToolbarGap(),
       ToolButton(
         key: const ValueKey('pins'),
         icon: view.showPins ? Icons.chat_bubble_outline : Icons.speaker_notes_off_outlined,
@@ -95,34 +99,34 @@ class CanvasToolbar extends StatelessWidget {
         on: false,
         onPressed: () => view.showPins = !view.showPins,
       ),
-      const ToolbarGap(),
-      if (!compact)
+      if (!compact) ...[
+        const ToolbarGap(),
         IconButton(
           tooltip: 'Zoom out (−)',
           icon: const Icon(Icons.remove, size: 18),
           onPressed: () => zoomBy(1 / 1.25),
         ),
-      Tooltip(
-        message: 'Zoom to 100% (Shift+0)',
-        child: TextButton(
-          key: const ValueKey('zoom'),
-          onPressed: () => zoomTo(1),
-          child: ZoomReadout(transform),
+        Tooltip(
+          message: 'Zoom to 100% (Shift+0)',
+          child: TextButton(
+            key: const ValueKey('zoom'),
+            onPressed: () => zoomTo(1),
+            child: ZoomReadout(transform),
+          ),
         ),
-      ),
-      if (!compact)
         IconButton(
           tooltip: 'Zoom in (+)',
           icon: const Icon(Icons.add, size: 18),
           onPressed: () => zoomBy(1.25),
         ),
+      ],
       IconButton(
         key: const ValueKey('fit'),
         tooltip: 'Zoom to fit (Shift+1)',
         icon: const Icon(Icons.fit_screen_outlined, size: 18),
         onPressed: fit,
       ),
-      const ToolbarGap(),
+      if (!compact) const ToolbarGap(),
       if (compact)
         IconButton(
           key: const ValueKey('preview'),

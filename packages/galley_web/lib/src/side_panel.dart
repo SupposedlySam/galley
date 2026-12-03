@@ -257,7 +257,7 @@ class RoundHead extends StatelessWidget {
               ],
               final FeatureCompared compared => [
                 Text(compared.touched.said, key: const ValueKey('feature touched'), style: quiet),
-                if (compared.board.tiles.isNotEmpty)
+                if (compared.narrows)
                   SwitchListTile(
                     key: const ValueKey('only feature'),
                     dense: true,

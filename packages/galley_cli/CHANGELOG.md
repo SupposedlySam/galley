@@ -4,6 +4,15 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.31
+
+- The canvas is pinned at 0.5.31. On a phone every toolbar control is in view: the zoom
+  readout and the rules between the tools are left out, so Preview is no longer under the
+  panel switch. The preview is laid out for a phone: the frame and the panel are shown in
+  turn, switched from its bar, which keeps the screen's name (DESIGN D35).
+- "Show only the frames it touched" is no longer offered when the feature touched every frame
+  of its round, as it would show the same (DESIGN D37).
+
 ## 0.5.30
 
 - `pull --feature` refuses a mistyped name without reading every round whole, and filters

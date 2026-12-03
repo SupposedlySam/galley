@@ -655,19 +655,31 @@ final class FeatureCompared extends FeatureView {
   /// [touched], of the round shown's [frames].
   factory FeatureCompared(FeatureTouched touched, List<RoundFrame> frames) {
     final keys = touched.touched.toSet();
-    return FeatureCompared._(touched, [
+    final ofIt = [
       for (final f in frames)
         if (keys.contains(f.record.key)) f,
-    ]);
+    ];
+    return FeatureCompared._(
+      touched,
+      ofIt,
+      narrows: ofIt.isNotEmpty && ofIt.length < frames.length,
+    );
   }
 
-  FeatureCompared._(this.touched, List<RoundFrame> frames) : board = Board.of(frames);
+  FeatureCompared._(this.touched, List<RoundFrame> frames, {required this.narrows})
+    : board = Board.of(frames);
 
   /// Every frame compared with the base round, and which the feature touched.
   final FeatureTouched touched;
 
   /// The frames the feature touched, laid out as the round's board lays them out.
   final Board board;
+
+  /// Whether showing only [board] would show fewer frames than the round, and more than none.
+  /// Offering "Show only the 12 frames it touched" when the round has those 12 frames and no
+  /// other is a switch that changes nothing, reported by the first adopter, whose feature
+  /// touched every frame of its round.
+  final bool narrows;
 }
 
 /// Not known, because of [why]: never shown as "the feature touched nothing".

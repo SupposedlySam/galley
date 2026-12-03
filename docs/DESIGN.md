@@ -2285,6 +2285,35 @@ under the panel, the panel not shown for a comment opened, the toolbar not scrol
 - **A session idle for more than a day still runs out.** Renewing needs a token that is still
   good, and the server's lifetime is its own.
 
+### 0.5.31: every control in view on a phone, and the preview on one
+
+The compact toolbar above was tested on the strip that held its tools, and the strip was in
+view. Its tools were not: they needed 358 px, had 278 at 390, and scrolled, so Preview lay
+under the panel switch with nothing to say the strip went on (observed by the first adopting
+team on 0.5.29). "Whatever still does not fit scrolls" is retracted as the design for a phone;
+it stays only as the fallback under 336 px.
+
+- **The toolbar fits a 360 px phone**, the narrowest in common use: on a narrow screen it drops
+  the zoom readout (a phone pinches, and Fit stays) and the rules between the groups, leaving
+  five tools of 48 px beside the switch and the reviewer.
+  - Rejected: smaller touch targets, under Material's 48 px.
+- **The preview is laid out for a phone too.** It had the panel 360 px beside the frame on
+  every screen, so on a phone the frame had no room and its bar ran 75 px past the edge. Under
+  720 px the frame and the panel (the variations, or the comment open) are shown in turn, as
+  on the canvas, switched from the bar. The bar there is the way back to the board, the step
+  back, the screen's name, Interact, Comment and the switch; the outlines and the comments are
+  switched from the panel's head, so the name keeps the room the controls leave. A thread's
+  *Show here* shows the frame. Opening or closing the preview starts on the frame or the board,
+  not on the panel the reviewer was last in.
+
+Tested on each control, not on what holds them: at 360 and 390 px every tool of the canvas is
+whole and clear of the switch and the reviewer, with nothing left to scroll to, and Preview
+opens where it is drawn; at 360, 390 and 719 px every control of the preview's bar is whole,
+in order, the name at least 80 px, and the switch at the bar's end
+(`canvas_widget_test.dart`, `preview_widget_test.dart`). Mutations caught (7): the zoom kept
+on a phone, the preview laid out wide, *Show here* leaving the panel up, the panel kept on
+opening and on closing, the panel's switches gone, and the name's slot loose.
+
 ## D36 · A galley says who its reviewers are, and status names the ones still to speak (2026-12-03)
 
 `galley status` listed only the reviewers who had given a verdict (D35, Not done), so a round one
@@ -2429,6 +2458,16 @@ once, and no round read whole to find a base or to say a name is absent),
 `served_galley_test.dart` (one URL asked), and `canvas_model_test.dart`. Mutations caught (6):
 each backend, the filter, the absent search and the canvas reading the round whole for its
 feature.
+
+### 0.5.31: no switch that would show the same
+"Show only the frames it touched" is offered when it would show fewer frames than the round and
+more than none (`FeatureCompared.narrows`). Observed on the first adopter: a feature that touched
+every frame of its round was offered "Show only the N frames it touched", N the whole round, a
+switch that changes nothing. Rejected: keeping it and saying it would show them all, as a line
+already says how many it touched.
+
+Tested in `canvas_widget_test.dart`: no switch when it touched every frame, beside the switch
+offered for some and withheld for none.
 
 The same release rewords the comparison, after the first adopting team found "Against round
 12, which is not approved: no round before it of another feature or none is: …" hard to

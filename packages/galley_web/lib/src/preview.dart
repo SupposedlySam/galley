@@ -22,6 +22,13 @@ import 'wheel_pager.dart';
 /// the app, and with Comment it places a comment, as on the board. So a reviewer who finds
 /// something while clicking through comments on it where it is, without going back to the
 /// board, and the comment is the board's: the same frame, widget and thread.
+///
+/// On a screen too narrow for the frame and the panel beside it ([panelShown] not null), one is
+/// shown at a time, as on the canvas, and the bar switches between them. The panel there also
+/// holds the switches for the hotspots' outlines and the comments, so the bar keeps the
+/// screen's name: at 360 px the bar has 344, and seven controls of 48 px left the name none.
+/// Observed on 0.5.29: the panel was 360 px beside the frame on every screen, so on a phone the
+/// frame had no room and the bar ran 75 px past the edge.
 class PreviewView extends StatelessWidget {
   /// The preview [session] of [shown].
   const PreviewView({
@@ -31,6 +38,8 @@ class PreviewView extends StatelessWidget {
     required this.shown,
     required this.session,
     required this.onClose,
+    this.panelShown,
+    this.togglePanel,
   });
 
   /// What a reviewer does.
@@ -48,45 +57,109 @@ class PreviewView extends StatelessWidget {
   /// Goes back to the board, at the frame shown.
   final VoidCallback onClose;
 
+  /// Whether the panel is shown in place of the frame, on a screen with room for only one; null
+  /// when both are shown.
+  final bool? panelShown;
+
+  /// Switches between the frame and the panel.
+  final VoidCallback? togglePanel;
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([session, view]),
-    builder: (context, _) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _Bar(view: view, shown: shown, session: session, onClose: onClose),
-        Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _WheelPaging(
-                  session: session,
-                  child: _Stage(model: model, view: view, shown: shown, session: session),
-                ),
-              ),
-              const VerticalDivider(width: 1),
-              SizedBox(
-                width: 360,
-                child: ListenableBuilder(
-                  listenable: model,
-                  builder: (context, _) => switch (model.selectedMark) {
-                    final m? => Thread(
-                      model: model,
-                      shown: shown,
-                      mark: m,
-                      onShow: session.show,
-                      showLabel: 'Show here',
-                    ),
-                    null => Variations(session: session),
-                  },
-                ),
-              ),
-            ],
+    builder: (context, _) {
+      final stage = _WheelPaging(
+        session: session,
+        child: _Stage(model: model, view: view, shown: shown, session: session),
+      );
+      final side = ListenableBuilder(
+        listenable: model,
+        builder: (context, _) => switch (model.selectedMark) {
+          final m? => Thread(
+            model: model,
+            shown: shown,
+            mark: m,
+            onShow: (frame) {
+              session.show(frame);
+              // Shown here means the frame: on a phone, it is behind the panel.
+              if (panelShown == true) togglePanel?.call();
+            },
+            showLabel: 'Show here',
           ),
-        ),
-      ],
-    ),
+          null => Variations(session: session),
+        },
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _Bar(
+            view: view,
+            shown: shown,
+            session: session,
+            onClose: onClose,
+            panelShown: panelShown,
+            togglePanel: togglePanel,
+          ),
+          Expanded(
+            child: switch (panelShown) {
+              null => Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: stage),
+                  const VerticalDivider(width: 1),
+                  SizedBox(width: 360, child: side),
+                ],
+              ),
+              final shown => Stack(
+                fit: StackFit.expand,
+                children: [
+                  Offstage(offstage: shown, child: stage),
+                  Offstage(
+                    offstage: !shown,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _Shows(view: view),
+                        const Divider(height: 1),
+                        Expanded(child: side),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            },
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// What the frame is drawn with: every hotspot outlined, and the comments' pins. In the bar on
+/// a wide screen; at the head of the panel on a narrow one ([PreviewView]).
+class _Shows extends StatelessWidget {
+  const _Shows({required this.view});
+
+  final CanvasView view;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      SwitchListTile(
+        key: const ValueKey('hotspots'),
+        dense: true,
+        title: const Text('Outline everything that can be tapped'),
+        value: view.showHotspots,
+        onChanged: (on) => view.showHotspots = on,
+      ),
+      SwitchListTile(
+        key: const ValueKey('pins'),
+        dense: true,
+        title: const Text('Show comments'),
+        value: view.showPins,
+        onChanged: (on) => view.showPins = on,
+      ),
+    ],
   );
 }
 
@@ -98,16 +171,21 @@ class _Bar extends StatelessWidget {
     required this.shown,
     required this.session,
     required this.onClose,
+    required this.panelShown,
+    required this.togglePanel,
   });
 
   final CanvasView view;
   final Shown shown;
   final PreviewSession session;
   final VoidCallback onClose;
+  final bool? panelShown;
+  final VoidCallback? togglePanel;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final compact = panelShown != null;
     return Container(
       height: CanvasToolbar.height,
       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -117,16 +195,25 @@ class _Bar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Tooltip(
-            message: 'Back to the board, at this frame (Esc)',
-            child: TextButton.icon(
+          if (compact)
+            IconButton(
               key: const ValueKey('preview close'),
+              tooltip: 'Back to the board, at this frame (Esc)',
               onPressed: onClose,
-              icon: const Icon(Icons.grid_view, size: 18),
-              label: const Text('Board'),
+              icon: const Icon(Icons.grid_view, size: 20),
+            )
+          else ...[
+            Tooltip(
+              message: 'Back to the board, at this frame (Esc)',
+              child: TextButton.icon(
+                key: const ValueKey('preview close'),
+                onPressed: onClose,
+                icon: const Icon(Icons.grid_view, size: 18),
+                label: const Text('Board'),
+              ),
             ),
-          ),
-          const ToolbarGap(),
+            const ToolbarGap(),
+          ],
           IconButton(
             key: const ValueKey('preview back'),
             tooltip: 'Back to the screen before',
@@ -134,7 +221,9 @@ class _Bar extends StatelessWidget {
             icon: const Icon(Icons.arrow_back, size: 20),
           ),
           const SizedBox(width: 4),
+          // On a phone the name takes all the room the controls leave; beside a Spacer it had half.
           Flexible(
+            fit: compact ? FlexFit.tight : FlexFit.loose,
             child: Text(
               shown.board.nameOf(session.current.record.key),
               key: const ValueKey('preview name'),
@@ -143,7 +232,7 @@ class _Bar extends StatelessWidget {
               style: theme.textTheme.titleSmall,
             ),
           ),
-          const SizedBox(width: 16),
+          SizedBox(width: compact ? 4 : 16),
           ToolButton(
             key: const ValueKey('tool move'),
             icon: Icons.touch_app_outlined,
@@ -158,24 +247,35 @@ class _Bar extends StatelessWidget {
             on: view.tool == CanvasTool.comment,
             onPressed: () => view.tool = CanvasTool.comment,
           ),
-          const ToolbarGap(),
-          ToolButton(
-            key: const ValueKey('hotspots'),
-            icon: Icons.highlight_alt,
-            tooltip: view.showHotspots
-                ? 'Outline what can be tapped only under the cursor'
-                : 'Outline everything that can be tapped',
-            on: view.showHotspots,
-            onPressed: () => view.showHotspots = !view.showHotspots,
-          ),
-          ToolButton(
-            key: const ValueKey('pins'),
-            icon: view.showPins ? Icons.chat_bubble_outline : Icons.speaker_notes_off_outlined,
-            tooltip: view.showPins ? 'Hide comments (Shift+C)' : 'Show comments (Shift+C)',
-            on: false,
-            onPressed: () => view.showPins = !view.showPins,
-          ),
-          const Spacer(),
+          if (!compact) ...[
+            const ToolbarGap(),
+            ToolButton(
+              key: const ValueKey('hotspots'),
+              icon: Icons.highlight_alt,
+              tooltip: view.showHotspots
+                  ? 'Outline what can be tapped only under the cursor'
+                  : 'Outline everything that can be tapped',
+              on: view.showHotspots,
+              onPressed: () => view.showHotspots = !view.showHotspots,
+            ),
+            ToolButton(
+              key: const ValueKey('pins'),
+              icon: view.showPins ? Icons.chat_bubble_outline : Icons.speaker_notes_off_outlined,
+              tooltip: view.showPins ? 'Hide comments (Shift+C)' : 'Show comments (Shift+C)',
+              on: false,
+              onPressed: () => view.showPins = !view.showPins,
+            ),
+          ],
+          if (!compact) const Spacer(),
+          if (panelShown case final shown?)
+            IconButton(
+              key: const ValueKey('panel'),
+              tooltip: shown ? 'Show the frame' : 'Show the variations and the comment open',
+              isSelected: shown,
+              icon: const Icon(Icons.tune, size: 20),
+              selectedIcon: const Icon(Icons.phone_android, size: 20),
+              onPressed: togglePanel,
+            ),
         ],
       ),
     );

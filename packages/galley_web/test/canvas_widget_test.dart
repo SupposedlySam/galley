@@ -11,6 +11,7 @@ import 'package:galley_web/src/composer.dart';
 import 'package:galley_web/src/frame_tile.dart';
 import 'package:galley_web/src/marks.dart';
 import 'package:galley_web/src/page_address.dart';
+import 'package:galley_web/src/preview.dart';
 import 'package:galley_web/src/side_panel.dart';
 import 'package:galley_web/src/toolbar.dart';
 import 'package:galley_web/src/widget_choice.dart';
@@ -1210,17 +1211,23 @@ void main() {
 
     /// Round 1, of no feature and approved: home and items. Round 2, for `checkout-v2`, with
     /// [marks] on home: home as it was, items repainted, and cart and me new; or, when [same],
-    /// round 1 again; or, when [onlyItems], round 1 with items repainted.
-    FakeGalley twoRounds({List<Mark> marks = const [], bool same = false, bool onlyItems = false}) {
+    /// round 1 again; or, when [onlyItems], round 1 with items repainted; or, when [every],
+    /// round 1 with both repainted.
+    FakeGalley twoRounds({
+      List<Mark> marks = const [],
+      bool same = false,
+      bool onlyItems = false,
+      bool every = false,
+    }) {
       String digest(String c) => c * 64;
       final api =
           FakeGalley(
               roundsList: [1, 2],
               files: {
                 ...roundFiles(
-                  same || onlyItems ? [home, items] : _keys,
+                  same || onlyItems || every ? [home, items] : _keys,
                   pixels: {
-                    home: digest('a'),
+                    home: digest(every ? 'f' : 'a'),
                     items: digest(same ? 'b' : 'c'),
                     cart: digest('d'),
                     me: digest('e'),
@@ -1297,6 +1304,17 @@ void main() {
       expect(
         touched(tester),
         endsWith(': 0 changed · 0 new · 0 gone · 0 not compared · 2 the same.'),
+      );
+      expect(find.byKey(const ValueKey('only feature')), findsNothing);
+    });
+
+    testWidgets('offers no switch when it touched every frame, as it would show the same', (
+      tester,
+    ) async {
+      await pumpCanvas(tester, twoRounds(every: true), reviewer: 'Tester');
+      expect(
+        touched(tester),
+        endsWith(': 2 changed · 0 new · 0 gone · 0 not compared · 0 the same.'),
       );
       expect(find.byKey(const ValueKey('only feature')), findsNothing);
     });
@@ -1397,9 +1415,7 @@ void main() {
 
     bool shownNow(Finder f) => f.evaluate().isNotEmpty;
 
-    testWidgets('the toolbar fits, its tools scroll, and the board is shown, not covered', (
-      tester,
-    ) async {
+    testWidgets('the toolbar fits, and the board is shown, not covered', (tester) async {
       await pumpCanvas(tester, apiOf([buttonMark('b', _home)]), reviewer: 'Tester', board: phone);
       expect(tester.takeException(), isNull);
       for (final key in ['toolbar tools', 'panel', 'reviewer']) {
@@ -1409,8 +1425,10 @@ void main() {
       // The tools left out on a phone, and the ones kept.
       expect(find.byTooltip('Zoom out (−)'), findsNothing);
       expect(find.byTooltip('Zoom in (+)'), findsNothing);
+      expect(find.byKey(const ValueKey('zoom')), findsNothing, reason: 'a phone pinches');
+      expect(find.byType(ToolbarGap), findsNothing);
       expect(find.text('Galley'), findsNothing);
-      for (final key in ['tool move', 'tool comment', 'pins', 'zoom', 'fit', 'preview']) {
+      for (final key in ['tool move', 'tool comment', 'pins', 'fit', 'preview']) {
         expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
       }
       expect(find.text('Tester'), findsNothing, reason: 'the reviewer is their avatar');
@@ -1418,6 +1436,43 @@ void main() {
       expect(shownNow(find.byType(SidePanel)), isFalse);
       expect(tester.getSize(find.byType(BoardView)).width, phone.width);
     });
+
+    // Asserted on each tool, not on the strip that holds them: the strip was in view at 390 px
+    // while Preview, its last tool, was half under the panel switch (observed on 0.5.29). A phone
+    // of 360 px, the narrowest in common use, is the bar.
+    for (final width in [360.0, 390.0]) {
+      testWidgets('at $width px every tool is shown whole, none under the switch or the reviewer', (
+        tester,
+      ) async {
+        await pumpCanvas(
+          tester,
+          apiOf([buttonMark('b', _home)]),
+          reviewer: 'Tester',
+          board: Size(width, 800),
+        );
+        expect(tester.takeException(), isNull);
+        final panel = tester.getRect(find.byKey(const ValueKey('panel')));
+        final reviewer = tester.getRect(find.byKey(const ValueKey('reviewer')));
+        final tools = ['tool move', 'tool comment', 'pins', 'fit', 'preview'];
+        final at = {for (final k in tools) k: tester.getRect(find.byKey(ValueKey(k)))};
+        for (final MapEntry(key: k, value: r) in at.entries) {
+          final whole = r.left >= 0 && r.right <= panel.left && r.right <= reviewer.left;
+          expect(whole, isTrue, reason: '$k at $r; the switch at $panel, the reviewer $reviewer');
+        }
+        // Nothing is left to scroll to, so nothing is out of sight.
+        final strip = tester.widget<SingleChildScrollView>(
+          find.byKey(const ValueKey('toolbar tools')),
+        );
+        final scrolled = tester.state<ScrollableState>(
+          find.descendant(of: find.byWidget(strip), matching: find.byType(Scrollable)),
+        );
+        expect(scrolled.position.maxScrollExtent, 0);
+        // Each tool can be pressed where it is drawn: a hit there reaches it, not the switch.
+        await tester.tap(find.byKey(const ValueKey('preview')));
+        await tester.pump();
+        expect(find.byType(PreviewView), findsOneWidget, reason: 'Preview opened');
+      });
+    }
 
     testWidgets('the toolbar switches to the panel and back, the board kept as it was', (
       tester,
@@ -1438,10 +1493,8 @@ void main() {
       expect(shownNow(find.byType(BoardView)), isTrue);
       expect(shownNow(find.byType(SidePanel)), isFalse);
       expect(boardOf(tester), same(board));
-      expect(
-        find.descendant(of: find.byKey(const ValueKey('zoom')), matching: find.text('50%')),
-        findsOneWidget,
-      );
+      final transform = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer));
+      expect(transform.transformationController!.value.getMaxScaleOnAxis(), 0.5);
     });
 
     testWidgets('a comment opened shows the panel, and showing its frame shows the board', (

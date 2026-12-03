@@ -69,9 +69,14 @@ FakeGalley apiOf({bool withHotspots = true, List<Mark> marks = const []}) {
 }
 
 /// The canvas over [api], at [address] (a page with `?by=Owner` and nothing else unless said).
-Future<CanvasModel> pumpCanvas(WidgetTester tester, FakeGalley api, {PageAddress? address}) async {
+Future<CanvasModel> pumpCanvas(
+  WidgetTester tester,
+  FakeGalley api, {
+  PageAddress? address,
+  Size size = const Size(1600, 1000),
+}) async {
   tester.view
-    ..physicalSize = const Size(1600, 1000 + CanvasToolbar.height)
+    ..physicalSize = Size(size.width, size.height + CanvasToolbar.height)
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final model = CanvasModel(api, reviewer: 'Owner', now: () => DateTime.utc(2026, 11, 30));
@@ -734,6 +739,130 @@ void main() {
     await tester.pump();
     expect(shownKey(tester), settings());
     expect(find.byType(PreviewView), findsOneWidget);
+  });
+
+  // Observed on 0.5.29: the panel stayed 360 px beside the frame on a phone, so the frame had no
+  // room and the bar ran 75 px past the edge.
+  group('on a phone', () {
+    bool shownNow(Finder f) => f.evaluate().isNotEmpty;
+
+    // 719 px is the widest screen shown this way (GalleyCanvasApp.narrow), where a name fits
+    // with room to spare.
+    for (final width in [360.0, 390.0, 719.0]) {
+      testWidgets('at $width px the frame is shown alone, every control whole, the name read', (
+        tester,
+      ) async {
+        await pumpCanvas(tester, apiOf(), size: Size(width, 800));
+        await preview(tester, home());
+        expect(tester.takeException(), isNull);
+        expect(shownNow(find.byType(FrameTile)), isTrue);
+        expect(shownNow(find.byType(Variations)), isFalse);
+        final controls = [
+          'preview close',
+          'preview back',
+          'preview name',
+          'tool move',
+          'tool comment',
+          'panel',
+        ];
+        final at = [for (final k in controls) tester.getRect(find.byKey(ValueKey(k)))];
+        for (final (i, r) in at.indexed) {
+          expect(r.left >= 0 && r.right <= width, isTrue, reason: '${controls[i]} at $r');
+          if (i > 0) {
+            expect(
+              at[i - 1].right <= r.left,
+              isTrue,
+              reason: '${controls[i]} clear of the one before',
+            );
+          }
+        }
+        // The two switches the bar keeps on a wide screen are in the panel here.
+        expect(find.byKey(const ValueKey('hotspots')), findsNothing);
+        expect(find.byKey(const ValueKey('pins')), findsNothing);
+        expect(at[controls.indexOf('preview name')].width, greaterThanOrEqualTo(80));
+        // The switch is at the bar's end, as the canvas's is, however long the name.
+        expect(at.last.right, width - 8);
+        final tile = tester.getRect(find.byType(FrameTile));
+        expect(tile.left >= 0 && tile.right <= width, isTrue, reason: 'the frame at $tile');
+      });
+    }
+
+    testWidgets('the switch shows the variations and what the frame shows, and back', (
+      tester,
+    ) async {
+      await pumpCanvas(tester, apiOf(), size: const Size(390, 800));
+      await preview(tester, home());
+      expect(outlined(tester), 0, reason: 'outlined only under the cursor, at first');
+
+      await tester.tap(find.byKey(const ValueKey('panel')));
+      await tester.pump();
+      expect(shownNow(find.byType(Variations)), isTrue);
+      expect(shownNow(find.byType(FrameTile)), isFalse);
+      SwitchListTile switchOf(String k) => tester.widget(find.byKey(ValueKey(k)));
+      expect((switchOf('hotspots').value, switchOf('pins').value), (false, true));
+      await tester.tap(find.byKey(const ValueKey('hotspots')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('pins')));
+      await tester.pump();
+      expect((switchOf('hotspots').value, switchOf('pins').value), (true, false));
+
+      await tester.tap(find.byKey(const ValueKey('panel')));
+      await tester.pump();
+      expect(shownNow(find.byType(Variations)), isFalse);
+      expect(outlined(tester), _homeSpots.length, reason: 'every hotspot outlined now');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a thread opens in the panel, and its Show here shows the frame, not the panel', (
+      tester,
+    ) async {
+      final model = await pumpCanvas(
+        tester,
+        apiOf(marks: [buttonMark('m', settings())]),
+        size: const Size(390, 800),
+      );
+      await preview(tester, home());
+      model.select('m');
+      await tester.pump();
+      expect(shownNow(find.byType(Thread)), isTrue);
+      expect(shownNow(find.byType(FrameTile)), isFalse);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Show here'));
+      await tester.pump();
+      expect(shownNow(find.byType(Thread)), isFalse);
+      expect(shownKey(tester), settings());
+    });
+
+    testWidgets('opened from a thread in the canvas panel, the frame is shown, not the panel', (
+      tester,
+    ) async {
+      final model = await pumpCanvas(
+        tester,
+        apiOf(marks: [buttonMark('m', settings())]),
+        size: const Size(390, 800),
+      );
+      model.select('m');
+      await tester.pump();
+      expect(shownNow(find.byType(SidePanel)), isTrue, reason: 'a comment opened shows the panel');
+      await tester.tap(find.byKey(const ValueKey('thread preview')));
+      await tester.pump();
+      expect(shownNow(find.byType(FrameTile)), isTrue);
+      expect(shownNow(find.byType(Thread)), isFalse);
+      expect(shownKey(tester), settings());
+    });
+
+    testWidgets('closed from the panel, the board is shown, not the canvas panel', (tester) async {
+      await pumpCanvas(tester, apiOf(), size: const Size(390, 800));
+      await preview(tester, home());
+      await tester.tap(find.byKey(const ValueKey('panel')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('preview close')));
+      await tester.pump();
+      await tester.pump();
+      expect(shownNow(find.byType(PreviewView)), isFalse);
+      expect(shownNow(find.byType(BoardView)), isTrue);
+      expect(shownNow(find.byType(SidePanel)), isFalse);
+    });
   });
 
   testWidgets('a preview of one round is not kept over the next', (tester) async {
