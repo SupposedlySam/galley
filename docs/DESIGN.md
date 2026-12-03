@@ -2123,7 +2123,7 @@ its number and its commit, so the owner sorted the marks by memory.
   whichever feature was pushed last. A mark whose round of raising is not recorded (a mark
   file written by hand) may be of any feature: it is listed apart, in `feature_unknown` and as
   "may be of feature", never dropped unseen.
-- **The canvas names the feature** in the round summary: `Round 3 · checkout-v2 (PR #12) · …`.
+- **The canvas names the feature** at the head of its panel, under the round (D35).
 
 Tested: `feature_test.dart` and `stored_round_test.dart` in the core; `workItems` filtered by a
 feature, with the population and the mark it cannot place (`galley_test.dart`); `pack`, `pull`
@@ -2135,10 +2135,8 @@ mark kept or not listed, the JSON without the feature, the CLI writing no `featu
 ignoring `--feature`, and the "may be of feature" line left out.
 
 ### Not done
-- **The links are text.** The canvas shows `PR #12` and does not link it: a key names no URL
-  until a galley knows its tracker.
-- **A feature no round names is not told from a typo.** `pull --feature serch` says no mark of
-  it is waiting. Listing a galley's features would read every round's `feature.json`.
+- **A ticket is text.** A pull request given as a web address is linked (D35); a key names no
+  URL until a galley knows its tracker.
 - **The feature's own view** (its rounds, compared with the last approved one, by D29's
   pixels) builds on this and on approval per round (D34, built since), and is not built yet.
 
@@ -2215,3 +2213,62 @@ a review not read taken for none, the note kept on a refusal, and the headline's
 - **Approving does not lock anything.** A mark can still be raised on an approved round, and
   the round stays approved until someone asks for changes on it: the marks and the verdict say
   different things, and both are shown.
+
+## D35 · A session is renewed while it is used, a feature no round names is refused, and the canvas fits a phone (2026-12-03)
+
+Three things the first adopting team found in a day of use on 0.5.24 and 0.5.25.
+
+- **A session lasts a day, so a client renews it once an hour** (`SignIn.renewAfter`). The
+  server's token is good for 24 hours from when it was issued, not the 14 days assumed, and
+  nothing renewed it: every sign-in ran out a day later, whatever was used, and the next push
+  was refused. The CLI renews the kept session when it is an hour old, as it next uses it, and
+  keeps the renewal; the canvas renews on each visit and every hour it stays open. A renewal
+  replaces the token (the server revokes the one it renews), so the canvas's galley follows the
+  session as it is when each request is made (`FollowingStore`), and a renewal another tab made
+  reaches it. A server that no longer takes a session says so in one way, `SignIn.ranOut`, and
+  every client reads it alike (`SignIn.isRanOut`): the CLI says to sign in again.
+  - Rejected: renewing on every command, which replaces the token under every other command
+    running at the time; renewing when the token is near its end, which needs a lifetime the
+    sign-in does not say; and opening the galley again after a renewal, which drops what the
+    canvas has read and the reviewer's place in it.
+- **`pull --feature <name>` refuses a name no round was pushed for** (`FeatureAbsent`), and says
+  what the rounds were pushed for. A typo and a feature with no marks waiting gave the same
+  empty answer, so neither could be trusted. The rounds are read newest first and the reading
+  stops at the first that names the feature, as one pushed lately is the likely one; a round
+  whose `feature.json` does not read is listed, with why, as one that may have been pushed for
+  it. Never "no round": an unknown is never nothing. A filtered pull also counts the marks it
+  left out, of other features or of none (`of_other_features`), so its answer can be checked
+  against the whole.
+  - Rejected: reading every round's `feature.json` up front, which costs a request per round on
+    a server for every pull, to answer what a round read already answers most of the time.
+- **The canvas fits a phone, and the round and its feature are at the head of the panel**
+  (`RoundHead`). In the toolbar a feature's name was cut to ten characters at 1,024 px, two
+  features named alike looked the same, and the links did not show. On a 390 px phone the
+  toolbar ran off the screen and the panel covered the board. Now the panel's head says the
+  round, then the feature whole, wrapping, then its links; it stays above a comment's thread.
+  A pull request given as an `http` or `https` address is a link, opened in a tab of its own
+  (`PageAddress.openApart`), and labelled `PR #123` when the address ends in its number. Under
+  720 px the toolbar is compact (no name, no zoom in and out, Preview as an icon, the reviewer
+  as their avatar) and whatever still does not fit scrolls; the board and the panel take the
+  screen in turn, switched from the toolbar, and opening a comment shows the panel, showing its
+  frame the board. The board is kept, not painted, while the panel is shown, so the reviewer
+  comes back to where they were. A zoom under half a percent reads `<1%`, not `0%`.
+  - Rejected: the panel under the board on a phone, which leaves each half too short to use;
+    and opening any link that parses as a URI, as `#12` and a `javascript:` address do.
+- **A verdict the reviewer gave is shown as given**: its button says "You approved round 1",
+  with a tick, and cannot be pressed. Pressable, it read as not yet given.
+
+Tested: the renewal and its refusals in `linked_test.dart`, `server_entry_test.dart` and
+`following_store_test.dart` (every store member, as the first session and as the renewed);
+`FeatureAbsent`, its wording and the reads it stops after, in `galley_test.dart`; `pull`'s
+refusal, with and without `--json`, and a round that does not read, in `cli_test.dart`; the
+panel's head, the links, a phone's layout and the zoom in `canvas_widget_test.dart`. Mutations
+caught include the read that stops, the rounds read in order, a refusal of the environment
+rethrown, the left-out count, a non-web link opened, the label's number, the board left painted
+under the panel, the panel not shown for a comment opened, the toolbar not scrolling, and `0%`.
+
+### Not done
+- **The status lists only the reviewers who have given a verdict.** One who has said nothing
+  is not listed as owing one; that needs a galley to say who its reviewers are.
+- **A session idle for more than a day still runs out.** Renewing needs a token that is still
+  good, and the server's lifetime is its own.

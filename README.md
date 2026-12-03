@@ -133,9 +133,9 @@ is packed with `galley pack -- --run-skipped`. `--flutter` names one executable,
 under fvm, give the absolute path of its `flutter`. `pull` lists what waits on an answer;
 `pull --all` adds the answered marks waiting on a reviewer, and the closed ones. `--by` defaults
 to `GALLEY_BY`. A round can name the feature it is for: `pack --feature checkout-v2 --pr '#12'`
-(and `--ticket`, `--branch`) writes its `feature.json`, the canvas shows it beside the round's
+(and `--ticket`, `--branch`) writes its `feature.json`, the canvas shows it under the round's
 number, and `pull --feature checkout-v2` lists only the marks raised on that feature's rounds
-(DESIGN D33). `push` takes the same options. Reviewers will mark on the canvas; `mark` is for the
+(DESIGN D33), and refuses a name no round was pushed for (D35). `push` takes the same options. Reviewers will mark on the canvas; `mark` is for the
 app's owner and for tests. A mark is never deleted: whoever raised one takes it back with
 `withdraw`, and it is kept, with its history, waiting on no one. Do not delete files under
 `.galley/`; a galley that does not hold together is refused, naming the file.
