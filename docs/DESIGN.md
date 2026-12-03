@@ -507,6 +507,8 @@ POST /api/marks/<id>/events     a MarkEvent's JSON, without at   -> 200 mark, st
 POST /api/visits                round, by                        -> 200 before (D17)
 POST /api/tried                 a Tried's JSON                   -> 200 {}, kept once (D22)
 GET  /api/tried                 tries, in the order first tried (D22)
+POST /api/verdicts              round, verdict, by, note?        -> 201 the verdict, at (D34)
+GET  /api/verdicts              verdicts, in the order given (D34)
 GET  /<path>                    the built canvas, from --web
 ```
 
@@ -2137,6 +2139,79 @@ ignoring `--feature`, and the "may be of feature" line left out.
   until a galley knows its tracker.
 - **A feature no round names is not told from a typo.** `pull --feature serch` says no mark of
   it is waiting. Listing a galley's features would read every round's `feature.json`.
-- **Approval per round** (whether a round's frames are signed off) and **the feature's own
-  view** (its rounds, compared with the last approved one, by D29's pixels) build on this, and
-  are not built yet.
+- **The feature's own view** (its rounds, compared with the last approved one, by D29's
+  pixels) builds on this and on approval per round (D34, built since), and is not built yet.
+
+## D34 · A round is approved by its reviewers' verdicts (2026-12-03)
+
+Every mark on a round can be resolved and the round still not be what the designers wanted;
+or three marks can be open and the round good enough to ship. Until now nothing said which:
+an agent reading `pull` saw "no open marks" and could not tell "approved" from "nobody has
+looked". A reviewer now says it of the whole round, and a galley adds it up.
+
+- **A verdict is a reviewer's word on one round: approved, or changes asked, with an optional
+  note** (`RoundVerdict`, galley_core's `verdict.dart`). It is never changed or removed: a
+  reviewer who changes their mind gives another, and their newest on a round is the one that
+  counts. Rejected: one verdict per reviewer and round, replaced in place, which would lose
+  that a round was approved and then not (nothing is erased).
+- **A round is approved when at least one reviewer's newest verdict on it approves it and none
+  asks for changes** (`Approvals`). Rejected: every reviewer must approve. A galley on one
+  machine does not know who its reviewers are (a name is whatever was typed), so "every" would
+  mean every name that happened to give a verdict, and one more name would unapprove a round
+  nobody objected to. Rejected too: the newest verdict whoever gave it, which lets one
+  reviewer's approval overrule another's request for changes.
+- **A verdict is given only on the newest finished round, and is not carried forward.** A round
+  is what was rendered from one commit; approving it approves that commit's frames and nothing
+  pushed since. A round pushed after a verdict has none until a reviewer gives one, and
+  `newestApproved` names the last round that has one. A verdict on a round a newer one has
+  replaced is a conflict (409), not a malformed request: the reviewer was right when they
+  loaded the canvas. Rejected: approval per flow or per frame. A flow is one axis of a round,
+  and approving part of a commit's frames leaves "is this build done?" unanswered, which is
+  the question being asked; a frame that needs more work is a mark.
+- **How many marks were unresolved when a verdict was given is worked out at read time**
+  (`unresolvedWhen`), from the marks' histories by the galley's own clock (D13): raised by then,
+  and neither verified nor withdrawn by then (`Mark.statusAt`). Rejected: a count stored on the
+  verdict, which the client would compute and a server could not check. The histories are never
+  changed, so the count reads the same every time.
+- **On a server, only a reviewer gives a verdict.** The owner pushed the round, and whoever
+  pushed it does not approve it; the judge refuses the owner and a member signing as someone
+  else (`RoundVerdictWrite`). On `galley serve` everyone on the machine is the owner, so a name
+  is all there is, as for a mark. The canvas offers the buttons to everyone who has named
+  themselves, and the owner on a server is refused in the server's words. Rejected: hiding them
+  from the owner, which the canvas cannot do without asking the server who it is first.
+- **The canvas says it where a reviewer lands**, above the panel's tabs (`VerdictBar`): whether
+  the round shown is approved, each reviewer's newest verdict on it with how many marks were
+  unresolved then, and the newest approved round when it is another. Approve and Ask for changes
+  take two steps, the choice then a note and the send, with how many marks are unresolved said
+  beside the note. An approval with marks still open is allowed: the reviewer may judge them
+  minor, but they do so knowing it. Verdicts are read after the round, apart from it, so a
+  galley that cannot say still shows its round and says why.
+- **`galley status` says it to the owner and to an agent**: the newest round and whether it is
+  approved, each reviewer's newest verdict, the newest approved round, and how many marks are
+  unresolved, with `--json` for an agent (`galleyStatus`). A mark that does not read is listed
+  apart and counted in none.
+- Locally the verdicts are `.galley/verdicts.json`, appended to. On zonai they are the
+  `verdicts` table, which members read and nobody changes or deletes (migration 0003).
+
+Tested: `verdict_test.dart` and `galley_test.dart` in the core (the population of mixes of two
+reviewers' verdicts, a tie at one time past Dart's stable sort, the marks unresolved on each
+side of a verdict's time); the judge's population of refusals, stale included
+(`judge_test.dart`); `ServerGalley`, the memory server, and both zonai suites, the owner and a
+forged writer refused over HTTP; `LocalGalley`, `galley serve`'s routes and `galley status`
+(`local_galley_test.dart`, `galley_server_test.dart`, `cli_test.dart`); and the canvas's model,
+its client and the bar (`canvas_model_test.dart`, `served_galley_test.dart`,
+`canvas_widget_test.dart`). Mutations caught (34): among them the by-time sort and its tie-break,
+the changes-asked rule, newest approved, a mark raised after the verdict counted, the newest-round
+check, the judge's role, stale and unfinished checks, the conflict mapping, the order kept, the
+galley's clock, the canvas re-reading after a verdict, a review read for a replaced round said,
+a review not read taken for none, the note kept on a refusal, and the headline's rule.
+
+### Not done
+- **A reviewer is whoever names themselves on `galley serve`.** That is the same trust as a
+  mark there: one machine, its owner's.
+- **The canvas does not show older rounds' verdicts beyond the newest approved.** `galley status
+  --json` lists each reviewer's newest on any round; the feature view (next) will compare a
+  feature's rounds with its last approved one.
+- **Approving does not lock anything.** A mark can still be raised on an approved round, and
+  the round stays approved until someone asks for changes on it: the marks and the verdict say
+  different things, and both are shown.

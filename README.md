@@ -150,7 +150,11 @@ shown by the names the host gives them (`GalleyHost.screenNames`), `/` as `home`
 oldest first. Each one's thread shows the widget as you marked it beside the same widget now,
 and "Looks right" or "Not yet" moves on to the next (DESIGN D16). Above those, the frames new
 or changed since the round you opened before are listed and marked on the board (DESIGN D17);
-`serve` keeps each reviewer's last visit in `.galley/visits.json`.
+`serve` keeps each reviewer's last visit in `.galley/visits.json`. Above everything, the panel
+says whether the round shown is approved, and a reviewer approves it or asks for changes there:
+a round is approved when someone approves it and nobody asks for changes, and `galley status`
+(`--json` for an agent) says which round is approved and what each reviewer last said
+(DESIGN D34).
 
 Each frame's caption has a play button, and `P` opens the frame in view: the **preview**, where
 the round is clicked through as the app. A tap goes where it went when the round was rendered.
