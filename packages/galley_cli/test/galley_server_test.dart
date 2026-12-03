@@ -552,6 +552,43 @@ void main() {
     expect((await json('DELETE', '/api/tried')).$1, 405);
   });
 
+  test('a verdict is kept at the server\'s time and listed in the order given, and one on a '
+      'replaced round is a conflict (DESIGN D34)', () async {
+    Future<(int, Object?)> give(Object body) => json('POST', '/api/verdicts', body: body);
+    final asked = {'round': 1, 'verdict': 'changes_asked', 'by': 'Rae', 'note': 'still clipped'};
+    var (code, body) = await give(asked);
+    final at = clock.toIso8601String();
+    expect(code, 201);
+    expect(body, {...asked, 'at': at});
+    (code, body) = await give({'round': 1, 'verdict': 'approved', 'by': 'Cy'});
+    expect(code, 201);
+    (code, body) = await json('GET', '/api/verdicts');
+    expect(code, 200);
+    expect((body! as JsonMap)['verdicts'], [
+      {...asked, 'at': at},
+      {'round': 1, 'verdict': 'approved', 'by': 'Cy', 'at': at},
+    ]);
+    // Refused, and nothing kept: each as the galley refuses it.
+    final ok = {'round': 1, 'verdict': 'approved', 'by': 'Rae'};
+    final refusals = {
+      'no reviewer': ({...ok}..remove('by'), 400),
+      'an unknown verdict': ({...ok, 'verdict': 'fine'}, 400),
+      'a round that is not a number': ({...ok, 'round': '1'}, 400),
+      'a blank reviewer': ({...ok, 'by': ' '}, 422),
+      'no round': ({...ok, 'round': 0}, 422),
+      'a round not yet pushed': ({...ok, 'round': 2}, 422),
+      'a note too long': ({...ok, 'note': 'x' * (maxNoteLength + 1)}, 422),
+    };
+    for (final MapEntry(key: why, value: (request, status)) in refusals.entries) {
+      expect((await give(request)).$1, status, reason: why);
+    }
+    writeRoundAt(g.roundPath(2));
+    expect((await give(ok)).$1, 409, reason: 'round 1, once round 2 is pushed');
+    expect((await give({...ok, 'round': 2})).$1, 201);
+    expect(((await json('GET', '/api/verdicts')).$2! as JsonMap)['verdicts'], hasLength(3));
+    expect((await json('DELETE', '/api/verdicts')).$1, 405);
+  });
+
   test('a wrong method is 405, a wrong path 404', () async {
     expect((await json('DELETE', '/api/marks')).$1, 405);
     expect((await json('GET', '/api/marks/m1/events')).$1, 405);

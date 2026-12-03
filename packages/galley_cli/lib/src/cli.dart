@@ -118,6 +118,7 @@ Future<int> runGalley(List<String> args, [GalleyContext? context]) async {
     ..addCommand(_MarkCommand(c))
     ..addCommand(_Pull(c))
     ..addCommand(_TriedCommand(c))
+    ..addCommand(_Status(c))
     ..addCommand(_AnswerCommand(c))
     ..addCommand(_Verify(c))
     ..addCommand(_Reopen(c))
@@ -577,6 +578,69 @@ final class _TriedCommand extends _GalleyCommand {
     }
     return 0;
   }
+}
+
+/// Where the review stands (DESIGN D34): whether the newest round is approved, each reviewer's
+/// newest verdict, and how many marks are unresolved. Reviewers give verdicts on the canvas;
+/// there is no command to give one, since the owner's agent is not a reviewer.
+final class _Status extends _GalleyCommand {
+  _Status(super.c) {
+    argParser.addFlag('json', help: 'One JSON document, for an agent.');
+  }
+
+  @override
+  String get name => 'status';
+
+  @override
+  String get description =>
+      'Whether the newest round is approved, what each reviewer said, and what is unresolved.';
+
+  @override
+  Future<int> run() async {
+    final (galley: target, by: _) = await acting(needsBy: false);
+    final status = await galleyStatus(target);
+    if (_args.flag('json')) {
+      c.out.writeln(const JsonEncoder.withIndent('  ').convert(status.toJson()));
+      return 0;
+    }
+    final newest = status.newest;
+    if (newest == null) {
+      c.out.writeln('No finished round yet.');
+      return 0;
+    }
+    c.out.writeln(
+      'Newest: ${_capital('$newest')}, ${status.approved ? 'approved' : 'not approved'}.',
+    );
+    for (final v in status.onNewest) {
+      c.out.writeln('  ${_given(v)}');
+    }
+    c.out.writeln(switch (status.newestApproved) {
+      null => 'No round is approved.',
+      final a when a.round == newest.round => 'It is the newest approved.',
+      final a => 'Newest approved: $a.',
+    });
+    if (status.reviewers.isNotEmpty) {
+      c.out.writeln('Each reviewer\'s newest verdict:');
+      for (final v in status.reviewers) {
+        c.out.writeln('  ${_given(v)}');
+      }
+    }
+    c.out.writeln('${_marks(status.unresolved)} unresolved.');
+    if (status.damaged.isNotEmpty) {
+      c.out.writeln('${_marks(status.damaged.length)} do not read, and no count includes them:');
+      for (final d in status.damaged) {
+        c.out.writeln('  ${d.id}: ${d.why}');
+      }
+    }
+    return 0;
+  }
+
+  static String _given(GivenVerdict v) =>
+      '${v.verdict}  (${_marks(v.unresolvedThen)} unresolved then)';
+
+  static String _marks(int n) => n == 1 ? '1 mark' : '$n marks';
+
+  static String _capital(String s) => '${s[0].toUpperCase()}${s.substring(1)}';
 }
 
 final class _AnswerCommand extends _GalleyCommand {

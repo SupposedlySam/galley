@@ -515,6 +515,81 @@ void main() {
     expect((jsonDecode('$out') as JsonMap)['tries'], [for (final t in kept) t.toJson()]);
   });
 
+  test('status says whether the newest round is approved, and what each reviewer said '
+      '(DESIGN D34)', () async {
+    expect(await galley(['status']), 0, reason: '$err');
+    expect('$out', 'No finished round yet.\n');
+    // The commands' clock is minute n after midnight once n ids are given ([galley]), so the
+    // marks are raised at 00:01 and 00:02. Rae approves after both, m2 is withdrawn after
+    // that, and Cy gives a verdict last: Rae saw two marks open, and Cy one.
+    LocalGalley at(DateTime time) =>
+        LocalGalley(store(), repository: dir.path, now: () => time, newId: () => 'unused');
+    final raeAt = DateTime.utc(2026, 11, 27, 0, 2, 30), cyAt = DateTime.utc(2026, 11, 27, 1);
+    await galley(['pack', '--feature', 'checkout-v2']);
+    for (final note in ['tight', 'grey']) {
+      await galley(['mark', '--frame', '$_home', '--node', '0', '--note', note, '--by', 'Rae']);
+    }
+    await at(raeAt).giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Rae');
+    await at(DateTime.utc(2026, 11, 27, 0, 3))
+        .record('m2', (at) => Withdrawn('a duplicate', by: 'Rae', at: at));
+    await galley(['pack']);
+    await expectLater(
+      at(cyAt).giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Cy'),
+      throwsA(
+        isA<Refused>().having(
+          (e) => e.message,
+          'message',
+          'round 1 is not the newest finished round, 2; give the verdict on that',
+        ),
+      ),
+    );
+    await at(cyAt).giveVerdict(
+      round: 2,
+      kind: VerdictKind.changesAsked,
+      by: 'Cy',
+      note: ' the buy button is clipped ',
+    );
+    expect(await galley(['status']), 0, reason: '$err');
+    expect('$out'.split('\n'), [
+      'Newest: Round 2 (commit not known), not approved.',
+      '  Cy asked for changes on round 2: the buy button is clipped  (1 mark unresolved then)',
+      'Newest approved: round 1 (commit not known, checkout-v2).',
+      'Each reviewer\'s newest verdict:',
+      '  Cy asked for changes on round 2: the buy button is clipped  (1 mark unresolved then)',
+      '  Rae approved round 1  (2 marks unresolved then)',
+      '1 mark unresolved.',
+      '',
+    ]);
+    expect(await galley(['status', '--json']), 0, reason: '$err');
+    final json = jsonDecode('$out') as JsonMap;
+    expect(json['newest'], {
+      'round': 2,
+      'commit': {'unknown': 'a fixture'},
+    });
+    expect(json['approved'], false);
+    expect((json['newest_approved'] as JsonMap)['feature'], {'name': 'checkout-v2'});
+    expect(json['reviewers'], [
+      {
+        'round': 2,
+        'verdict': 'changes_asked',
+        'by': 'Cy',
+        'at': '2026-11-27T01:00:00.000Z',
+        'note': 'the buy button is clipped',
+        'unresolved_then': 1,
+      },
+      {
+        'round': 1,
+        'verdict': 'approved',
+        'by': 'Rae',
+        'at': '2026-11-27T00:02:30.000Z',
+        'unresolved_then': 2,
+      },
+    ]);
+    expect(json['unresolved'], 1);
+    // Kept in the order given, the refused one not among them.
+    expect([for (final v in store().verdicts()) v.by], ['Rae', 'Cy']);
+  });
+
   test('a round names the feature it was packed for, and pull --feature lists the marks raised '
       'on its rounds alone (DESIGN D33)', () async {
     expect(

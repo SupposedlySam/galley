@@ -258,4 +258,84 @@ void main() {
       );
     });
   });
+
+  group('a verdict (DESIGN D34)', () {
+    File file() => File('${g.path}/verdicts.json');
+    Matcher refused(RefusalKind kind, String message) => throwsA(
+      isA<Refused>()
+          .having((e) => e.kind, 'kind', kind)
+          .having((e) => e.message, 'message', contains(message)),
+    );
+
+    test('is kept at the galley\'s time, appended in the order given, and read back from the '
+        'file', () async {
+      final galley = local();
+      final asked = await galley.giveVerdict(
+        round: 1,
+        kind: VerdictKind.changesAsked,
+        by: ' Rae ',
+        note: 'still clipped',
+      );
+      expect(
+        asked,
+        RoundVerdict(
+          round: 1,
+          kind: VerdictKind.changesAsked,
+          by: 'Rae',
+          at: at,
+          note: 'still clipped',
+        ),
+      );
+      await galley.giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Rae');
+      await galley.giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Cy');
+      expect(
+        [for (final v in await local().verdicts()) '${v.by} ${v.kind.json}'],
+        ['Rae changes_asked', 'Rae approved', 'Cy approved'],
+      );
+    });
+
+    test('none before the first', () async {
+      expect(await local().verdicts(), isEmpty);
+      expect(file().existsSync(), isFalse);
+    });
+
+    test('is refused as the request\'s mistake, or as a conflict on a replaced round, and '
+        'writes nothing', () async {
+      // The population: each way a verdict is refused here, and the kind each is.
+      final cases = <String, (int, String, String?, RefusalKind, String)>{
+        'a blank reviewer': (1, ' ', null, RefusalKind.invalid, 'must say who'),
+        'no round': (0, 'Rae', null, RefusalKind.invalid, 'is not a round'),
+        'a round not yet pushed': (2, 'Rae', null, RefusalKind.invalid, 'not the newest'),
+        'a note too long': (1, 'Rae', 'x' * (maxNoteLength + 1), RefusalKind.invalid, '4001'),
+      };
+      for (final MapEntry(key: why, value: (round, by, note, kind, message)) in cases.entries) {
+        await expectLater(
+          local().giveVerdict(round: round, kind: VerdictKind.approved, by: by, note: note),
+          refused(kind, message),
+          reason: why,
+        );
+      }
+      expect(file().existsSync(), isFalse);
+      // Once round 2 is pushed, a verdict on round 1 came too late: a conflict, as the server
+      // answers it, not a malformed request.
+      writeRoundAt(g.roundPath(2));
+      await expectLater(
+        local().giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Rae'),
+        refused(RefusalKind.conflict, 'round 1 is not the newest finished round, 2'),
+      );
+      expect(file().existsSync(), isFalse);
+      // The control: the newest is given one.
+      await local().giveVerdict(round: 2, kind: VerdictKind.approved, by: 'Rae');
+      expect(await local().verdicts(), hasLength(1));
+    });
+
+    test('a verdicts file that does not read is refused as damaged, naming it', () async {
+      file().writeAsStringSync('[{"round": 1, "verdict": "fine"}]');
+      await expectLater(local().verdicts(), refused(RefusalKind.damaged, 'verdicts.json[0]'));
+      await expectLater(
+        local().giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Rae'),
+        refused(RefusalKind.damaged, 'verdicts.json[0]'),
+      );
+    });
+  });
 }

@@ -24,6 +24,10 @@ import 'local_galley.dart';
 /// POST /api/tried                   a Tried's JSON: a place the preview had nowhere to go
 ///                                   from -> 200 {}, kept once however often it is sent (D22)
 /// GET  /api/tried                   {"tries": [...]}, in the order first tried
+/// POST /api/verdicts                {"round": n, "verdict": "approved" | "changes_asked",
+///                                   "by", "note"?} -> 201 the verdict as kept, with the
+///                                   galley's "at" (D34)
+/// GET  /api/verdicts                {"verdicts": [...]}, oldest first
 /// GET  /<path>                      the canvas's files, when there is one (DESIGN D14)
 /// ```
 ///
@@ -177,6 +181,19 @@ final class GalleyServer {
         _json(request.response, 200, {
           'tries': [for (final t in await _local.tries()) t.toJson()],
         });
+      case ['verdicts'] when post:
+        final body = JsonReader(await _object(request), 'request');
+        final verdict = await _local.giveVerdict(
+          round: body.integer('round'),
+          kind: VerdictKind.fromJson(body.string('verdict'), 'request.verdict'),
+          by: body.string('by'),
+          note: body.optionalString('note'),
+        );
+        _json(request.response, 201, verdict.toJson());
+      case ['verdicts'] when get:
+        _json(request.response, 200, {
+          'verdicts': [for (final v in await _local.verdicts()) v.toJson()],
+        });
       case ['rounds', final n, ...final file] when get:
         final round = int.tryParse(n);
         if (round == null || !_local.directory.rounds().contains(round)) {
@@ -188,6 +205,7 @@ final class GalleyServer {
           ['marks', _, 'events'] ||
           ['visits'] ||
           ['tried'] ||
+          ['verdicts'] ||
           ['rounds', ...]:
         throw _Status(405, '${request.method} is not allowed here');
       default:

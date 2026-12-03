@@ -13,6 +13,7 @@ dart run galley_cli:galley answer <mark> wont-fix|question --note '...' [--by me
 dart run galley_cli:galley verify <mark> [--by me]
 dart run galley_cli:galley reopen <mark> --note '...' [--by me]
 dart run galley_cli:galley withdraw <mark> --note '...' [--by me]
+dart run galley_cli:galley status [--json]
 dart run galley_cli:galley serve [--port 7340] [--web <dir>]
 ```
 
@@ -20,12 +21,18 @@ Global options: `--app` (the app's root, default `.`) and `--galley` (default `<
 `--by` defaults to `GALLEY_BY`. Exit codes: 0 done, 1 refused (with the reason on stderr),
 64 a usage error.
 
+`status` says whether the newest round is approved (someone approved it and nobody asked for
+changes), each reviewer's newest verdict with how many marks were unresolved when they gave
+it, the newest approved round, and how many marks are unresolved now (DESIGN D34). Reviewers
+give verdicts on the canvas.
+
 Keep `.galley/` out of git (or commit it). An untracked galley makes every later round look as
 if the app's tree had uncommitted changes (DESIGN D11).
 
 `serve` serves the galley over HTTP on loopback until Ctrl-C (DESIGN D13): `GET /api/galley`,
 `GET /api/marks` (what `pull --json --all` lists, with each image as a URL), `GET
-/api/rounds/<n>/<file>`, `POST /api/marks` and `POST /api/marks/<id>/events`. A POST is
+/api/rounds/<n>/<file>`, `POST /api/marks`, `POST /api/marks/<id>/events`, and `POST` and `GET
+/api/verdicts`, a reviewer's word on the newest round (DESIGN D34). A POST is
 `application/json`, and a request whose Host is not loopback is refused. A frame is its key or
 its axes, and the widget is its `node`, a point `at`, or both. A malformed request is 400, a
 well-formed one that cannot be 422, a mark that is not there 404, an event its mark does not

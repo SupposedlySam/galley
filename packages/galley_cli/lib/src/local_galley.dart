@@ -148,6 +148,33 @@ final class LocalGalley implements Galley {
   @override
   Future<List<Tried>> tries() async => directory.tries();
 
+  /// Refused as [verdictRefusal] says: as a conflict when a newer round has been pushed since
+  /// the reviewer read theirs, which reading again mends, as the server answers it. The verdict
+  /// is appended to those kept, with this galley's time.
+  @override
+  Future<RoundVerdict> giveVerdict({
+    required int round,
+    required VerdictKind kind,
+    required String by,
+    String? note,
+  }) async {
+    final RoundVerdict verdict;
+    try {
+      verdict = RoundVerdict(round: round, kind: kind, by: by, at: now().toUtc(), note: note);
+    } on ArgumentError catch (e) {
+      throw Refused.invalid('a verdict ${e.message}');
+    }
+    final newest = directory.rounds().lastOrNull;
+    if (verdictRefusal(verdict, newest: newest) case final why?) {
+      throw round < (newest ?? 0) ? Refused.conflict(why) : Refused.invalid(why);
+    }
+    directory.saveVerdicts([...directory.verdicts(), verdict]);
+    return verdict;
+  }
+
+  @override
+  Future<List<RoundVerdict>> verdicts() async => directory.verdicts();
+
   /// [path] made absolute with no `.` or `..` in it. `--app` defaults to `.`, and an agent
   /// handed `app/./.galley/...` has a path that works and reads as a mistake.
   static String _absolute(String path) => File(path).absolute.uri.normalizePath().toFilePath();

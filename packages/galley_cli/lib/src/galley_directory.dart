@@ -234,6 +234,26 @@ final class GalleyDirectory {
   /// Writes every place tried.
   void saveTries(List<Tried> tries) => _write(_triedFile, [for (final t in tries) t.toJson()]);
 
+  // ---- verdicts ----
+
+  String get _verdictsFile => '$path/verdicts.json';
+
+  /// Every verdict given on a round (D34), oldest first; empty before the first.
+  ///
+  /// Appended to, never changed: a reviewer who changes their mind gives another.
+  List<RoundVerdict> verdicts() {
+    final f = File(_verdictsFile);
+    if (!f.existsSync()) return const [];
+    return _read(f, (json, context) {
+      if (json is! List<Object?>) throw FormatException('$context: expected a list');
+      return [for (final (i, v) in json.indexed) RoundVerdict.fromJson(v, '$context[$i]')];
+    });
+  }
+
+  /// Writes every verdict.
+  void saveVerdicts(List<RoundVerdict> verdicts) =>
+      _write(_verdictsFile, [for (final v in verdicts) v.toJson()]);
+
   /// Writes [json] to [path] whole or not at all: a reader never sees half a file.
   static void _write(String path, Object json) {
     final tmp = File('$path.tmp')..parent.createSync(recursive: true);
