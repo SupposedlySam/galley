@@ -315,9 +315,26 @@ class _CanvasPageState extends State<CanvasPage> {
   );
 
   /// Shows [frame] on the board, switching to it from the panel on a narrow screen.
+  ///
+  /// A frame the board leaves out while it shows only a feature's frames (DESIGN D37) brings
+  /// the whole round back first: a comment's "Show on board" that did nothing would read as a
+  /// frame that is not there.
   void _showFrame(FrameKey frame) {
     if (_panelShown) setState(() => _panelShown = false);
+    final model = widget.model;
+    if (model.onlyFeature && model.board?.tileOf(frame) == null) {
+      model.onlyFeature = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _board.currentState?.showFrame(frame));
+      return;
+    }
     _board.currentState?.showFrame(frame);
+  }
+
+  /// Shows only the frames the round's feature touched, or every frame again, and fits the
+  /// board that is drawn then, which is another size.
+  void _onlyFeature(bool only) {
+    widget.model.onlyFeature = only;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _board.currentState?.fit());
   }
 
   /// The toolbar over the board beside the panel; or, under [narrow], over one of the two, the
@@ -345,6 +362,7 @@ class _CanvasPageState extends State<CanvasPage> {
         onShow: _showFrame,
         openApart: widget.address.openApart,
         onPreview: _openPreview,
+        onOnlyFeature: _onlyFeature,
       );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

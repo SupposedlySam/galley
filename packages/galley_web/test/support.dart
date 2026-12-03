@@ -153,6 +153,9 @@ final class FakeGalley implements Galley {
   /// Rounds whose reading is refused with this, by number.
   final refuseRound = <int, Refused>{};
 
+  /// Rounds whose next reading waits for this, by number.
+  final holdRound = <int, Completer<void>>{};
+
   /// When set, every call is refused with it.
   Refused? refuse;
 
@@ -230,6 +233,7 @@ final class FakeGalley implements Galley {
   Future<StoredRound> round(int n) async {
     _check();
     roundReads.add(n);
+    if (holdRound.remove(n) case final hold?) await hold.future;
     if (refuseRound[n] case final r?) throw r;
     return StoredRound.read(MemoryRoundFiles(byRound[n] ?? files));
   }

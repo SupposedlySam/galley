@@ -1201,6 +1201,139 @@ void main() {
     });
   });
 
+  group('what the feature touched, in the head of the panel (DESIGN D37)', () {
+    final [home, items, cart, me] = _keys;
+
+    /// Round 1, of no feature and approved: home and items. Round 2, for `checkout-v2`, with
+    /// [marks] on home: home as it was, items repainted, and cart and me new; or, when [same],
+    /// round 1 again; or, when [onlyItems], round 1 with items repainted.
+    FakeGalley twoRounds({List<Mark> marks = const [], bool same = false, bool onlyItems = false}) {
+      String digest(String c) => c * 64;
+      final api =
+          FakeGalley(
+              roundsList: [1, 2],
+              files: {
+                ...roundFiles(
+                  same || onlyItems ? [home, items] : _keys,
+                  pixels: {
+                    home: digest('a'),
+                    items: digest(same ? 'b' : 'c'),
+                    cart: digest('d'),
+                    me: digest('e'),
+                  },
+                ),
+                'feature.json': RoundFeature('checkout-v2').toJson(),
+              },
+              byRound: {
+                1: roundFiles([home, items], pixels: {home: digest('a'), items: digest('b')}),
+              },
+            )
+            ..verdictsGiven.add(
+              RoundVerdict(round: 1, kind: VerdictKind.approved, by: 'Rae', at: DateTime.utc(2026)),
+            );
+      for (final m in marks) {
+        api.seed(m);
+      }
+      return api;
+    }
+
+    String? touched(WidgetTester tester) => switch (find.byKey(const ValueKey('feature touched'))) {
+      final f when f.evaluate().isEmpty => null,
+      final f => (tester.widget(f) as Text).data,
+    };
+    Set<FrameKey> drawn(WidgetTester tester) => {
+      for (final t in tiles(tester)) t.tile.frame.record.key,
+    };
+
+    testWidgets('counts its frames against the round it is based on, and draws only the ones '
+        'it touched when asked', (tester) async {
+      final model = await pumpCanvas(tester, twoRounds(), reviewer: 'Tester');
+      expect(
+        touched(tester),
+        'Against round 1, the newest approved round before it of another feature or none: '
+        '1 changed · 2 new · 0 gone · 0 not compared · 1 the same.',
+      );
+      expect(drawn(tester), {home, items, cart, me}, reason: 'the whole round until asked');
+      expect(find.text('Show only the 3 frames it touched'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('only feature')));
+      await tester.pump();
+      await tester.pump();
+      expect(model.onlyFeature, isTrue);
+      expect(drawn(tester), {items, cart, me});
+      expect(boardOf(tester).scale, greaterThan(0.2), reason: 'fitted to the frames drawn');
+      await tester.tap(find.byKey(const ValueKey('only feature')));
+      await tester.pump();
+      await tester.pump();
+      expect(drawn(tester), {home, items, cart, me});
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('brings the whole round back to show a frame it did not touch', (tester) async {
+      final model = await pumpCanvas(
+        tester,
+        twoRounds(marks: [buttonMark('b', home)]),
+        reviewer: 'Tester',
+      );
+      await tester.tap(find.byKey(const ValueKey('only feature')));
+      await tester.pump();
+      await tester.pump();
+      model.select('b');
+      await tester.pump();
+      tester.widget<Thread>(find.byType(Thread)).onShow(home);
+      await tester.pump();
+      await tester.pump();
+      expect(model.onlyFeature, isFalse);
+      expect(drawn(tester), contains(home));
+      expect(boardOf(tester).scale, 1.0, reason: 'shown, not only brought back');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('offers no switch when it touched no frame', (tester) async {
+      await pumpCanvas(tester, twoRounds(same: true), reviewer: 'Tester');
+      expect(
+        touched(tester),
+        endsWith(': 0 changed · 0 new · 0 gone · 0 not compared · 2 the same.'),
+      );
+      expect(find.byKey(const ValueKey('only feature')), findsNothing);
+    });
+
+    testWidgets('says one frame touched as one', (tester) async {
+      await pumpCanvas(tester, twoRounds(onlyItems: true), reviewer: 'Tester');
+      expect(find.text('Show only the frame it touched'), findsOneWidget);
+    });
+
+    testWidgets('says why what it touched is not known, and offers no switch', (tester) async {
+      final unknown = twoRounds()..refuseVerdicts = const Refused.environment('no route');
+      await pumpCanvas(tester, unknown, reviewer: 'Tester');
+      expect(
+        touched(tester),
+        'What it touched is not known: the verdicts were not read, so the approved round is '
+        'not known: no route. No frame is shown as touched or not.',
+      );
+      expect(find.byKey(const ValueKey('only feature')), findsNothing);
+    });
+
+    testWidgets('says nothing of it for a round pushed for none', (tester) async {
+      await pumpCanvas(tester, apiOf(), reviewer: 'Tester');
+      expect(touched(tester), isNull);
+      expect(find.byKey(const ValueKey('only feature')), findsNothing);
+    });
+
+    test('says a base not approved, and no base, in words', () {
+      String said(FeatureBase base) => featureCompared(FeatureCompared(base, const [], const []));
+      expect(
+        said(const BaseRound(4, approved: false)),
+        'Against round 4, which is not approved: no round before it of another feature or none '
+        'is: 0 changed · 0 new · 0 gone · 0 not compared · 0 the same.',
+      );
+      expect(
+        said(const NoBase('round 1 is the first')),
+        'Against no round, as round 1 is the first, so every frame is new to it: '
+        '0 changed · 0 new · 0 gone · 0 not compared · 0 the same.',
+      );
+    });
+  });
+
   test('a pull request is linked only when it is a web address, and labelled by its number', () {
     expect(
       {

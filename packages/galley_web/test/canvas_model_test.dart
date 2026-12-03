@@ -684,6 +684,153 @@ void main() {
     });
   });
 
+  group('what the feature of the round shown touched (DESIGN D37)', () {
+    final menu = keyOf('menu', pixel7), cart = keyOf('cart', pixel7);
+
+    /// Round [n]'s files: [keys], with the pixels [pixels] gives each, pushed for [feature].
+    Map<String, Object?> files(
+      List<FrameKey> keys,
+      Map<FrameKey, String> pixels, {
+      String? feature,
+    }) => {
+      // A digest is 64 hex digits: each letter given is one repeated.
+      ...roundFiles(
+        keys,
+        pixels: {for (final MapEntry(:key, :value) in pixels.entries) key: value * 64},
+      ),
+      if (feature != null) 'feature.json': RoundFeature(feature).toJson(),
+    };
+
+    /// Round 1 of no feature, approved: home and menu. Round 2 for `cart`, not approved: home
+    /// as it was. Round 3 for `cart`: home repainted, menu as it was, and cart new.
+    FakeGalley galley({List<RoundVerdict>? verdicts}) =>
+        FakeGalley(
+            roundsList: [1, 2, 3],
+            byRound: {
+              1: files([home, menu], {home: 'a', menu: 'd'}),
+              2: files([home], {home: 'a'}, feature: 'cart'),
+              3: files([home, menu, cart], {home: 'b', menu: 'd', cart: 'c'}, feature: 'cart'),
+            },
+          )
+          ..verdictsGiven.addAll(
+            verdicts ?? [RoundVerdict(round: 1, kind: VerdictKind.approved, by: 'Rae', at: t)],
+          );
+
+    test('is its frames compared with the newest approved round of another feature or none, '
+        'and each frame it touched is drawn only when asked', () async {
+      final api = galley();
+      final model = CanvasModel(api);
+      final seen = <Type>[];
+      model.addListener(() => seen.add(model.feature.runtimeType));
+      await model.load();
+      expect(seen, containsAllInOrder([FeatureReading, FeatureCompared]));
+      final compared = model.feature as FeatureCompared;
+      expect(compared.base, const BaseRound(1, approved: true));
+      expect(compared.changes.map((c) => '$c'), [
+        for (final c in [FrameChanged(home), FrameSame(menu), FrameAdded(cart)]) '$c',
+      ]);
+      expect(api.roundReads.where((n) => n == 1), hasLength(1), reason: 'read once');
+      // The population: what is drawn, before and after the switch.
+      final shown = model.state as Shown;
+      expect(_keysOf(model.board!), {home, menu, cart}, reason: 'the whole round until asked');
+      model.onlyFeature = true;
+      expect(_keysOf(model.board!), {home, cart});
+      expect(_keysOf(shown.board), {home, menu, cart}, reason: 'only the drawing is filtered');
+      model.onlyFeature = false;
+      expect(_keysOf(model.board!), {home, menu, cart});
+    });
+
+    test('touches a frame added, changed or not compared, and no frame the same or gone', () {
+      final changes = [
+        FrameAdded(home),
+        FrameChanged(menu),
+        FrameUncompared(cart, 'no digest'),
+        FrameSame(keyOf('same', pixel7)),
+        FrameGone(keyOf('gone', pixel7)),
+      ];
+      expect(
+        [for (final c in changes) FeatureCompared.touches(c)],
+        [true, true, true, false, false],
+      );
+    });
+
+    test('is against a round not approved, said so, when none of another feature is', () async {
+      final model = CanvasModel(galley(verdicts: const []));
+      await model.load();
+      expect((model.feature as FeatureCompared).base, const BaseRound(1, approved: false));
+    });
+
+    test('is every frame new when every round before it was pushed for the feature', () async {
+      final api = galley()..byRound[1]!['feature.json'] = RoundFeature('cart').toJson();
+      final model = CanvasModel(api);
+      await model.load();
+      final compared = model.feature as FeatureCompared;
+      expect(compared.base, const NoBase('every round before round 3 was pushed for cart'));
+      expect(compared.changes.map((c) => '$c'), [
+        for (final c in [FrameAdded(home), FrameAdded(menu), FrameAdded(cart)]) '$c',
+      ]);
+    });
+
+    test('is nothing, and reads no other round, for a round pushed for none', () async {
+      final api = FakeGalley(roundsList: [1, 2]);
+      final model = CanvasModel(api);
+      await model.load();
+      expect(model.feature, isA<FeatureNone>());
+      expect(api.roundReads, [2]);
+      expect(() => model.onlyFeature = true, throwsStateError);
+      expect(model.onlyFeature, isFalse);
+    });
+
+    test('is not known, saying why, when the verdicts or a round do not read', () async {
+      final unread = galley()..refuseVerdicts = const Refused.environment('no route');
+      final noVerdicts = CanvasModel(unread);
+      await noVerdicts.load();
+      expect(
+        (noVerdicts.feature as FeatureUnknown).why,
+        'the verdicts were not read, so the approved round is not known: no route',
+      );
+      expect(() => noVerdicts.onlyFeature = true, throwsStateError);
+
+      final api = galley()..refuseRound[1] = const Refused.damaged('round 1 is cut short');
+      final model = CanvasModel(api);
+      await model.load();
+      expect((model.feature as FeatureUnknown).why, 'round 1 is cut short');
+      // A refusal may pass: the round is asked again on the next load, not kept refused.
+      api.refuseRound.clear();
+      await model.load();
+      expect(model.feature, isA<FeatureCompared>());
+    });
+
+    test('read for a round a reload has replaced is not said', () async {
+      final api = galley();
+      final hold = api.holdRound[1] = Completer<void>();
+      final first = CanvasModel(api);
+      final loading = first.load();
+      await pumpEventQueue();
+      expect(first.feature, isA<FeatureReading>(), reason: 'waiting on round 1');
+      // Round 4, of no feature, is pushed and loaded while round 1 is read for round 3.
+      api.roundsList.add(4);
+      api.byRound[4] = files([home], {home: 'a'});
+      await first.load();
+      expect((first.state as Shown).n, 4);
+      expect(first.feature, isA<FeatureNone>());
+      hold.complete();
+      await loading;
+      expect(first.feature, isA<FeatureNone>());
+    });
+
+    test('is shown whole again, and read again, for each round loaded', () async {
+      final api = galley();
+      final model = CanvasModel(api);
+      await model.load();
+      model.onlyFeature = true;
+      await model.load();
+      expect(model.onlyFeature, isFalse);
+      expect(_keysOf(model.board!), {home, menu, cart});
+      expect(api.roundReads.where((n) => n == 1), hasLength(1), reason: 'kept, as rounds are');
+    });
+  });
+
   group('before', () {
     final other = keyOf('other', pixel7);
 
@@ -738,3 +885,5 @@ void main() {
     });
   });
 }
+
+Set<FrameKey> _keysOf(Board board) => {for (final t in board.tiles) t.frame.record.key};

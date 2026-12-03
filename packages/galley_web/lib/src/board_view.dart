@@ -56,7 +56,7 @@ class BoardViewState extends State<BoardView> {
   /// Below this scale a frame is a thumbnail: decoded small, and drawn with its mark count.
   static const thumbnailBelow = 0.4;
 
-  Board get _board => widget.shown.board;
+  Board get _board => widget.model.board ?? widget.shown.board;
 
   /// Moves the view to [frame] at full size, centred. Nothing happens when the round lacks it.
   void showFrame(FrameKey frame) {

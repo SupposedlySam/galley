@@ -132,6 +132,8 @@ final class CanvasModel extends ChangeNotifier {
   /// Reads the latest round and every mark.
   Future<void> load() async {
     _state = const Loading();
+    _feature = const FeatureNone();
+    _onlyFeature = false;
     notifyListeners();
     try {
       final rounds = await api.rounds();
@@ -147,6 +149,7 @@ final class CanvasModel extends ChangeNotifier {
       }
       notifyListeners();
       await _readReview();
+      await _readFeature();
       if (_reviewer.isNotEmpty) await visit();
       return;
     } on Refused catch (e) {
@@ -180,6 +183,93 @@ final class CanvasModel extends ChangeNotifier {
     // A reload while the galley was asked makes it another round's answer.
     if (_state case Shown(:final n) when n == shown.n) {
       _review = review;
+      notifyListeners();
+    }
+  }
+
+  /// What the feature of the round shown touched (DESIGN D37): its frames compared with the
+  /// round it is based on ([featureBase]), or why they are not.
+  FeatureView get feature => _feature;
+  FeatureView _feature = const FeatureNone();
+
+  /// Whether the board shows only the frames the feature touched ([FeatureCompared.touched]).
+  /// Off until the reviewer turns it on, and off again for each round read: the board a
+  /// reviewer opens is the whole round, as it was before D37, so a frame the feature did not
+  /// touch is never hidden from someone who did not ask.
+  bool get onlyFeature => _onlyFeature;
+  bool _onlyFeature = false;
+  set onlyFeature(bool only) {
+    if (only && _feature is! FeatureCompared) {
+      throw StateError('only the frames a feature touched are shown once they are known');
+    }
+    _onlyFeature = only;
+    notifyListeners();
+  }
+
+  /// The board as it is drawn: the round's, or the frames its feature touched while
+  /// [onlyFeature] is on. Null while no round is shown.
+  ///
+  /// Only the drawing is filtered. [Shown.board] stays the whole round's, so a comment on a
+  /// frame left out is still named by its column, and the Changes tab still counts the round.
+  Board? get board => switch ((_state, _feature)) {
+    (Shown(), FeatureCompared(:final board)) when _onlyFeature => board,
+    (Shown(:final board), _) => board,
+    _ => null,
+  };
+
+  /// Reads which round the round shown's feature is compared with, and compares them, while
+  /// the round shown is the one read for. A round with no feature has nothing to read.
+  ///
+  /// After the verdicts: the base is the newest approved round ([featureBase]), so a galley
+  /// whose verdicts were not read cannot say which, and says so rather than compare with an
+  /// older round as if none were approved.
+  Future<void> _readFeature() async {
+    final shown = _state;
+    if (shown is! Shown) return;
+    final name = shown.round.feature?.name;
+    if (name == null) return;
+    _feature = const FeatureReading();
+    notifyListeners();
+    FeatureView view;
+    switch (_review) {
+      case ReviewRead(:final approvals):
+        // The rounds are read one after another, so the one that failed is the last asked.
+        int? asked;
+        Future<StoredRound> read(int n) => _roundAt(asked = n);
+        try {
+          final base = await featureBase(
+            await api.rounds(),
+            approvals,
+            shown: shown.n,
+            feature: name,
+            read: read,
+          );
+          final (since, sinceN) = switch (base) {
+            BaseRound(:final n) => ((await read(n)).frames, n),
+            NoBase() => (const <RoundFrame>[], 0),
+          };
+          view = FeatureCompared(
+            base,
+            changesSince(since, shown.round.frames, sinceN: sinceN, shownN: shown.n),
+            shown.round.frames,
+          );
+        } on Refused catch (e) {
+          // Read again next time, as [_inRound] does: a refusal may pass.
+          _rounds.remove(asked)?.ignore();
+          view = FeatureUnknown(e.message);
+        } on FormatException catch (e) {
+          _rounds.remove(asked)?.ignore();
+          view = FeatureUnknown('the galley sent what does not read: ${e.message}');
+        }
+      case ReviewUnknown(:final why):
+        view = FeatureUnknown(
+          'the verdicts were not read, so the approved round is not known: $why',
+        );
+      case ReviewUnread() || ReviewReading():
+        return;
+    }
+    if (_state case Shown(:final n) when n == shown.n) {
+      _feature = view;
       notifyListeners();
     }
   }
@@ -540,6 +630,69 @@ final class ReviewRead extends RoundReview {
 final class ReviewUnknown extends RoundReview {
   /// Unknown, because of [why].
   const ReviewUnknown(this.why);
+
+  /// Why.
+  final String why;
+}
+
+/// What the feature of the round shown touched (DESIGN D37), or why that is not known.
+sealed class FeatureView {
+  const FeatureView();
+}
+
+/// Nothing to compare: no round is shown, or the round shown names no feature.
+final class FeatureNone extends FeatureView {
+  /// None.
+  const FeatureNone();
+}
+
+/// Being read.
+final class FeatureReading extends FeatureView {
+  /// Reading.
+  const FeatureReading();
+}
+
+/// Every frame of the round shown as it compares with the [base] round: [changes], in the order
+/// [changesSince] gives them, and the [board] of the frames the feature touched.
+final class FeatureCompared extends FeatureView {
+  /// [changes] against [base], of the round shown's [frames].
+  factory FeatureCompared(FeatureBase base, List<FrameChange> changes, List<RoundFrame> frames) {
+    final touched = {
+      for (final c in changes)
+        if (touches(c)) c.key,
+    };
+    return FeatureCompared._(base, List.unmodifiable(changes), [
+      for (final f in frames)
+        if (touched.contains(f.record.key)) f,
+    ]);
+  }
+
+  FeatureCompared._(this.base, this.changes, List<RoundFrame> touched) : board = Board.of(touched);
+
+  /// The round compared with, or why there is none: then every frame is the feature's.
+  final FeatureBase base;
+
+  /// One per frame of either round.
+  final List<FrameChange> changes;
+
+  /// The frames the feature touched, laid out as the round's board lays them out.
+  final Board board;
+
+  /// Whether [change] is the feature's to show: a frame added or changed, or one not compared.
+  ///
+  /// One not compared is shown: it may have changed, and a hand-off that left it out would read
+  /// as the feature not touching it (an unknown is never nothing). A frame gone is not on the
+  /// round shown's board to show, and is counted instead ([FrameGone]).
+  static bool touches(FrameChange change) => switch (change) {
+    FrameAdded() || FrameChanged() || FrameUncompared() => true,
+    FrameSame() || FrameGone() => false,
+  };
+}
+
+/// Not known, because of [why]: never shown as "the feature touched nothing".
+final class FeatureUnknown extends FeatureView {
+  /// Unknown, because of [why].
+  const FeatureUnknown(this.why);
 
   /// Why.
   final String why;

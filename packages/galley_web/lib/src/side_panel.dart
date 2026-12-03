@@ -28,10 +28,15 @@ class SidePanel extends StatelessWidget {
     required this.onShow,
     required this.openApart,
     this.onPreview,
+    this.onOnlyFeature,
   });
 
   /// What a reviewer does.
   final CanvasModel model;
+
+  /// Shows only the frames the round's feature touched, or every frame again ([RoundHead]);
+  /// by default, [CanvasModel.onlyFeature] is set and nothing else is done.
+  final void Function(bool only)? onOnlyFeature;
 
   /// The tab and filter chosen.
   final CanvasView view;
@@ -52,7 +57,12 @@ class SidePanel extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      RoundHead(shown: shown, openApart: openApart),
+      RoundHead(
+        model: model,
+        shown: shown,
+        openApart: openApart,
+        onOnlyFeature: onOnlyFeature ?? (only) => model.onlyFeature = only,
+      ),
       const Divider(height: 1),
       Expanded(child: _below()),
     ],
@@ -156,12 +166,28 @@ class _Tabs extends StatelessWidget {
 /// A pull request that is a web address is a link, opened apart from the canvas and labelled
 /// `PR #12` when the address ends in its number, the address in its tooltip. Any other link is
 /// said as given ([RoundFeature]): Galley cannot tell where a ticket key leads.
+///
+/// Under the feature, what it touched (DESIGN D37): its frames counted against the round it is
+/// based on ([featureCompared]), and a switch that shows only those frames on the board. Here,
+/// with the feature it is about, rather than in the toolbar, which a phone has no room in.
 class RoundHead extends StatelessWidget {
   /// The head for [shown].
-  const RoundHead({super.key, required this.shown, required this.openApart});
+  const RoundHead({
+    super.key,
+    required this.model,
+    required this.shown,
+    required this.openApart,
+    required this.onOnlyFeature,
+  });
+
+  /// What the feature touched, and whether only that is shown.
+  final CanvasModel model;
 
   /// The round shown.
   final Shown shown;
+
+  /// Shows only the frames the feature touched, or every frame again.
+  final void Function(bool only) onOnlyFeature;
 
   /// Opens a link apart from the canvas.
   final void Function(Uri link) openApart;
@@ -212,11 +238,62 @@ class RoundHead extends StatelessWidget {
                   if (feature.branch case final b?) Text('branch $b', style: quiet),
                 ],
               ),
+            const SizedBox(height: 4),
+            ...switch (model.feature) {
+              FeatureNone() => const <Widget>[],
+              FeatureReading() => [
+                Text(
+                  'Finding what it touched…',
+                  key: const ValueKey('feature touched'),
+                  style: quiet,
+                ),
+              ],
+              FeatureUnknown(:final why) => [
+                Text(
+                  'What it touched is not known: $why. No frame is shown as touched or not.',
+                  key: const ValueKey('feature touched'),
+                  style: quiet,
+                ),
+              ],
+              final FeatureCompared compared => [
+                Text(
+                  featureCompared(compared),
+                  key: const ValueKey('feature touched'),
+                  style: quiet,
+                ),
+                if (compared.board.tiles.isNotEmpty)
+                  SwitchListTile(
+                    key: const ValueKey('only feature'),
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(switch (compared.board.tiles.length) {
+                      1 => 'Show only the frame it touched',
+                      final k => 'Show only the $k frames it touched',
+                    }, style: theme.textTheme.bodySmall),
+                    value: model.onlyFeature,
+                    onChanged: onOnlyFeature,
+                  ),
+              ],
+            },
           ],
         ],
       ),
     );
   }
+}
+
+/// What a feature touched, against what (DESIGN D37): the round it is compared with, and how
+/// many frames are of each kind ([sinceCounts]), every kind said.
+String featureCompared(FeatureCompared compared) {
+  final against = switch (compared.base) {
+    BaseRound(:final n, approved: true) =>
+      'Against round $n, the newest approved round before it of another feature or none',
+    BaseRound(:final n, approved: false) =>
+      'Against round $n, which is not approved: no round before it of another feature or none '
+          'is',
+    NoBase(:final why) => 'Against no round, as $why, so every frame is new to it',
+  };
+  return '$against: ${sinceCounts(compared.changes)}.';
 }
 
 /// How a feature's links are shown.
