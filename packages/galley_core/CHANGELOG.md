@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.26
+
+- `workItems(feature:)` says when no round was pushed for the feature (`FeatureAbsent`): the
+  features the rounds were pushed for, and each round whose `feature.json` did not read, as one
+  that may have been (DESIGN D35). The rounds are read newest first, stopping at the first that
+  names it. `WorkItems.ofOtherFeatures` counts the marks a filter left out.
+- `optionalUtcTime` on `JsonReader`.
+
 ## 0.5.25
 
 - A reviewer's verdict on a round: `RoundVerdict`, approved or changes asked (`VerdictKind`),

@@ -4,6 +4,10 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.26
+
+- A session the server no longer takes is read by `SignIn.isRanOut`. No change in behaviour.
+
 ## 0.5.25
 
 - No change; released with 0.5.25.

@@ -4,6 +4,18 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.26
+
+- A session kept by `login` is renewed when it is an hour old, as the CLI next uses it, and the
+  renewal is kept: a session lasts a day, and nothing renewed it (DESIGN D35). One the server no
+  longer takes says to sign in again.
+- `pull --feature <name>` refuses a name no round was pushed for, saying what the rounds were
+  pushed for and which did not read; `--json` too. It says how many marks of other features, or
+  of none, it left out, and `--json` has `of_other_features`.
+- The canvas is pinned at 0.5.26: the round and its feature at the head of the panel, the pull
+  request linked; a phone's layout, the board and the panel in turn; `<1%` for a zoom under
+  half a percent; and a verdict given shown as given.
+
 ## 0.5.25
 
 - `POST` and `GET /api/verdicts` on the local server, kept in `verdicts.json` (DESIGN D34). A

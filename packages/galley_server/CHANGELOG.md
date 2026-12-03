@@ -4,6 +4,16 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.26
+
+- `SignIn.ranOut` and `SignIn.isRanOut`: one way every store says, and every client reads, that
+  the server no longer takes a session (DESIGN D35). `ZonaiRefusals.signInAgain` and
+  `isSignInAgain` are kept, deprecated, as the same.
+- `SignIn.renewAfter`, an hour: how old a session may be before a client renews it.
+- `FollowingStore`: a store that makes each request as the session current at the time, so a
+  canvas open across a renewal keeps working.
+- `Session` has value equality, and its `toString` leaves out the token.
+
 ## 0.5.25
 
 - A galley on a server keeps its verdicts, given by its reviewers only: the owner is refused
