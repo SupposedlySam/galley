@@ -350,6 +350,15 @@ final class FakeGalley implements Galley {
     return [...verdictsGiven];
   }
 
+  /// What [reviewers] answers (DESIGN D36).
+  Recorded<List<String>> knownReviewers = Unrecorded('not known in memory');
+
+  @override
+  Future<Recorded<List<String>>> reviewers() async {
+    _check();
+    return knownReviewers;
+  }
+
   /// Puts [mark] in, placed in [round] on [frame] (its own when not given), raised on
   /// [raisedOn] (on [round] when not given). A mark raised on no known round is put in with
   /// this, then `raisedIn[id] = null`.

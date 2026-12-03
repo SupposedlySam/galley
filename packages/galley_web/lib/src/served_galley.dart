@@ -94,6 +94,20 @@ final class ServedGalley implements Galley {
     'verdicts',
   ).readList('verdicts', RoundVerdict.fromJson);
 
+  @override
+  Future<Recorded<List<String>>> reviewers() async =>
+      JsonReader(await _get(_api(['reviewers'])), 'reviewers').read(
+        'reviewers',
+        (json, context) => Recorded.fromJson(
+          json,
+          context,
+          (r, key) => r.readList(
+            key,
+            (alias, at) => alias is String ? alias : throw FormatException('$at: not a string'),
+          ),
+        ),
+      );
+
   /// A path under `/api`, each segment encoded: a frame's file name holds `=` and `;`.
   /// `/api/<segments>` on [base]'s server. Built from [base]'s parts, not with [Uri.replace]:
   /// there a null query keeps the page's own (`?by=<name>`), which would then ride on every

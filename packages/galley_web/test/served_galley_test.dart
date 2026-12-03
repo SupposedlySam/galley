@@ -251,6 +251,35 @@ void main() {
     await expectLater(empty.verdicts(), throwsFormatException);
   });
 
+  test(
+    'the reviewers are read as known or as unknown with why, and nothing else (DESIGN D36)',
+    () async {
+      Future<Recorded<List<String>>> read(Object? reviewers) => serve({
+        '/api/reviewers': (200, {'reviewers': reviewers}),
+      }).$1.reviewers();
+      final known = await read({
+        'value': ['Ana', 'Cy'],
+      });
+      expect((known as Known<List<String>>).value, ['Ana', 'Cy']);
+      final unknown = await read({'unknown': 'no members here'});
+      expect((unknown as Unrecorded).reason, 'no members here');
+      for (final bad in <Object?>[
+        null,
+        <String, Object?>{},
+        {'value': 'Ana'},
+        {
+          'value': [1],
+        },
+        {
+          'value': ['Ana'],
+          'unknown': 'both',
+        },
+      ]) {
+        await expectLater(read(bad), throwsFormatException, reason: '$bad');
+      }
+    },
+  );
+
   group('a reply that is not a success', () {
     test("is a refusal in the backend's words", () async {
       final (api, _) = serve({
