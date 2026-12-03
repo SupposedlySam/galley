@@ -4,6 +4,15 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.29
+
+- `FeatureTouched` and `featureTouched`: what a feature's round touched against its
+  `featureBase`, with `touches` (added, changed or not compared), `said` and `toJson`. The rule
+  the canvas had alone (DESIGN D37). `sinceCounts` moved here from the canvas.
+- `GalleyStatus.newestFeature` (`newest_feature` in its JSON): what the newest round's feature
+  touched, `{"value": {"base", "counts", "touched"}}`, `{"unknown": why}` when a round it is
+  compared with does not read, or null when it names no feature.
+
 ## 0.5.28
 
 - `featureBase`: the round a feature's round is compared with, the newest approved round before

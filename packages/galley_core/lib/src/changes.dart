@@ -99,3 +99,15 @@ List<FrameChange> changesSince(
 String _undigested(String? image, int n) => image == null
     ? 'nothing was captured of it in round $n'
     : 'round $n did not record a digest of its pixels: it was packed before 0.3.10';
+
+/// How many of [changes] are of each kind, every kind said, so a zero is read as looked at.
+String sinceCounts(List<FrameChange> changes) {
+  int count<T extends FrameChange>() => changes.whereType<T>().length;
+  return [
+    '${count<FrameChanged>()} changed',
+    '${count<FrameAdded>()} new',
+    '${count<FrameGone>()} gone',
+    '${count<FrameUncompared>()} not compared',
+    '${count<FrameSame>()} the same',
+  ].join(' · ');
+}

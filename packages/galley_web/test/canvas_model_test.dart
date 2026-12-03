@@ -725,8 +725,8 @@ void main() {
       await model.load();
       expect(seen, containsAllInOrder([FeatureReading, FeatureCompared]));
       final compared = model.feature as FeatureCompared;
-      expect(compared.base, const BaseRound(1, approved: true));
-      expect(compared.changes.map((c) => '$c'), [
+      expect(compared.touched.base, const BaseRound(1, approved: true));
+      expect(compared.touched.changes.map((c) => '$c'), [
         for (final c in [FrameChanged(home), FrameSame(menu), FrameAdded(cart)]) '$c',
       ]);
       expect(api.roundReads.where((n) => n == 1), hasLength(1), reason: 'read once');
@@ -740,24 +740,10 @@ void main() {
       expect(_keysOf(model.board!), {home, menu, cart});
     });
 
-    test('touches a frame added, changed or not compared, and no frame the same or gone', () {
-      final changes = [
-        FrameAdded(home),
-        FrameChanged(menu),
-        FrameUncompared(cart, 'no digest'),
-        FrameSame(keyOf('same', pixel7)),
-        FrameGone(keyOf('gone', pixel7)),
-      ];
-      expect(
-        [for (final c in changes) FeatureCompared.touches(c)],
-        [true, true, true, false, false],
-      );
-    });
-
     test('is against a round not approved, said so, when none of another feature is', () async {
       final model = CanvasModel(galley(verdicts: const []));
       await model.load();
-      expect((model.feature as FeatureCompared).base, const BaseRound(1, approved: false));
+      expect((model.feature as FeatureCompared).touched.base, const BaseRound(1, approved: false));
     });
 
     test('is every frame new when every round before it was pushed for the feature', () async {
@@ -765,8 +751,8 @@ void main() {
       final model = CanvasModel(api);
       await model.load();
       final compared = model.feature as FeatureCompared;
-      expect(compared.base, const NoBase('every round before round 3 was pushed for cart'));
-      expect(compared.changes.map((c) => '$c'), [
+      expect(compared.touched.base, const NoBase('every round before round 3 was pushed for cart'));
+      expect(compared.touched.changes.map((c) => '$c'), [
         for (final c in [FrameAdded(home), FrameAdded(menu), FrameAdded(cart)]) '$c',
       ]);
     });

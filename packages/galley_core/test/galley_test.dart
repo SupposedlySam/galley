@@ -660,6 +660,33 @@ void main() {
       });
     });
 
+    test('says what the newest round\'s feature touched, or why that is not known, and '
+        'nothing for a round of none (DESIGN D37)', () async {
+      Future<Object?> of(MemoryGalley g) async =>
+          (await galleyStatus(g)).toJson()['newest_feature'];
+      final cart = {2: RoundFeature('cart')};
+      // Round 1 has frame b and round 2 frame a ([MemoryGalley.round]).
+      expect(await of(MemoryGalley(const [], features: cart)), {
+        'value': {
+          'base': {'round': 1, 'approved': false},
+          'counts': {'changed': 0, 'new': 1, 'gone': 1, 'uncompared': 0, 'same': 0},
+          'touched': [
+            {'frame': '${MemoryGalley.a}', 'change': 'new'},
+          ],
+        },
+      });
+      final broken = MemoryGalley(
+        const [],
+        features: cart,
+        unreadable: {1: const Refused.damaged('round 1 is cut short')},
+      );
+      expect(await of(broken), {'unknown': 'round 1 is cut short'});
+      final status = await galleyStatus(broken);
+      expect(status.newest?.round, 2, reason: 'the rest of the status still reads');
+      expect(await of(MemoryGalley(const [])), isNull);
+      expect(await of(MemoryGalley(const [], numbers: const [])), isNull);
+    });
+
     test('an approved newest round is the newest approved', () async {
       final g = MemoryGalley(population(), given: [said('ana', 2, VerdictKind.approved, 28)]);
       final status = await galleyStatus(g);

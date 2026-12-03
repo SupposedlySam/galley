@@ -1,7 +1,9 @@
 import 'feature.dart';
+import 'feature_base.dart';
 import 'galley.dart';
 import 'json.dart';
 import 'provenance.dart';
+import 'refused.dart';
 import 'stored_round.dart';
 import 'verdict.dart';
 
@@ -77,6 +79,7 @@ final class GalleyStatus {
   /// The parts, as [galleyStatus] reads them.
   GalleyStatus({
     required this.newest,
+    required this.newestFeature,
     required this.approved,
     required List<GivenVerdict> onNewest,
     required this.newestApproved,
@@ -90,6 +93,11 @@ final class GalleyStatus {
 
   /// The newest finished round, or null when there is none.
   final NamedRound? newest;
+
+  /// What [newest]'s feature touched (D37): null when it names no feature, or there is no
+  /// newest round; [Unrecorded] when a round it is compared with does not read. Then the rest
+  /// of the status still reads: a hand-off can be judged without it, and is told it is missing.
+  final Recorded<FeatureTouched>? newestFeature;
 
   /// Whether [newest] is approved ([Approvals.approved]).
   final bool approved;
@@ -118,6 +126,11 @@ final class GalleyStatus {
   /// The JSON `galley status --json` prints.
   JsonMap toJson() => {
     'newest': newest?.toJson(),
+    'newest_feature': switch (newestFeature) {
+      null => null,
+      Known(:final value) => {'value': value.toJson()},
+      final Unrecorded<FeatureTouched> unknown => unknown.toJson(),
+    },
     'approved': approved,
     'on_newest': [for (final v in onNewest) v.toJson()],
     'newest_approved': newestApproved?.toJson(),
@@ -145,9 +158,13 @@ Future<GalleyStatus> galleyStatus(Galley galley) async {
       n == null ? null : NamedRound.of(n, await galley.round(n));
   final known = await galley.reviewers();
   final newest = rounds.lastOrNull;
+  final stored = newest == null ? null : await galley.round(newest);
   final onNewest = [if (newest != null) ...approvals.on(newest).map(given)];
   return GalleyStatus(
-    newest: await named(newest),
+    newest: newest == null ? null : NamedRound.of(newest, stored!),
+    newestFeature: newest == null
+        ? null
+        : await _touched(galley, rounds, approvals, newest, stored!),
     approved: newest != null && approvals.approved(newest),
     onNewest: onNewest,
     newestApproved: await named(approvals.newestApproved),
@@ -162,4 +179,29 @@ Future<GalleyStatus> galleyStatus(Galley galley) async {
     unresolved: all.where((m) => !m.status.isFinal).length,
     damaged: marks.damaged,
   );
+}
+
+/// What round [n], [stored], touched, or why that is not known: a round compared with that
+/// does not read ([Refused], or [FormatException] from one a galley sent malformed).
+Future<Recorded<FeatureTouched>?> _touched(
+  Galley galley,
+  List<int> rounds,
+  Approvals approvals,
+  int n,
+  StoredRound stored,
+) async {
+  try {
+    final touched = await featureTouched(
+      rounds,
+      approvals,
+      shownN: n,
+      shown: stored,
+      read: galley.round,
+    );
+    return touched == null ? null : Known(touched);
+  } on Refused catch (e) {
+    return Unrecorded(e.message);
+  } on FormatException catch (e) {
+    return Unrecorded('a round it is compared with does not read: ${e.message}');
+  }
 }

@@ -1318,20 +1318,6 @@ void main() {
       expect(touched(tester), isNull);
       expect(find.byKey(const ValueKey('only feature')), findsNothing);
     });
-
-    test('says a base not approved, and no base, in words', () {
-      String said(FeatureBase base) => featureCompared(FeatureCompared(base, const [], const []));
-      expect(
-        said(const BaseRound(4, approved: false)),
-        'Against round 4, which is not approved: no round before it of another feature or none '
-        'is: 0 changed · 0 new · 0 gone · 0 not compared · 0 the same.',
-      );
-      expect(
-        said(const NoBase('round 1 is the first')),
-        'Against no round, as round 1 is the first, so every frame is new to it: '
-        '0 changed · 0 new · 0 gone · 0 not compared · 0 the same.',
-      );
-    });
   });
 
   test('a pull request is linked only when it is a web address, and labelled by its number', () {

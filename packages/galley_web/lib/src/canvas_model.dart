@@ -237,22 +237,17 @@ final class CanvasModel extends ChangeNotifier {
         int? asked;
         Future<StoredRound> read(int n) => _roundAt(asked = n);
         try {
-          final base = await featureBase(
+          final touched = await featureTouched(
             await api.rounds(),
             approvals,
-            shown: shown.n,
-            feature: name,
+            shownN: shown.n,
+            shown: shown.round,
             read: read,
           );
-          final (since, sinceN) = switch (base) {
-            BaseRound(:final n) => ((await read(n)).frames, n),
-            NoBase() => (const <RoundFrame>[], 0),
+          view = switch (touched) {
+            null => const FeatureNone(),
+            final t => FeatureCompared(t, shown.round.frames),
           };
-          view = FeatureCompared(
-            base,
-            changesSince(since, shown.round.frames, sinceN: sinceN, shownN: shown.n),
-            shown.round.frames,
-          );
         } on Refused catch (e) {
           // Read again next time, as [_inRound] does: a refusal may pass.
           _rounds.remove(asked)?.ignore();
@@ -652,41 +647,24 @@ final class FeatureReading extends FeatureView {
   const FeatureReading();
 }
 
-/// Every frame of the round shown as it compares with the [base] round: [changes], in the order
-/// [changesSince] gives them, and the [board] of the frames the feature touched.
+/// What the feature of the round shown touched ([touched]), and the [board] of those frames.
 final class FeatureCompared extends FeatureView {
-  /// [changes] against [base], of the round shown's [frames].
-  factory FeatureCompared(FeatureBase base, List<FrameChange> changes, List<RoundFrame> frames) {
-    final touched = {
-      for (final c in changes)
-        if (touches(c)) c.key,
-    };
-    return FeatureCompared._(base, List.unmodifiable(changes), [
+  /// [touched], of the round shown's [frames].
+  factory FeatureCompared(FeatureTouched touched, List<RoundFrame> frames) {
+    final keys = touched.touched.toSet();
+    return FeatureCompared._(touched, [
       for (final f in frames)
-        if (touched.contains(f.record.key)) f,
+        if (keys.contains(f.record.key)) f,
     ]);
   }
 
-  FeatureCompared._(this.base, this.changes, List<RoundFrame> touched) : board = Board.of(touched);
+  FeatureCompared._(this.touched, List<RoundFrame> frames) : board = Board.of(frames);
 
-  /// The round compared with, or why there is none: then every frame is the feature's.
-  final FeatureBase base;
-
-  /// One per frame of either round.
-  final List<FrameChange> changes;
+  /// Every frame compared with the base round, and which the feature touched.
+  final FeatureTouched touched;
 
   /// The frames the feature touched, laid out as the round's board lays them out.
   final Board board;
-
-  /// Whether [change] is the feature's to show: a frame added or changed, or one not compared.
-  ///
-  /// One not compared is shown: it may have changed, and a hand-off that left it out would read
-  /// as the feature not touching it (an unknown is never nothing). A frame gone is not on the
-  /// round shown's board to show, and is counted instead ([FrameGone]).
-  static bool touches(FrameChange change) => switch (change) {
-    FrameAdded() || FrameChanged() || FrameUncompared() => true,
-    FrameSame() || FrameGone() => false,
-  };
 }
 
 /// Not known, because of [why]: never shown as "the feature touched nothing".

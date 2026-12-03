@@ -1,3 +1,7 @@
+import 'changes.dart';
+import 'frame_key.dart';
+import 'json.dart';
+import 'round.dart';
 import 'stored_round.dart';
 import 'verdict.dart';
 
@@ -90,4 +94,109 @@ Future<FeatureBase> featureBase(
         ? 'round $shown is the first'
         : 'every round before round $shown was pushed for $feature',
   );
+}
+
+/// What a feature's round touched (DESIGN D37): every frame of it compared with the [base]
+/// round, in [changes], and of those the frames the feature touched ([touched]).
+///
+/// One class for the canvas and `galley status`, so a frame the canvas shows as the feature's
+/// is the frame an agent is told it touched. Rejected: the rule in the canvas alone, where it
+/// was first, which an agent could not read.
+final class FeatureTouched {
+  /// [changes] against [base].
+  FeatureTouched(this.base, List<FrameChange> changes) : changes = List.unmodifiable(changes);
+
+  /// The round compared with, or why there is none: then every frame is the feature's.
+  final FeatureBase base;
+
+  /// One per frame of either round, in the order [changesSince] gives them.
+  final List<FrameChange> changes;
+
+  /// Whether [change] is the feature's: a frame added or changed, or one not compared.
+  ///
+  /// One not compared is the feature's: it may have changed, and a hand-off that left it out
+  /// would read as the feature not touching it (an unknown is never nothing). A frame gone is
+  /// not in the feature's round to show, and is counted instead ([FrameGone]).
+  static bool touches(FrameChange change) => switch (change) {
+    FrameAdded() || FrameChanged() || FrameUncompared() => true,
+    FrameSame() || FrameGone() => false,
+  };
+
+  /// The frames the feature touched, in the round's order.
+  List<FrameKey> get touched => [
+    for (final c in changes)
+      if (touches(c)) c.key,
+  ];
+
+  /// What it touched, against what: the base, and how many frames are of each kind
+  /// ([sinceCounts]), every kind said.
+  String get said {
+    final against = switch (base) {
+      BaseRound(:final n, approved: true) =>
+        'Against round $n, the newest approved round before it of another feature or none',
+      BaseRound(:final n, approved: false) =>
+        'Against round $n, which is not approved: no round before it of another feature or '
+            'none is',
+      NoBase(:final why) => 'Against no round, as $why, so every frame is new to it',
+    };
+    return '$against: ${sinceCounts(changes)}.';
+  }
+
+  /// `{"base": {"round", "approved"} | {"none": why}, "counts": {...}, "touched": [...]}`.
+  ///
+  /// Each touched frame is `{"frame", "change": "changed" | "new" | "uncompared", "why"?}`, the
+  /// why of one not compared. Every count is given, the zeros too, so a zero reads as looked at.
+  JsonMap toJson() {
+    int count<T extends FrameChange>() => changes.whereType<T>().length;
+    return {
+      'base': switch (base) {
+        BaseRound(:final n, :final approved) => {'round': n, 'approved': approved},
+        NoBase(:final why) => {'none': why},
+      },
+      'counts': {
+        'changed': count<FrameChanged>(),
+        'new': count<FrameAdded>(),
+        'gone': count<FrameGone>(),
+        'uncompared': count<FrameUncompared>(),
+        'same': count<FrameSame>(),
+      },
+      'touched': [
+        for (final c in changes)
+          if (touches(c))
+            {
+              'frame': '${c.key}',
+              'change': switch (c) {
+                FrameChanged() => 'changed',
+                FrameAdded() => 'new',
+                FrameUncompared() => 'uncompared',
+                FrameSame() || FrameGone() => throw StateError('not touched: $c'),
+              },
+              if (c case FrameUncompared(:final why)) 'why': why,
+            },
+      ],
+    };
+  }
+}
+
+/// What round [shownN], [shown], touched, of the galley's finished [rounds] as [approvals]
+/// say which are approved: compared with its [featureBase], read by [read]. Null when [shown]
+/// names no feature, so has nothing to compare.
+///
+/// A round that does not read is refused in [read]'s words, never taken as one that touched
+/// nothing.
+Future<FeatureTouched?> featureTouched(
+  List<int> rounds,
+  Approvals approvals, {
+  required int shownN,
+  required StoredRound shown,
+  required Future<StoredRound> Function(int n) read,
+}) async {
+  final name = shown.feature?.name;
+  if (name == null) return null;
+  final base = await featureBase(rounds, approvals, shown: shownN, feature: name, read: read);
+  final (since, sinceN) = switch (base) {
+    BaseRound(:final n) => ((await read(n)).frames, n),
+    NoBase() => (const <RoundFrame>[], 0),
+  };
+  return FeatureTouched(base, changesSince(since, shown.frames, sinceN: sinceN, shownN: shownN));
 }

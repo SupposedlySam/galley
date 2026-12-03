@@ -168,7 +168,7 @@ class _Tabs extends StatelessWidget {
 /// said as given ([RoundFeature]): Galley cannot tell where a ticket key leads.
 ///
 /// Under the feature, what it touched (DESIGN D37): its frames counted against the round it is
-/// based on ([featureCompared]), and a switch that shows only those frames on the board. Here,
+/// based on ([FeatureTouched.said]), and a switch that shows only those frames on the board. Here,
 /// with the feature it is about, rather than in the toolbar, which a phone has no room in.
 class RoundHead extends StatelessWidget {
   /// The head for [shown].
@@ -256,11 +256,7 @@ class RoundHead extends StatelessWidget {
                 ),
               ],
               final FeatureCompared compared => [
-                Text(
-                  featureCompared(compared),
-                  key: const ValueKey('feature touched'),
-                  style: quiet,
-                ),
+                Text(compared.touched.said, key: const ValueKey('feature touched'), style: quiet),
                 if (compared.board.tiles.isNotEmpty)
                   SwitchListTile(
                     key: const ValueKey('only feature'),
@@ -280,20 +276,6 @@ class RoundHead extends StatelessWidget {
       ),
     );
   }
-}
-
-/// What a feature touched, against what (DESIGN D37): the round it is compared with, and how
-/// many frames are of each kind ([sinceCounts]), every kind said.
-String featureCompared(FeatureCompared compared) {
-  final against = switch (compared.base) {
-    BaseRound(:final n, approved: true) =>
-      'Against round $n, the newest approved round before it of another feature or none',
-    BaseRound(:final n, approved: false) =>
-      'Against round $n, which is not approved: no round before it of another feature or none '
-          'is',
-    NoBase(:final why) => 'Against no round, as $why, so every frame is new to it',
-  };
-  return '$against: ${sinceCounts(compared.changes)}.';
 }
 
 /// How a feature's links are shown.
@@ -687,18 +669,6 @@ class SinceSection extends StatelessWidget {
     FrameUncompared() => Icons.help_outline,
     FrameSame() => Icons.check,
   };
-}
-
-/// How many of [changes] are of each kind, every kind said, so a zero is read as looked at.
-String sinceCounts(List<FrameChange> changes) {
-  int count<T extends FrameChange>() => changes.whereType<T>().length;
-  return [
-    '${count<FrameChanged>()} changed',
-    '${count<FrameAdded>()} new',
-    '${count<FrameGone>()} gone',
-    '${count<FrameUncompared>()} not compared',
-    '${count<FrameSame>()} the same',
-  ].join(' · ');
 }
 
 /// One comment's thread: what was said, by whom and when, and what the reviewer can do next.
