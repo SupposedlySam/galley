@@ -32,6 +32,7 @@ Future<CanvasModel> pumpCanvas(
   FakeGalley api, {
   String reviewer = 'Owner',
   Size board = const Size(1600, 1000),
+  PageAddress? address,
 }) async {
   tester.view
     ..physicalSize = Size(board.width, board.height + CanvasToolbar.height)
@@ -39,7 +40,10 @@ Future<CanvasModel> pumpCanvas(
   addTearDown(tester.view.reset);
   final model = CanvasModel(api, reviewer: reviewer, now: () => DateTime.utc(2026, 11, 26));
   await tester.pumpWidget(
-    GalleyCanvasApp(model: model, address: MemoryPageAddress(Uri.parse('http://galley.test/'))),
+    GalleyCanvasApp(
+      model: model,
+      address: address ?? MemoryPageAddress(Uri.parse('http://galley.test/')),
+    ),
   );
   await tester.pump();
   // The zoom readout follows a fit made during layout one frame late.
@@ -1104,13 +1108,260 @@ void main() {
     });
   });
 
-  testWidgets('the round summary names the feature its round was pushed for (DESIGN D33)', (
-    tester,
-  ) async {
-    final api = apiOf([buttonMark('b', _home)]);
-    api.files['feature.json'] = RoundFeature('checkout-v2', pr: '#12').toJson();
-    await pumpCanvas(tester, api, reviewer: 'Tester');
-    expect(find.text('Round 1 · checkout-v2 (PR #12) · 4 frames · 1 comment'), findsOneWidget);
+  group('the head of the panel (DESIGN D33)', () {
+    String? textAt(WidgetTester tester, String key) => switch (find.byKey(ValueKey(key))) {
+      final f when f.evaluate().isEmpty => null,
+      final f => (tester.widget(f) as Text).data,
+    };
+
+    testWidgets('says the round, and a feature given only its name, with no links', (tester) async {
+      final api = apiOf([buttonMark('b', _home)]);
+      api.files['feature.json'] = RoundFeature('checkout-v2').toJson();
+      await pumpCanvas(tester, api, reviewer: 'Tester');
+      expect(textAt(tester, 'round summary'), 'Round 1 · 4 frames · 1 comment');
+      expect(textAt(tester, 'feature'), 'checkout-v2');
+      expect(find.byKey(const ValueKey('feature links')), findsNothing);
+    });
+
+    testWidgets('says no feature for a round pushed for none', (tester) async {
+      await pumpCanvas(tester, apiOf([buttonMark('b', _home)]), reviewer: 'Tester');
+      expect(textAt(tester, 'round summary'), 'Round 1 · 4 frames · 1 comment');
+      expect(find.byKey(const ValueKey('feature')), findsNothing);
+    });
+
+    testWidgets('links a pull request given as an address, opening it apart, and says the '
+        'rest as given', (tester) async {
+      final address = MemoryPageAddress(Uri.parse('http://galley.test/'));
+      final api = apiOf([buttonMark('b', _home)]);
+      const pr = 'https://git.example.com/acme/shop/pull/123';
+      api.files['feature.json'] = RoundFeature(
+        'checkout-v2',
+        pr: pr,
+        ticket: 'SHOP-88',
+        branch: 'feat/co',
+      ).toJson();
+      await pumpCanvas(tester, api, reviewer: 'Tester', address: address);
+      final links = find.descendant(
+        of: find.byKey(const ValueKey('feature links')),
+        matching: find.byType(Text),
+      );
+      expect(
+        [for (final e in links.evaluate()) (e.widget as Text).data],
+        ['PR #123', 'ticket SHOP-88', 'branch feat/co'],
+      );
+      expect(find.ancestor(of: find.text('PR #123'), matching: find.byType(Tooltip)), findsWidgets);
+      expect(
+        tester
+            .widgetList<Tooltip>(
+              find.ancestor(of: find.text('PR #123'), matching: find.byType(Tooltip)),
+            )
+            .map((t) => t.message),
+        contains(pr),
+      );
+      expect(address.openedApart, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('feature pr')));
+      await tester.pump();
+      expect(address.openedApart, [Uri.parse(pr)]);
+      expect(address.replaced, isEmpty, reason: 'the canvas stays where it is');
+    });
+
+    testWidgets('does not link a pull request that is not a web address', (tester) async {
+      final address = MemoryPageAddress(Uri.parse('http://galley.test/'));
+      final api = apiOf([buttonMark('b', _home)]);
+      api.files['feature.json'] = RoundFeature('checkout-v2', pr: '#12').toJson();
+      await pumpCanvas(tester, api, reviewer: 'Tester', address: address);
+      expect(find.text('PR #12'), findsOneWidget);
+      expect(find.byKey(const ValueKey('feature pr')), findsNothing);
+      await tester.tap(find.text('PR #12'));
+      await tester.pump();
+      expect(address.openedApart, isEmpty);
+    });
+
+    testWidgets('wraps a long name whole, and two named alike are told apart', (tester) async {
+      final api = apiOf([buttonMark('b', _home)]);
+      final name = '${'galley-0.5.24-upgrade-' * 6}hotfix';
+      api.files['feature.json'] = RoundFeature(name).toJson();
+      await pumpCanvas(tester, api, reviewer: 'Tester');
+      final shown = tester.renderObject<RenderParagraph>(find.byKey(const ValueKey('feature')));
+      expect(shown.text.toPlainText(), name);
+      expect(shown.didExceedMaxLines, isFalse);
+      expect(shown.size.height, greaterThan(30), reason: 'it wraps onto more than one line');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('stays over a comment opened', (tester) async {
+      final api = apiOf([buttonMark('b', _home)]);
+      api.files['feature.json'] = RoundFeature('checkout-v2').toJson();
+      final model = await pumpCanvas(tester, api, reviewer: 'Tester');
+      model.select('b');
+      await tester.pump();
+      expect(find.byType(Thread), findsOneWidget);
+      expect(textAt(tester, 'round summary'), 'Round 1 · 4 frames · 1 comment');
+      expect(textAt(tester, 'feature'), 'checkout-v2');
+    });
+  });
+
+  test('a pull request is linked only when it is a web address, and labelled by its number', () {
+    expect(
+      {
+        for (final pr in [
+          'https://git.example.com/acme/shop/pull/123',
+          'http://git.example.com/acme/shop/merge_requests/7/',
+          'https://git.example.com/acme/shop/compare/main...co',
+          '#12',
+          'javascript:alert(1)',
+          'ftp://git.example.com/acme/shop/pull/3',
+          'file:///etc/hosts',
+          'https:///pull/4',
+          'SHOP-88',
+        ])
+          pr: (FeatureLink.web(pr)?.toString(), FeatureLink.prSaid(pr)),
+      },
+      {
+        'https://git.example.com/acme/shop/pull/123': (
+          'https://git.example.com/acme/shop/pull/123',
+          'PR #123',
+        ),
+        'http://git.example.com/acme/shop/merge_requests/7/': (
+          'http://git.example.com/acme/shop/merge_requests/7/',
+          'PR #7',
+        ),
+        'https://git.example.com/acme/shop/compare/main...co': (
+          'https://git.example.com/acme/shop/compare/main...co',
+          'PR',
+        ),
+        '#12': (null, 'PR #12'),
+        'javascript:alert(1)': (null, 'PR javascript:alert(1)'),
+        'ftp://git.example.com/acme/shop/pull/3': (
+          null,
+          'PR ftp://git.example.com/acme/shop/pull/3',
+        ),
+        'file:///etc/hosts': (null, 'PR file:///etc/hosts'),
+        'https:///pull/4': (null, 'PR https:///pull/4'),
+        'SHOP-88': (null, 'PR SHOP-88'),
+      },
+    );
+  });
+
+  test('the zoom is said as a percentage, and under half a percent as <1%, not 0%', () {
+    expect(
+      [
+        for (final s in [0.0, 0.001, 0.0049, 0.005, 0.2, 1.0, 2.5]) zoomSaid(s),
+      ],
+      ['0%', '<1%', '<1%', '1%', '20%', '100%', '250%'],
+    );
+  });
+
+  testWidgets('the zoom readout says <1% on a board fit that far out', (tester) async {
+    await pumpCanvas(tester, apiOf(), reviewer: 'Tester');
+    // A fit sets what a zoom by hand cannot (BoardView.minScale): a board of a thousand frames
+    // fits at under half a percent.
+    tester
+        .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+        .transformationController!
+        .value = Matrix4.identity()
+      ..scaleByDouble(0.003, 0.003, 0.003, 1);
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('zoom')), matching: find.text('<1%')),
+      findsOneWidget,
+    );
+  });
+
+  group('on a phone', () {
+    const phone = Size(390, 800);
+
+    bool shownNow(Finder f) => f.evaluate().isNotEmpty;
+
+    testWidgets('the toolbar fits, its tools scroll, and the board is shown, not covered', (
+      tester,
+    ) async {
+      await pumpCanvas(tester, apiOf([buttonMark('b', _home)]), reviewer: 'Tester', board: phone);
+      expect(tester.takeException(), isNull);
+      for (final key in ['toolbar tools', 'panel', 'reviewer']) {
+        final at = tester.getRect(find.byKey(ValueKey(key)));
+        expect(at.left >= 0 && at.right <= phone.width, isTrue, reason: '$key is in view: $at');
+      }
+      // The tools left out on a phone, and the ones kept.
+      expect(find.byTooltip('Zoom out (−)'), findsNothing);
+      expect(find.byTooltip('Zoom in (+)'), findsNothing);
+      expect(find.text('Galley'), findsNothing);
+      for (final key in ['tool move', 'tool comment', 'pins', 'zoom', 'fit', 'preview']) {
+        expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+      }
+      expect(find.text('Tester'), findsNothing, reason: 'the reviewer is their avatar');
+      expect(shownNow(find.byType(BoardView)), isTrue);
+      expect(shownNow(find.byType(SidePanel)), isFalse);
+      expect(tester.getSize(find.byType(BoardView)).width, phone.width);
+    });
+
+    testWidgets('the toolbar switches to the panel and back, the board kept as it was', (
+      tester,
+    ) async {
+      await pumpCanvas(tester, apiOf([buttonMark('b', _home)]), reviewer: 'Tester', board: phone);
+      final board = boardOf(tester);
+      board.zoomTo(0.5);
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('panel')));
+      await tester.pump();
+      expect(shownNow(find.byType(SidePanel)), isTrue);
+      expect(shownNow(find.byType(BoardView)), isFalse);
+      expect(tester.getSize(find.byType(SidePanel)).width, phone.width);
+      expect(find.byKey(const ValueKey('round summary')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(const ValueKey('panel')));
+      await tester.pump();
+      expect(shownNow(find.byType(BoardView)), isTrue);
+      expect(shownNow(find.byType(SidePanel)), isFalse);
+      expect(boardOf(tester), same(board));
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('zoom')), matching: find.text('50%')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a comment opened shows the panel, and showing its frame shows the board', (
+      tester,
+    ) async {
+      final model = await pumpCanvas(
+        tester,
+        apiOf([buttonMark('b', _home)]),
+        reviewer: 'Tester',
+        board: phone,
+      );
+      model.select('b');
+      await tester.pump();
+      expect(shownNow(find.byType(Thread)), isTrue);
+      expect(shownNow(find.byType(BoardView)), isFalse);
+      // Back to the list, and the panel stays.
+      model.select(null);
+      await tester.pump();
+      expect(shownNow(find.byType(SidePanel)), isTrue);
+      // The same comment opened again, from the list, keeps the panel.
+      model.select('b');
+      await tester.pump();
+      expect(shownNow(find.byType(Thread)), isTrue);
+      final thread = tester.widget<Thread>(find.byType(Thread));
+      thread.onShow(_home);
+      await tester.pump();
+      expect(shownNow(find.byType(BoardView)), isTrue);
+      expect(shownNow(find.byType(SidePanel)), isFalse);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('on a wide screen, the board and the panel are both shown, with nothing to '
+      'switch', (tester) async {
+    await pumpCanvas(tester, apiOf(), reviewer: 'Tester', board: const Size(1024, 700));
+    expect(find.byKey(const ValueKey('panel')), findsNothing);
+    expect(find.byType(BoardView), findsOneWidget);
+    expect(find.byType(SidePanel), findsOneWidget);
+    expect(find.text('Galley'), findsOneWidget);
+    expect(find.byTooltip('Zoom in (+)'), findsOneWidget);
+    expect(find.text('Tester'), findsOneWidget);
+    expect(find.text('Preview'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   group('the verdict on the round shown (DESIGN D34)', () {
@@ -1140,9 +1391,63 @@ void main() {
         textOf(tester, 'verdict by Rae'),
         'Rae approved: minor, ship it · 1 comment unresolved then',
       );
-      // Back to the two choices, the note cleared.
+      // Back to the two choices, the note cleared; the one given is shown as given, and cannot
+      // be given again, while the other can.
       expect(find.byKey(const ValueKey('verdict note')), findsNothing);
-      expect(find.byKey(const ValueKey('verdict approved')), findsOneWidget);
+      bool pressable(String key) =>
+          tester.widget<ButtonStyleButton>(find.byKey(ValueKey(key))).onPressed != null;
+      String label(String key) => tester
+          .widgetList<Text>(
+            find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Text)),
+          )
+          .map((t) => t.data)
+          .join();
+      expect(
+        (label('verdict approved'), pressable('verdict approved')),
+        ('You approved round 1', false),
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('verdict approved')),
+          matching: find.byIcon(Icons.check),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        (label('verdict changes_asked'), pressable('verdict changes_asked')),
+        ('Ask for changes', true),
+      );
+
+      // Changing their mind turns it round.
+      await tester.tap(find.byKey(const ValueKey('verdict changes_asked')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('verdict send')));
+      await tester.pump();
+      expect(textOf(tester, 'verdict headline'), 'Changes asked on round 1');
+      expect((label('verdict approved'), pressable('verdict approved')), ('Approve round 1', true));
+      expect(
+        (label('verdict changes_asked'), pressable('verdict changes_asked')),
+        ('You asked for changes', false),
+      );
+    });
+
+    testWidgets('another reviewer\'s verdict is not shown as the reviewer\'s own', (tester) async {
+      final api = apiOf();
+      await pumpCanvas(tester, api, reviewer: 'Cy');
+      await tester.tap(find.byKey(const ValueKey('verdict approved')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('verdict send')));
+      await tester.pump();
+      expect(textOf(tester, 'verdict headline'), 'Round 1 is approved');
+      // Another reviewer opens the galley afresh: a new page, not Cy's page given a new model.
+      await tester.pumpWidget(const SizedBox());
+      await pumpCanvas(tester, api, reviewer: 'Rae');
+      expect(textOf(tester, 'verdict by Cy'), startsWith('Cy approved'));
+      expect(find.text('Approve round 1'), findsOneWidget);
+      expect(
+        tester.widget<ButtonStyleButton>(find.byKey(const ValueKey('verdict approved'))).onPressed,
+        isNotNull,
+      );
     });
 
     testWidgets('a verdict refused is said, and the note is kept to send again', (tester) async {

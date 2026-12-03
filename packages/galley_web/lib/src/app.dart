@@ -87,6 +87,16 @@ class _CanvasPageState extends State<CanvasPage> {
   /// that the address follows the page.
   bool _followed = false;
 
+  /// On a screen too narrow for both, whether the panel is shown in place of the board.
+  bool _panelShown = false;
+
+  /// The comment open when the model last changed, so that opening another shows the panel.
+  String? _selectedWas;
+
+  /// The narrowest screen the board and the panel are both shown on. The panel is 360 wide,
+  /// and a board narrower than 360 shows too little of a phone's frame to place a pin on.
+  static const narrow = 720.0;
+
   @override
   void initState() {
     super.initState();
@@ -148,6 +158,12 @@ class _CanvasPageState extends State<CanvasPage> {
   }
 
   void _modelChanged() {
+    // On a narrow screen, a comment opened (on the board, or just posted) is read in the panel.
+    final selected = widget.model.selected;
+    if (selected != null && selected != _selectedWas && !_panelShown) {
+      setState(() => _panelShown = true);
+    }
+    _selectedWas = selected;
     final state = widget.model.state;
     // Loading: the address keeps the link until there is a round to follow it in.
     if (state is! Shown) return;
@@ -298,50 +314,78 @@ class _CanvasPageState extends State<CanvasPage> {
     ),
   );
 
-  Widget _canvas(Shown shown) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      CanvasToolbar(
+  /// Shows [frame] on the board, switching to it from the panel on a narrow screen.
+  void _showFrame(FrameKey frame) {
+    if (_panelShown) setState(() => _panelShown = false);
+    _board.currentState?.showFrame(frame);
+  }
+
+  /// The toolbar over the board beside the panel; or, under [narrow], over one of the two, the
+  /// toolbar switching between them.
+  ///
+  /// The board is kept while the panel is shown, only not painted, so what it was zoomed to is
+  /// where the reviewer comes back to. Rejected on a phone: the panel over the board, which
+  /// covered all of it (observed on 0.5.24), and the panel under the board, which leaves each
+  /// half too short to use.
+  Widget _canvas(Shown shown) => LayoutBuilder(
+    builder: (context, constraints) {
+      final compact = constraints.maxWidth < narrow;
+      final board = BoardView(
+        key: _board,
+        model: widget.model,
+        shown: shown,
+        view: _view,
+        transform: _transform,
+        onPreview: _openPreview,
+      );
+      final panel = SidePanel(
         model: widget.model,
         view: _view,
         shown: shown,
-        transform: _transform,
-        zoomBy: (f) => _board.currentState?.zoomBy(f),
-        zoomTo: (s) => _board.currentState?.zoomTo(s),
-        fit: () => _board.currentState?.fit(),
-        preview: () {
-          if (_previewFrom(shown) case final at?) _openPreview(at);
-        },
-      ),
-      Expanded(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: BoardView(
-                key: _board,
-                model: widget.model,
-                shown: shown,
-                view: _view,
-                transform: _transform,
-                onPreview: _openPreview,
-              ),
-            ),
-            const VerticalDivider(width: 1),
-            SizedBox(
-              width: 360,
-              child: SidePanel(
-                model: widget.model,
-                view: _view,
-                shown: shown,
-                onShow: (frame) => _board.currentState?.showFrame(frame),
-                onPreview: _openPreview,
-              ),
-            ),
-          ],
-        ),
-      ),
-    ],
+        onShow: _showFrame,
+        openApart: widget.address.openApart,
+        onPreview: _openPreview,
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _toolbar(shown, compact: compact),
+          Expanded(
+            child: compact
+                ? Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Offstage(offstage: _panelShown, child: board),
+                      Offstage(offstage: !_panelShown, child: panel),
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: board),
+                      const VerticalDivider(width: 1),
+                      SizedBox(width: 360, child: panel),
+                    ],
+                  ),
+          ),
+        ],
+      );
+    },
+  );
+
+  Widget _toolbar(Shown shown, {required bool compact}) => CanvasToolbar(
+    model: widget.model,
+    view: _view,
+    transform: _transform,
+    zoomBy: (f) => _board.currentState?.zoomBy(f),
+    zoomTo: (s) => _board.currentState?.zoomTo(s),
+    fit: () => _board.currentState?.fit(),
+    preview: () {
+      if (_previewFrom(shown) case final at?) _openPreview(at);
+    },
+    compact: compact,
+    panelShown: compact ? _panelShown : null,
+    togglePanel: () => setState(() => _panelShown = !_panelShown),
   );
 }
 

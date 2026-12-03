@@ -4,25 +4,34 @@ import 'package:material_ui/material_ui.dart';
 import 'canvas_model.dart';
 import 'canvas_view.dart';
 import 'marks.dart';
-import 'side_panel.dart';
+import 'side_panel.dart' show RoundHead;
 
-/// Across the top of the canvas: the round, the tools, the zoom, the pins, and who is reviewing.
+/// Across the top of the canvas: the tools, the zoom, the pins, and who is reviewing. The round
+/// and its feature are at the head of the panel ([RoundHead]), where they have room to be read
+/// whole: in the toolbar, a feature's name was cut to ten characters at 1,024 px, and the
+/// toolbar ran off a phone's screen (observed on 0.5.24).
+///
+/// [compact] on a narrow screen: no name, no zoom in and out (a phone pinches), Preview as an
+/// icon, and the reviewer as their avatar. Whatever still does not fit scrolls, rather than
+/// being cut off; the board or panel switch and the reviewer stay in view.
 ///
 /// Every control names its shortcut in its tooltip, as Figma's toolbar does, so the keys are
 /// found by using the mouse (DESIGN D20). Rejected: a help page of shortcuts, which nobody opens
 /// before they need it.
 class CanvasToolbar extends StatelessWidget {
-  /// The toolbar of [shown].
+  /// The toolbar.
   const CanvasToolbar({
     super.key,
     required this.model,
     required this.view,
-    required this.shown,
     required this.transform,
     required this.zoomBy,
     required this.zoomTo,
     required this.fit,
     required this.preview,
+    this.compact = false,
+    this.panelShown,
+    this.togglePanel,
   });
 
   /// Who is reviewing.
@@ -30,9 +39,6 @@ class CanvasToolbar extends StatelessWidget {
 
   /// The tool and the pins.
   final CanvasView view;
-
-  /// The round shown.
-  final Shown shown;
 
   /// The board's zoom, read for the percentage shown.
   final TransformationController transform;
@@ -49,12 +55,103 @@ class CanvasToolbar extends StatelessWidget {
   /// Opens the preview on the frame in the middle of the view (DESIGN D21).
   final VoidCallback preview;
 
+  /// Whether it is laid out for a narrow screen.
+  final bool compact;
+
+  /// Whether the panel is shown in place of the board, on a screen with room for only one; null
+  /// when both are shown, and there is nothing to switch.
+  final bool? panelShown;
+
+  /// Switches between the board and the panel.
+  final VoidCallback? togglePanel;
+
   /// Its height.
   static const height = 48.0;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // Built in the builder below, so each reads the view as it is now.
+    List<Widget> tools() => [
+      ToolButton(
+        key: const ValueKey('tool move'),
+        icon: Icons.near_me_outlined,
+        tooltip: 'Move: click a frame to open it (V)',
+        on: view.tool == CanvasTool.move,
+        onPressed: () => view.tool = CanvasTool.move,
+      ),
+      ToolButton(
+        key: const ValueKey('tool comment'),
+        icon: Icons.add_comment_outlined,
+        tooltip: 'Comment: click anything in a frame (C)',
+        on: view.tool == CanvasTool.comment,
+        onPressed: () => view.tool = CanvasTool.comment,
+      ),
+      const ToolbarGap(),
+      ToolButton(
+        key: const ValueKey('pins'),
+        icon: view.showPins ? Icons.chat_bubble_outline : Icons.speaker_notes_off_outlined,
+        tooltip: view.showPins ? 'Hide comments (Shift+C)' : 'Show comments (Shift+C)',
+        on: false,
+        onPressed: () => view.showPins = !view.showPins,
+      ),
+      const ToolbarGap(),
+      if (!compact)
+        IconButton(
+          tooltip: 'Zoom out (−)',
+          icon: const Icon(Icons.remove, size: 18),
+          onPressed: () => zoomBy(1 / 1.25),
+        ),
+      Tooltip(
+        message: 'Zoom to 100% (Shift+0)',
+        child: TextButton(
+          key: const ValueKey('zoom'),
+          onPressed: () => zoomTo(1),
+          child: ZoomReadout(transform),
+        ),
+      ),
+      if (!compact)
+        IconButton(
+          tooltip: 'Zoom in (+)',
+          icon: const Icon(Icons.add, size: 18),
+          onPressed: () => zoomBy(1.25),
+        ),
+      IconButton(
+        key: const ValueKey('fit'),
+        tooltip: 'Zoom to fit (Shift+1)',
+        icon: const Icon(Icons.fit_screen_outlined, size: 18),
+        onPressed: fit,
+      ),
+      const ToolbarGap(),
+      if (compact)
+        IconButton(
+          key: const ValueKey('preview'),
+          tooltip: 'Preview: click through the app from the frame in view, or the comment open (P)',
+          icon: const Icon(Icons.play_circle_outline, size: 20),
+          onPressed: preview,
+        )
+      else
+        TextButton.icon(
+          key: const ValueKey('preview'),
+          onPressed: preview,
+          icon: const Icon(Icons.play_circle_outline, size: 18),
+          label: const Tooltip(
+            message: 'Click through the app from the frame in view, or the comment open (P)',
+            child: Text('Preview'),
+          ),
+        ),
+    ];
+    final panel = switch (panelShown) {
+      null => null,
+      final shown => IconButton(
+        key: const ValueKey('panel'),
+        tooltip: shown ? 'Show the board' : 'Show the comments and the verdict',
+        isSelected: shown,
+        icon: const Icon(Icons.forum_outlined, size: 20),
+        selectedIcon: const Icon(Icons.grid_view_outlined, size: 20),
+        onPressed: togglePanel,
+      ),
+    };
     return Container(
       height: height,
       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -65,79 +162,26 @@ class CanvasToolbar extends StatelessWidget {
       child: ListenableBuilder(
         listenable: view,
         builder: (context, _) => Row(
-          children: [
-            Text('Galley', style: theme.textTheme.titleSmall),
-            const SizedBox(width: 12),
-            Flexible(
-              child: Text(
-                roundSummary(shown),
-                key: const ValueKey('round summary'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(width: 16),
-            ToolButton(
-              key: const ValueKey('tool move'),
-              icon: Icons.near_me_outlined,
-              tooltip: 'Move: click a frame to open it (V)',
-              on: view.tool == CanvasTool.move,
-              onPressed: () => view.tool = CanvasTool.move,
-            ),
-            ToolButton(
-              key: const ValueKey('tool comment'),
-              icon: Icons.add_comment_outlined,
-              tooltip: 'Comment: click anything in a frame (C)',
-              on: view.tool == CanvasTool.comment,
-              onPressed: () => view.tool = CanvasTool.comment,
-            ),
-            const ToolbarGap(),
-            ToolButton(
-              key: const ValueKey('pins'),
-              icon: view.showPins ? Icons.chat_bubble_outline : Icons.speaker_notes_off_outlined,
-              tooltip: view.showPins ? 'Hide comments (Shift+C)' : 'Show comments (Shift+C)',
-              on: false,
-              onPressed: () => view.showPins = !view.showPins,
-            ),
-            const ToolbarGap(),
-            IconButton(
-              tooltip: 'Zoom out (−)',
-              icon: const Icon(Icons.remove, size: 18),
-              onPressed: () => zoomBy(1 / 1.25),
-            ),
-            Tooltip(
-              message: 'Zoom to 100% (Shift+0)',
-              child: TextButton(
-                key: const ValueKey('zoom'),
-                onPressed: () => zoomTo(1),
-                child: ZoomReadout(transform),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Zoom in (+)',
-              icon: const Icon(Icons.add, size: 18),
-              onPressed: () => zoomBy(1.25),
-            ),
-            IconButton(
-              tooltip: 'Zoom to fit (Shift+1)',
-              icon: const Icon(Icons.fit_screen_outlined, size: 18),
-              onPressed: fit,
-            ),
-            const ToolbarGap(),
-            TextButton.icon(
-              key: const ValueKey('preview'),
-              onPressed: preview,
-              icon: const Icon(Icons.play_circle_outline, size: 18),
-              label: const Tooltip(
-                message: 'Click through the app from the frame in view, or the comment open (P)',
-                child: Text('Preview'),
-              ),
-            ),
-            const Spacer(),
-            Identity(model: model),
-          ],
+          children: compact
+              ? [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      key: const ValueKey('toolbar tools'),
+                      scrollDirection: Axis.horizontal,
+                      child: Row(children: tools()),
+                    ),
+                  ),
+                  ?panel,
+                  Identity(model: model, compact: true),
+                ]
+              : [
+                  Text('Galley', style: theme.textTheme.titleSmall),
+                  const SizedBox(width: 16),
+                  ...tools(),
+                  const Spacer(),
+                  ?panel,
+                  Identity(model: model),
+                ],
         ),
       ),
     );
@@ -194,8 +238,14 @@ class _ZoomReadoutState extends State<ZoomReadout> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      Text('${(widget.transform.value.getMaxScaleOnAxis() * 100).round()}%');
+  Widget build(BuildContext context) => Text(zoomSaid(widget.transform.value.getMaxScaleOnAxis()));
+}
+
+/// [scale] as a percentage. Under half a percent, as a board of a thousand frames is when fit,
+/// it is `<1%`: rounded, it read as `0%`, which looks broken (observed on 0.5.24).
+String zoomSaid(double scale) {
+  final percent = (scale * 100).round();
+  return percent == 0 && scale > 0 ? '<1%' : '$percent%';
 }
 
 /// A rule between groups of a toolbar's controls.
@@ -256,10 +306,13 @@ class ToolButton extends StatelessWidget {
 /// opened the round (D17).
 class Identity extends StatefulWidget {
   /// Who reviews on [model].
-  const Identity({super.key, required this.model});
+  const Identity({super.key, required this.model, this.compact = false});
 
   /// The canvas.
   final CanvasModel model;
+
+  /// Whether the reviewer is shown as their avatar alone, their name in its tooltip.
+  final bool compact;
 
   @override
   State<Identity> createState() => _IdentityState();
@@ -306,12 +359,12 @@ class _IdentityState extends State<Identity> {
           PopupMenuItem(enabled: false, child: Text(s.email)),
           PopupMenuItem(onTap: s.signOut, child: const Text('Sign out')),
         ],
-        child: _Who(s.alias),
+        child: _Who(s.alias, compact: widget.compact),
       );
     }
     if (_editing || model.reviewer.isEmpty) {
       return SizedBox(
-        width: 200,
+        width: widget.compact ? 140 : 200,
         child: TextField(
           controller: _name,
           focusNode: _focus,
@@ -336,16 +389,17 @@ class _IdentityState extends State<Identity> {
           _name.text = model.reviewer;
           _editing = true;
         }),
-        child: _Who(model.reviewer),
+        child: _Who(model.reviewer, compact: widget.compact),
       ),
     );
   }
 }
 
 class _Who extends StatelessWidget {
-  const _Who(this.name);
+  const _Who(this.name, {required this.compact});
 
   final String name;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -354,8 +408,10 @@ class _Who extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Avatar(name, size: 28),
-        const SizedBox(width: 8),
-        Text(name, style: Theme.of(context).textTheme.labelLarge),
+        if (!compact) ...[
+          const SizedBox(width: 8),
+          Text(name, style: Theme.of(context).textTheme.labelLarge),
+        ],
       ],
     ),
   );

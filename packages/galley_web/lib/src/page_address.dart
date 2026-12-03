@@ -12,6 +12,10 @@ abstract interface class PageAddress {
 
   /// Makes [uri] the page's address, without loading it and without a new history entry.
   void replace(Uri uri);
+
+  /// Opens [uri] apart from the canvas, in a tab of its own, leaving the canvas where it is: a
+  /// feature's pull request, read beside the round it was pushed for (DESIGN D33).
+  void openApart(Uri uri);
 }
 
 /// A [PageAddress] that lasts as long as the page, and remembers each address it was given.
@@ -24,6 +28,9 @@ final class MemoryPageAddress implements PageAddress {
   /// Every address [replace] was given, in order.
   final replaced = <Uri>[];
 
+  /// Every address [openApart] was given, in order.
+  final openedApart = <Uri>[];
+
   @override
   Uri get uri => _uri;
 
@@ -32,6 +39,9 @@ final class MemoryPageAddress implements PageAddress {
     replaced.add(uri);
     _uri = uri;
   }
+
+  @override
+  void openApart(Uri uri) => openedApart.add(uri);
 }
 
 /// What an address says about the preview: nothing, a frame to open, or a link that could not

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:galley_core/galley_core.dart';
 import 'package:galley_server/galley_server.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,8 +39,9 @@ abstract interface class Door {
   /// See [ServerAccount.join].
   Future<Member> join(Session session, String galley, {required String alias});
 
-  /// [galley], read as [session]'s user.
-  Galley galley(Session session, String galley);
+  /// [galley], each request made as the session [session] gives when it is made: the one
+  /// renewed while the canvas is open (see [FollowingStore]).
+  Galley galley(Session Function() session, String galley);
 }
 
 /// The [Door] of the server [connection] reaches.
@@ -73,8 +76,8 @@ final class ServerDoor implements Door {
       ServerAccount(connection.as(session)).join(galley, alias: alias);
 
   @override
-  Galley galley(Session session, String galley) =>
-      ServerGalley(connection.as(session), galleyId: galley);
+  Galley galley(Session Function() session, String galley) =>
+      ServerGalley(FollowingStore(connection, session), galleyId: galley);
 }
 
 /// Where the entry is.
@@ -152,7 +155,16 @@ final class Entered extends EntryStep {
 final class ServerEntry extends ChangeNotifier {
   /// The entry through [door] to the galley [address] names, or to the user's galleys when
   /// it names none, keeping the sign-in in [store].
-  ServerEntry(this.door, this.store, this.address, {this.now});
+  ///
+  /// [every] runs its callback every so often until the timer it returns is cancelled: the
+  /// renewal while the canvas is open. `Timer.periodic` when null; a test gives its own.
+  ServerEntry(
+    this.door,
+    this.store,
+    this.address, {
+    this.now,
+    Timer Function(Duration every, void Function() renew)? every,
+  }) : _every = every ?? ((d, renew) => Timer.periodic(d, (_) => renew()));
 
   /// What it asks.
   final Door door;
@@ -166,6 +178,9 @@ final class ServerEntry extends ChangeNotifier {
 
   /// The clock of the canvas it opens; the system's when null.
   final DateTime Function()? now;
+
+  final Timer Function(Duration, void Function()) _every;
+  Timer? _renewing;
 
   /// Where it is.
   EntryStep get step => _step;
@@ -199,6 +214,49 @@ final class ServerEntry extends ChangeNotifier {
     store.write(renewed);
     await _open(renewed);
   });
+
+  /// Renews the session the canvas is open as, and keeps the renewed one: run every
+  /// [SignIn.renewAfter] while a member is signed in, so a canvas left open overnight is still
+  /// signed in in the morning. Before 0.5.26 the session was renewed only as the page loaded,
+  /// and a page open for a day was refused from then on.
+  ///
+  /// Renewed from the session [_current] gives, so a renewal another tab made is renewed in
+  /// turn rather than refused. A renewal refused is let be: the session ran out, which the
+  /// canvas's next request says, or the server could not be reached, and the next renewal
+  /// tries again. Rejected: sending the member to the sign-in on a refused renewal, which a
+  /// server out of reach for a moment would do to every open canvas.
+  Future<void> renew() async {
+    final held = _session;
+    if (held == null) return;
+    final Session renewed;
+    try {
+      renewed = await door.refresh(_current(held));
+    } on Refused {
+      return;
+    }
+    // Signed out, or in as someone else, while it was out: the renewal is not theirs.
+    if (_session?.userId != held.userId) return;
+    store.write(renewed);
+    _session = renewed;
+  }
+
+  /// The session to make a request as: the one kept on this browser when it is the same
+  /// member's, since another tab's renewal replaced the one this tab held; else the one held,
+  /// or [fallback] once nobody is.
+  ///
+  /// Read at each request, which is what lets every tab open on this browser keep working
+  /// while any one of them renews: each renewal revokes the token it replaced.
+  Session _current(Session fallback) {
+    final held = _session ?? fallback;
+    final kept = store.read();
+    return kept != null && kept.userId == held.userId ? kept : held;
+  }
+
+  @override
+  void dispose() {
+    _renewing?.cancel();
+    super.dispose();
+  }
 
   /// Mails a code to [email].
   Future<void> sendCode(String email) => _run(() async {
@@ -259,6 +317,8 @@ final class ServerEntry extends ChangeNotifier {
 
   /// Forgets the sign-in on this browser.
   void signOut() {
+    _renewing?.cancel();
+    _renewing = null;
     store.clear();
     _session = null;
     _go(const AskingEmail());
@@ -274,6 +334,7 @@ final class ServerEntry extends ChangeNotifier {
   /// when it names none.
   Future<void> _open(Session session) async {
     _session = session;
+    _renewing ??= _every(SignIn.renewAfter, renew);
     final galley = galleyOf(address.uri);
     if (galley == null) return _find(session);
     final Standing standing;
@@ -336,7 +397,7 @@ final class ServerEntry extends ChangeNotifier {
     _go(switch (standing) {
       Joined(:final member) => Entered(
         CanvasModel.signedIn(
-          door.galley(session, galley),
+          door.galley(() => _current(session), galley),
           SignedIn(email: session.email, alias: member.alias, signOut: signOut),
           now: now,
         ),

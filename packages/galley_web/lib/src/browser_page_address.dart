@@ -24,4 +24,9 @@ final class BrowserPageAddress implements PageAddress {
     final history = web.window.history;
     history.replaceState(history.state, '', uri.toString());
   }
+
+  /// In a new tab, with no way back to the canvas from it (`noopener`) and no address of the
+  /// canvas sent to it (`noreferrer`): the link is one a pusher typed, to anywhere.
+  @override
+  void openApart(Uri uri) => web.window.open(uri.toString(), '_blank', 'noopener,noreferrer');
 }

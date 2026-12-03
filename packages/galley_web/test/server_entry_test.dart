@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:galley_core/galley_core.dart';
 import 'package:galley_server/galley_server.dart';
@@ -25,12 +27,21 @@ Member _member({bool revoked = false, String galley = 'g1'}) => Member(
 final class _FakeDoor implements Door {
   Standing standing_ = Joined(_member());
   Refused? refreshRefused;
+
+  /// Awaited by a renewal before it answers, when set: one still out.
+  Completer<void>? refreshHeld;
   Refused? standingRefused;
   Refused? placesRefused;
   List<GalleyPlace> places_ = [];
   final requested = <String>[];
   final joined = <(String, String)>[];
   final galleys = <(Session, String)>[];
+
+  /// The session each galley opened makes its requests as, by the order they were opened.
+  final following = <Session Function()>[];
+
+  /// The token of each session renewed, in order.
+  final renewedFrom = <String>[];
   final asked = <String>[];
 
   @override
@@ -47,9 +58,15 @@ final class _FakeDoor implements Door {
 
   @override
   Future<Session> refresh(Session session) async {
+    await refreshHeld?.future;
     if (refreshRefused case final e?) throw e;
-    expect(session.token, _rae.token);
-    return _renewed;
+    renewedFrom.add(session.token);
+    // t1, then t2, and so on: [_rae], then [_renewed].
+    return Session(
+      userId: session.userId,
+      email: session.email,
+      token: 't${int.parse(session.token.substring(1)) + 1}',
+    );
   }
 
   @override
@@ -74,8 +91,9 @@ final class _FakeDoor implements Door {
   }
 
   @override
-  Galley galley(Session session, String galley) {
-    galleys.add((session, galley));
+  Galley galley(Session Function() session, String galley) {
+    galleys.add((session(), galley));
+    following.add(session);
     return FakeGalley(files: roundFiles([keyOf('home', pixel7)]));
   }
 }
@@ -178,6 +196,91 @@ void main() {
       );
       expect(store.read()?.token, _rae.token);
       expect(door.galleys, isEmpty);
+    });
+
+    test('is renewed every hour while the canvas is open, and the galley follows the renewal, '
+        'and one another tab made', () async {
+      final store = MemorySessionStore(_rae);
+      final timers = <(Duration, void Function(), _Timer)>[];
+      final entry = ServerEntry(
+        door,
+        store,
+        address,
+        every: (d, renew) {
+          final t = _Timer();
+          timers.add((d, renew, t));
+          return t;
+        },
+      );
+      addTearDown(entry.dispose);
+      await entry.start();
+      expect(entry.step, isA<Entered>());
+      final (every, tick, timer) = timers.single;
+      expect(every, SignIn.renewAfter);
+      Session asks() => door.following.single();
+      expect(asks(), _renewed);
+
+      // The population, in order: what each renewal is made from, and what is asked as after.
+      tick();
+      await pumpEventQueue();
+      expect(door.renewedFrom, ['t1', 't2']);
+      expect((store.read()?.token, asks().token), ('t3', 't3'));
+
+      // Another tab renewed it: taken up at once, and renewed from in turn.
+      const theirs = Session(userId: 'u-rae', email: 'rae@example.com', token: 't7');
+      store.write(theirs);
+      expect(asks(), theirs);
+      tick();
+      await pumpEventQueue();
+      expect(door.renewedFrom.last, 't7');
+      expect((store.read()?.token, asks().token), ('t8', 't8'));
+
+      // Someone else signed in in another tab: not taken up.
+      const ben = Session(userId: 'u-ben', email: 'ben@example.com', token: 't50');
+      store.write(ben);
+      expect(asks().token, 't8');
+
+      // A renewal refused is let be: nothing kept changes, and the canvas stays open.
+      store.write(_renewed.copyWithToken('t8'));
+      door.refreshRefused = const Refused.environment('refresh: the server is busy');
+      tick();
+      await pumpEventQueue();
+      expect((store.read()?.token, asks().token), ('t8', 't8'));
+      expect(entry.step, isA<Entered>());
+      door.refreshRefused = null;
+
+      // Opening the galley again starts no second renewal.
+      await entry.retry();
+      expect(timers, hasLength(1));
+
+      // Signing out stops it. A renewal still out as the member signs out keeps nothing, and
+      // one already due renews nothing.
+      door.refreshHeld = Completer();
+      tick();
+      (entry.step as Entered).canvas.signedIn!.signOut();
+      expect(timer.cancelled, isTrue);
+      door.refreshHeld!.complete();
+      await pumpEventQueue();
+      expect(store.read(), isNull);
+      door.refreshHeld = null;
+      final renewals = door.renewedFrom.length;
+      tick();
+      await pumpEventQueue();
+      expect(door.renewedFrom, hasLength(renewals));
+      expect(store.read(), isNull);
+    });
+
+    test('stops renewing when the entry is done with', () async {
+      final timers = <_Timer>[];
+      final entry = ServerEntry(
+        door,
+        MemorySessionStore(_rae),
+        address,
+        every: (_, _) => _Timer()..also(timers.add),
+      );
+      await entry.start();
+      entry.dispose();
+      expect([for (final t in timers) t.cancelled], [true]);
     });
 
     test('is forgotten on signing out', () async {
@@ -380,7 +483,8 @@ void main() {
         GalleyPlace('g9', null, RevokedFrom(_member(galley: 'g9', revoked: true))),
         GalleyPlace('g6', null, Joined(_member(galley: 'g6'))),
       ];
-      await tester.pumpWidget(ServerCanvasApp(entry: entryOf(MemorySessionStore(_rae))));
+      final entry = entryOf(MemorySessionStore(_rae));
+      await tester.pumpWidget(ServerCanvasApp(entry: entry));
       await tester.pump();
       await tester.pump();
       expect(find.byType(ListTile), findsNWidgets(4));
@@ -403,6 +507,32 @@ void main() {
       await tester.pump();
       expect(address.uri.queryParameters, {'galley': 'g7'});
       expect(find.text('Round 1 · 1 frame · 0 comments'), findsOneWidget);
+      // Signed in, it renews every hour, as main.dart's entry does for the page's life.
+      entry.dispose();
     });
   });
+}
+
+/// A timer that only says whether it was cancelled: the test runs what it would.
+final class _Timer implements Timer {
+  var cancelled = false;
+
+  /// Hands itself to [f], and returns itself.
+  _Timer also(void Function(_Timer) f) {
+    f(this);
+    return this;
+  }
+
+  @override
+  void cancel() => cancelled = true;
+
+  @override
+  bool get isActive => !cancelled;
+
+  @override
+  int get tick => 0;
+}
+
+extension on Session {
+  Session copyWithToken(String token) => Session(userId: userId, email: email, token: token);
 }

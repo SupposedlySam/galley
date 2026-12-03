@@ -9,7 +9,8 @@ import 'marks.dart';
 import 'verdict_bar.dart';
 import 'widget_choice.dart';
 
-/// Beside the board: whether the round shown is approved ([VerdictBar]), then the comments,
+/// Beside the board: the round shown ([RoundHead]), whether it is approved ([VerdictBar]), then
+/// the comments,
 /// filtered, and what changed since the reviewer's last visit, in two tabs; or the open
 /// comment's thread.
 ///
@@ -25,6 +26,7 @@ class SidePanel extends StatelessWidget {
     required this.view,
     required this.shown,
     required this.onShow,
+    required this.openApart,
     this.onPreview,
   });
 
@@ -40,11 +42,23 @@ class SidePanel extends StatelessWidget {
   /// Moves the board to a frame.
   final void Function(FrameKey frame) onShow;
 
+  /// Opens a link apart from the canvas ([PageAddress.openApart]).
+  final void Function(Uri link) openApart;
+
   /// Opens a frame in the preview (DESIGN D21).
   final void Function(FrameKey frame)? onPreview;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      RoundHead(shown: shown, openApart: openApart),
+      const Divider(height: 1),
+      Expanded(child: _below()),
+    ],
+  );
+
+  Widget _below() => ListenableBuilder(
     listenable: view,
     builder: (context, _) => switch (model.selectedMark) {
       final m? => Thread(
@@ -132,14 +146,107 @@ class _Tabs extends StatelessWidget {
   }
 }
 
-/// The round shown, the feature it was pushed for (DESIGN D33), and how many comments it
-/// lists: those that do not read counted apart, so the count of comments is never read as all
-/// of them.
+/// The round shown, and the feature it was pushed for (DESIGN D33) with its links, over the
+/// panel, above a comment's thread as well as the list, so it is in view whatever is open.
+///
+/// Here, not in the toolbar: there the feature's name was cut to ten characters at 1,024 px,
+/// so two features named alike looked the same, and its links did not show at all (observed on
+/// 0.5.24). The panel is as wide on every screen, and the name wraps.
+///
+/// A pull request that is a web address is a link, opened apart from the canvas and labelled
+/// `PR #12` when the address ends in its number, the address in its tooltip. Any other link is
+/// said as given ([RoundFeature]): Galley cannot tell where a ticket key leads.
+class RoundHead extends StatelessWidget {
+  /// The head for [shown].
+  const RoundHead({super.key, required this.shown, required this.openApart});
+
+  /// The round shown.
+  final Shown shown;
+
+  /// Opens a link apart from the canvas.
+  final void Function(Uri link) openApart;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final quiet = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final feature = shown.round.feature;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            roundSummary(shown),
+            key: const ValueKey('round summary'),
+            style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+          if (feature != null) ...[
+            const SizedBox(height: 4),
+            Text(feature.name, key: const ValueKey('feature'), style: theme.textTheme.titleSmall),
+            if (feature.pr != null || feature.ticket != null || feature.branch != null)
+              Wrap(
+                key: const ValueKey('feature links'),
+                spacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (feature.pr case final pr?)
+                    switch (FeatureLink.web(pr)) {
+                      final url? => Tooltip(
+                        message: '$url',
+                        child: InkWell(
+                          key: const ValueKey('feature pr'),
+                          onTap: () => openApart(url),
+                          child: Text(
+                            FeatureLink.prSaid(pr),
+                            style: quiet?.copyWith(
+                              color: theme.colorScheme.primary,
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                        ),
+                      ),
+                      null => Text(FeatureLink.prSaid(pr), style: quiet),
+                    },
+                  if (feature.ticket case final t?) Text('ticket $t', style: quiet),
+                  if (feature.branch case final b?) Text('branch $b', style: quiet),
+                ],
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// How a feature's links are shown.
+abstract final class FeatureLink {
+  /// [link] as a web address to open, or null when it is not one: an `http` or `https`
+  /// address with a host. Rejected: opening whatever parses as a URI, as a pusher's `#12` and
+  /// a `javascript:` address both do.
+  static Uri? web(String link) => switch (Uri.tryParse(link)) {
+    final u? when (u.scheme == 'http' || u.scheme == 'https') && u.host.isNotEmpty => u,
+    _ => null,
+  };
+
+  /// A pull request as it is shown: `PR #12` for an address that ends in its number, as
+  /// GitHub's and GitLab's do, `PR` for any other address (it is in the tooltip), and what was
+  /// given otherwise.
+  static String prSaid(String pr) => switch (web(pr)) {
+    null => 'PR $pr',
+    final u => switch (u.pathSegments.where((s) => s.isNotEmpty).lastOrNull) {
+      final last? when int.tryParse(last) != null => 'PR #$last',
+      _ => 'PR',
+    },
+  };
+}
+
+/// The round shown and how many comments it lists: those that do not read counted apart, so
+/// the count of comments is never read as all of them. The feature is under it ([RoundHead]).
 String roundSummary(Shown shown) {
   String n(int count, String one, String many) => '$count ${count == 1 ? one : many}';
   return [
     'Round ${shown.n}',
-    if (shown.round.feature case final f?) '$f',
     n(shown.round.frames.length, 'frame', 'frames'),
     n(shown.marks.length, 'comment', 'comments'),
     if (shown.damaged.isNotEmpty) n(shown.damaged.length, 'that does not read', 'that do not read'),

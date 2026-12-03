@@ -82,7 +82,7 @@ class _VerdictBarState extends State<VerdictBar> {
             ReviewRead(:final approvals) => [
               ..._said(approvals, theme, quiet),
               const SizedBox(height: 8),
-              ..._actions(theme, quiet),
+              ..._actions(approvals, theme, quiet),
             ],
           },
         ),
@@ -127,7 +127,11 @@ class _VerdictBarState extends State<VerdictBar> {
   }
 
   /// The reviewer's own verdict: the two choices, or the one being written.
-  List<Widget> _actions(ThemeData theme, TextStyle? quiet) {
+  ///
+  /// The choice the reviewer's newest verdict on the round made is shown as given, with a tick,
+  /// and cannot be pressed: pressable, it read as not yet given (observed on 0.5.25). The other
+  /// stays, as a reviewer may change their mind, and nothing is replaced (D34).
+  List<Widget> _actions(Approvals approvals, ThemeData theme, TextStyle? quiet) {
     final n = widget.shown.n;
     if (widget.model.reviewer.isEmpty) {
       return [
@@ -150,6 +154,20 @@ class _VerdictBarState extends State<VerdictBar> {
     ];
     final giving = _giving;
     if (giving == null) {
+      final mine = approvals
+          .on(n)
+          .where((v) => v.by == widget.model.reviewer)
+          .map((v) => v.kind)
+          .firstOrNull;
+      Widget given(String label) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.check, size: 16),
+          const SizedBox(width: 6),
+          // Flexible: on a narrow panel the label wraps, where it ran past the button.
+          Flexible(child: Text(label)),
+        ],
+      );
       return [
         Wrap(
           spacing: 8,
@@ -157,13 +175,19 @@ class _VerdictBarState extends State<VerdictBar> {
           children: [
             FilledButton.tonal(
               key: const ValueKey('verdict approved'),
-              onPressed: () => _choose(VerdictKind.approved),
-              child: Text('Approve round $n'),
+              onPressed: mine == VerdictKind.approved ? null : () => _choose(VerdictKind.approved),
+              child: mine == VerdictKind.approved
+                  ? given('You approved round $n')
+                  : Text('Approve round $n'),
             ),
             OutlinedButton(
               key: const ValueKey('verdict changes_asked'),
-              onPressed: () => _choose(VerdictKind.changesAsked),
-              child: const Text('Ask for changes'),
+              onPressed: mine == VerdictKind.changesAsked
+                  ? null
+                  : () => _choose(VerdictKind.changesAsked),
+              child: mine == VerdictKind.changesAsked
+                  ? given('You asked for changes')
+                  : const Text('Ask for changes'),
             ),
           ],
         ),
