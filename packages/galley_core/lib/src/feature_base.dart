@@ -180,8 +180,11 @@ final class FeatureTouched {
   /// `{"base": {"round", "approved", "chosen"?} | {"none": why}, "counts": {...},
   /// "touched": [...]}`, with `"chosen": true` when a reviewer chose the round ([ChosenRound]).
   ///
-  /// Each touched frame is `{"frame", "change": "changed" | "new" | "uncompared", "why"?}`, the
-  /// why of one not compared. Every count is given, the zeros too, so a zero reads as looked at.
+  /// Each touched frame is `{"frame", "change": "changed" | "new" | "uncompared", "unseen"?,
+  /// "why"?}`: `"unseen": true` on a change no pixel shows ([FrameChanged.unseen]), and the why
+  /// of one not compared. Every count is given, the zeros too, so a zero reads as looked at;
+  /// `unseen` counts those of `changed` no pixel shows, and `pixels_alone` those of `same`
+  /// compared by their pixels alone ([FrameSame.pixelsAlone]).
   JsonMap toJson() {
     int count<T extends FrameChange>() => changes.whereType<T>().length;
     return {
@@ -200,6 +203,8 @@ final class FeatureTouched {
         'gone': count<FrameGone>(),
         'uncompared': count<FrameUncompared>(),
         'same': count<FrameSame>(),
+        'unseen': changes.where((c) => c is FrameChanged && c.unseen).length,
+        'pixels_alone': changes.where((c) => c is FrameSame && c.pixelsAlone != null).length,
       },
       'touched': [
         for (final c in changes)
@@ -212,6 +217,7 @@ final class FeatureTouched {
                 FrameUncompared() => 'uncompared',
                 FrameSame() || FrameGone() => throw StateError('not touched: $c'),
               },
+              if (c case FrameChanged(unseen: true)) 'unseen': true,
               if (c case FrameUncompared(:final why)) 'why': why,
             },
       ],

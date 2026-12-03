@@ -302,6 +302,12 @@ Future<FrameRecord> _renderTwice(
     screenName: frame.screenName,
     image: image,
     pixels: image == null ? null : first.pixels!.digest,
+    // Only when both renders read the same: a digest that differs between two renders of one
+    // frame would read as a change between rounds that the app did not make. A label that
+    // differs is an error already, the tree keeping it (mismatchOf); a value, a hint or an
+    // action is not kept there (observed: a toy screen whose value counts its builds). Not made
+    // an error: its pixels are the same twice, and the frame is what a reviewer looks at.
+    semantics: errors.isEmpty && first.semantics == second.semantics ? first.semantics : null,
     tree: tree,
     hotspots: hotspots,
     after: after?.tap,

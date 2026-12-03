@@ -12,6 +12,7 @@ class ToyRoundHost extends GalleyHost {
   List<GalleyScenario> get scenarios => [
     GalleyScenario('base', screens: [Uri.parse('/home'), Uri.parse('/img')]),
     GalleyScenario('drifty', screens: [Uri.parse('/drift')]),
+    GalleyScenario('murmuring', screens: [Uri.parse('/murmur')]),
     GalleyScenario('leaving', screens: [Uri.parse('/leaving')]),
     GalleyScenario('opening', screens: [Uri.parse('/opening')]),
     GalleyScenario('long', screens: [Uri.parse('/long')]),
@@ -46,6 +47,7 @@ class ToyRoundHost extends GalleyHost {
     screens: {
       '/img': (_) => Image.network('https://example.invalid/item.jpg', width: 80, height: 80),
       '/drift': (_) => const DriftingLabel(),
+      '/murmur': (_) => const MurmuringLabel(),
       '/leaving': (_) => const ThrowsOnLeaving(),
       '/opening': (_) => const OpeningScreen(),
       '/long': (_) => const LongScreen(rows: 20, ask: false, tail: 20),

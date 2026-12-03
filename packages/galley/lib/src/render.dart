@@ -12,6 +12,7 @@ import 'fonts.dart';
 import 'host.dart';
 import 'hotspots.dart';
 import 'network.dart';
+import 'semantics_digest.dart';
 import 'words.dart';
 
 /// One render of one frame: what was on screen and what went wrong on the way.
@@ -25,6 +26,7 @@ final class RenderOutcome {
     this.tree,
     this.pixels,
     this.targets,
+    this.semantics,
     this.below,
   });
 
@@ -49,6 +51,10 @@ final class RenderOutcome {
   /// What can be tapped, or null when the render erred: a broken screen's targets are not
   /// explored.
   final List<TapTarget>? targets;
+
+  /// What a screen reader and a tap find ([semanticsDigest]), or null when the render erred or
+  /// semantics are off.
+  final String? semantics;
 
   /// Logical pixels below the view in its main scroll view ([MainScroll.below], DESIGN D25):
   /// 0 when it has none, or is at its end. Null when the render erred.
@@ -180,6 +186,7 @@ final class FrameRenderer {
 
     final tree = recorder.record(tester);
     final targets = errors.isEmpty ? finder.find(tester) : null;
+    final semantics = errors.isEmpty ? semanticsDigest(tester) : null;
     final pixels = await _capture(tester);
     final view = tester.binding.renderViews.single;
     findings
@@ -213,6 +220,7 @@ final class FrameRenderer {
       tree: tree,
       pixels: pixels,
       targets: targets,
+      semantics: semantics,
       below: errors.isEmpty ? (MainScroll.of(tester)?.below ?? 0) : null,
     );
   });

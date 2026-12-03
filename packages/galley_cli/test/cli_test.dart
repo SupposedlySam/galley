@@ -614,7 +614,15 @@ void main() {
     expect((jsonDecode('$out') as JsonMap)['newest_feature'], {
       'value': {
         'base': {'round': 1, 'approved': false},
-        'counts': {'changed': 0, 'new': 0, 'gone': 0, 'uncompared': 2, 'same': 0},
+        'counts': {
+          'changed': 0,
+          'new': 0,
+          'gone': 0,
+          'uncompared': 2,
+          'same': 0,
+          'unseen': 0,
+          'pixels_alone': 0,
+        },
         'touched': [
           for (final f in [_home, _menu]) {'frame': '$f', 'change': 'uncompared', 'why': why},
         ],

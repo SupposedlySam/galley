@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.34
+
+- `galley status`, `pull --feature` and their `--json` count a frame changed where no pixel shows,
+  and the frames the same by their pixels alone (DESIGN D37).
+- The canvas: a frame changed where no pixel shows is badged "changed unseen" and said so in the
+  list, and the counts say how many, and how many are the same by their pixels alone.
+
 ## 0.5.33
 
 - The canvas: in a feature round's head, "Compare with" its base or any earlier round, each

@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.34
+
+- `FrameRecord.semantics`: the SHA-256 of what a screen reader and a tap find on a frame. A
+  frame whose pixels are the same and whose digest differs is `FrameChanged(unseen: true)`; one
+  where either round has no digest is `FrameSame(pixelsAlone: why)`. `sinceCounts` says how many
+  of each, and a feature's JSON counts `unseen` and `pixels_alone` and marks an unseen change
+  (DESIGN D37).
+
 ## 0.5.33
 
 - `ChosenRound`: a round a reviewer chose to compare a feature's round with, said and given in

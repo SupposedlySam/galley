@@ -46,14 +46,14 @@ void main() {
   test('every planned frame has a record, and the index lists exactly those', () {
     final index = _index(out);
     final listed = index.frames;
-    // 7 subjects on 2 devices, the other axes single-valued: 7 essential frames plus pairwise
-    // cover of subject × device adds the 7 on the small phone. And the screen after the one
+    // 8 subjects on 2 devices, the other axes single-valued: 8 essential frames plus pairwise
+    // cover of subject × device adds the 8 on the small phone. And the screen after the one
     // tap that changes a screen in place, and after the pick that changes that one, the host's
     // depth of two, on each device of that screen (DESIGN D23). And the long list's second page,
     // with the screen after the tap that changes it there (DESIGN D25). And the draft's four
-    // screens after taps, two of them the review only a tap opens (DESIGN D26): 30 in all.
-    expect(index.planned, 30);
-    expect(listed, hasLength(30));
+    // screens after taps, two of them the review only a tap opens (DESIGN D26): 32 in all.
+    expect(index.planned, 32);
+    expect(listed, hasLength(32));
     expect(index.missing, 0);
     final onDisk = Directory('${out.path}/records').listSync().map((f) => f.uri.pathSegments.last);
     expect(onDisk.map((f) => 'records/$f'), unorderedEquals(listed));
@@ -89,20 +89,44 @@ void main() {
       'have different ones', () {
     final records = [for (final p in _listed(out)) record(p)];
     final withImage = records.where((r) => r.image != null).toList();
-    expect(withImage, hasLength(30), reason: 'the population looked at');
+    expect(withImage, hasLength(32), reason: 'the population looked at');
     expect(withImage.map((r) => r.pixels), everyElement(matches(RegExp(r'^[0-9a-f]{64}$'))));
     expect(
       withImage.map((r) => r.pixels).toSet(),
-      hasLength(30),
+      hasLength(32),
       reason:
-          'seven screens, two after-states, a page and the screen after a tap on it, and the '
+          'eight screens, two after-states, a page and the screen after a tap on it, and the '
           "draft's four, on two devices: no two have the same pixels",
     );
   });
 
+  test('every frame that rendered has a digest of its semantics, and an error frame none '
+      '(DESIGN D37)', () {
+    final records = [for (final p in _listed(out)) record(p)];
+    final errors = records.where((r) => r.status == FrameStatus.error).toList();
+    final rendered = records.where((r) => r.status != FrameStatus.error).toList();
+    // The population: both kinds are there, or one half of this proves nothing.
+    expect(errors.map((r) => r.uri.path).toSet(), {'/drift', '/leaving'});
+    expect(rendered, hasLength(records.length - errors.length));
+    expect(rendered.length, greaterThan(20));
+    final murmur = rendered.where((r) => r.uri.path == '/murmur').toList();
+    expect(murmur, hasLength(2), reason: 'one on each device');
+    // Its two renders say different words to a screen reader: no digest, so no round reads a
+    // change it did not make. Rendered still, as its pixels are the same.
+    expect(murmur.map((r) => r.semantics), everyElement(isNull));
+    expect(
+      rendered.where((r) => r.uri.path != '/murmur').map((r) => r.semantics),
+      everyElement(matches(RegExp(r'^[0-9a-f]{64}$'))),
+    );
+    expect(errors.map((r) => r.semantics), everyElement(isNull));
+    final home = rendered.where((r) => r.uri.path == '/home' && r.after == null).toList();
+    expect(home, hasLength(2), reason: 'one on each device');
+    expect(home.first.semantics, isNot(home.last.semantics), reason: 'its button is elsewhere');
+  });
+
   test('a kept round records what each frame offers to tap, and an error frame records none', () {
     final records = [for (final p in _listed(out)) record(p)];
-    expect(records, hasLength(30), reason: 'the population looked at');
+    expect(records, hasLength(32), reason: 'the population looked at');
     for (final r in records) {
       switch (r.uri.path) {
         case '/opening' when r.after == null:
@@ -151,6 +175,8 @@ void main() {
         case '/draft' || '/review':
           // Its own test (DESIGN D26).
           expect(r.hotspots, isNotEmpty, reason: '${r.key}');
+        case '/murmur':
+          expect(r.hotspots, isEmpty, reason: '${r.key}');
         case '/drift' || '/leaving':
           expect(r.hotspots, isNull, reason: '${r.key}');
         default:
@@ -362,7 +388,7 @@ void main() {
 
   test('the child run says where the round went', () {
     final stdout = run.stdout as String;
-    expect(stdout, contains('Galley: wrote 30 of 30 planned frames (4 errors) to ${out.path}'));
+    expect(stdout, contains('Galley: wrote 32 of 32 planned frames (4 errors) to ${out.path}'));
   });
 
   test('costs.json says what each frame cost, and the summary sums it (DESIGN D27)', () {

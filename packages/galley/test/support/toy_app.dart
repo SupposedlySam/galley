@@ -128,6 +128,25 @@ class DriftingLabel extends StatelessWidget {
   }
 }
 
+/// Draws the same pixels every time, and tells a screen reader how many times it has been
+/// built in this process: two renders of one frame read differently where no pixel shows, so
+/// the frame keeps no digest of its semantics (DESIGN D37).
+class MurmuringLabel extends StatelessWidget {
+  const MurmuringLabel({super.key});
+
+  static int _builds = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    _builds++;
+    return Scaffold(
+      body: Center(
+        child: Semantics(value: 'built $_builds times', child: const Text('Murmur')),
+      ),
+    );
+  }
+}
+
 /// A screen of buttons, one for each thing a tap can do: go elsewhere, change this screen, do
 /// nothing visible, throw, and one disabled.
 class TapScreen extends StatefulWidget {

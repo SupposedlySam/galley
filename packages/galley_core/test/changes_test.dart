@@ -6,19 +6,25 @@ import 'rounds.dart';
 FrameKey _key(String screen) => FrameKey({'screen': screen, 'device': 'pixel-7'});
 
 /// A frame of [screen] whose pixels digest to [pixels], with an image unless [image] is false.
-RoundFrame _frame(String screen, String? pixels, {bool image = true}) {
+/// What a screen reader and a tap find on it digest to [semantics].
+RoundFrame _frame(String screen, String? pixels, {bool image = true, String? semantics}) {
   final r = frameRecord(_key(screen), tree: null);
   return RoundFrame(
     FrameRecord.fromJson({
       ...r.toJson(),
       if (image) 'image': 'frames/$screen.png',
       'pixels': ?pixels,
+      'semantics': ?semantics,
     }, screen),
     null,
   );
 }
 
 String _d(String c) => c * 64;
+
+String _unread(int n) =>
+    'round $n has no digest of what a screen reader and a tap find on it: it was packed before '
+    '0.5.34, with semantics off, or its two renders read them differently';
 
 void main() {
   group('changesSince', () {
@@ -71,6 +77,52 @@ void main() {
       );
       expect(changes[2], isA<FrameSame>(), reason: 'the one with both digests is compared');
       expect(changes, hasLength(4));
+    });
+
+    test('the same pixels are told apart by what a screen reader and a tap find (DESIGN D37)', () {
+      final since = [
+        _frame('label', _d('a'), semantics: _d('1')),
+        _frame('same', _d('b'), semantics: _d('2')),
+        _frame('drawn', _d('c'), semantics: _d('3')),
+        _frame('older', _d('d')),
+        _frame('off', _d('e'), semantics: _d('5')),
+      ];
+      final shown = [
+        _frame('label', _d('a'), semantics: _d('9')),
+        _frame('same', _d('b'), semantics: _d('2')),
+        _frame('drawn', _d('f'), semantics: _d('3')),
+        _frame('older', _d('d'), semantics: _d('4')),
+        _frame('off', _d('e')),
+      ];
+      final changes = changesSince(since, shown, sinceN: 3, shownN: 5);
+      expect(changes.map((c) => '$c'), [
+        'FrameChanged(${_key('label')}, unseen)',
+        'FrameSame(${_key('same')})',
+        'FrameChanged(${_key('drawn')})',
+        'FrameSame(${_key('older')})',
+        'FrameSame(${_key('off')})',
+      ]);
+      expect(
+        [
+          for (final c in changes)
+            if (c case FrameSame(:final key, :final pixelsAlone))
+              (key.values['screen'], pixelsAlone),
+        ],
+        [('same', null), ('older', _unread(3)), ('off', _unread(5))],
+      );
+      expect(
+        sinceCounts(changes),
+        '2 changed (1 where no pixel shows) · 0 new · 0 gone · 0 not compared · '
+        '3 the same (2 by their pixels alone)',
+      );
+    });
+
+    test('the counts say nothing of unseen changes or pixels alone when there are none', () {
+      final round = [_frame('home', _d('a'), semantics: _d('1'))];
+      expect(
+        sinceCounts(changesSince(round, round, sinceN: 5, shownN: 5)),
+        '0 changed · 0 new · 0 gone · 0 not compared · 1 the same',
+      );
     });
 
     test('against the same round, every frame is the same', () {

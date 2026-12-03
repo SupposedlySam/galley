@@ -186,6 +186,7 @@ class _FrameTileState extends State<FrameTile> {
         // too, so the reviewer finds it without the list. The same frames say nothing.
         if (switch (widget.model.changeOf(_record.key)) {
               FrameAdded() => 'new',
+              FrameChanged(unseen: true) => 'changed unseen',
               FrameChanged() => 'changed',
               FrameUncompared() => 'not compared',
               FrameGone() || FrameSame() || null => null,

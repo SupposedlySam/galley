@@ -20,19 +20,29 @@ final class FrameAdded extends FrameChange {
   String toString() => 'FrameAdded($key)';
 }
 
-/// In both, and its pixels differ.
+/// In both, and its pixels differ, or, when [unseen], its pixels are the same and what a
+/// screen reader and a tap find on it differs (DESIGN D37).
 final class FrameChanged extends FrameChange {
-  /// [key], changed.
-  const FrameChanged(super.key);
+  /// [key], changed where it is drawn, or, when [unseen], only where it is not.
+  const FrameChanged(super.key, {this.unseen = false});
+
+  /// Whether no pixel shows the change: a label a screen reader says, an action, a hit area
+  /// ([FrameRecord.semantics]). A reviewer looking at the frame sees nothing new on it.
+  final bool unseen;
 
   @override
-  String toString() => 'FrameChanged($key)';
+  String toString() => unseen ? 'FrameChanged($key, unseen)' : 'FrameChanged($key)';
 }
 
-/// In both, with the same pixels.
+/// In both, with the same pixels, and the same semantics unless [pixelsAlone] says why they
+/// were not compared.
 final class FrameSame extends FrameChange {
-  /// [key], the same.
-  const FrameSame(super.key);
+  /// [key], the same; by its pixels alone when [pixelsAlone] says why.
+  const FrameSame(super.key, {this.pixelsAlone});
+
+  /// Why what a screen reader and a tap find on it was not compared, or null when it was, and
+  /// is the same. A change no pixel shows may be there (DESIGN D37): said, never read as none.
+  final String? pixelsAlone;
 
   @override
   String toString() => 'FrameSame($key)';
@@ -70,8 +80,13 @@ final class FrameUncompared extends FrameChange {
 /// change, not a clock or an animation. Every frame is returned, the same ones too, so a
 /// caller counts what it looked at.
 ///
-/// Rejected: comparing the trees. A colour or an image changes no box, and the reviewer looks
-/// at pixels.
+/// The same pixels are then told apart by what a screen reader and a tap find
+/// ([FrameRecord.semantics], DESIGN D37): a frame whose digests of them differ changed where no
+/// pixel shows ([FrameChanged.unseen]), and one either round has no digest of is the same by
+/// its pixels alone ([FrameSame.pixelsAlone]), with why.
+///
+/// Rejected: comparing the trees. A colour or an image changes no box, and any edit above a
+/// widget moves the source line the tree keeps of it.
 List<FrameChange> changesSince(
   List<RoundFrame> since,
   List<RoundFrame> shown, {
@@ -89,25 +104,49 @@ List<FrameChange> changesSince(
           _undigested(before[f.record.key]!.image, sinceN),
         ),
         (_, null) => FrameUncompared(f.record.key, _undigested(f.record.image, shownN)),
-        (final a?, final b?) => a == b ? FrameSame(f.record.key) : FrameChanged(f.record.key),
+        (final a?, final b?) when a != b => FrameChanged(f.record.key),
+        _ => _samePixels(before[f.record.key]!, f.record, sinceN: sinceN, shownN: shownN),
       },
     for (final f in since)
       if (!now.contains(f.record.key)) FrameGone(f.record.key),
   ];
 }
 
+/// [now], whose pixels are those of [then], compared by what a screen reader and a tap find.
+FrameChange _samePixels(
+  FrameRecord then,
+  FrameRecord now, {
+  required int sinceN,
+  required int shownN,
+}) => switch ((then.semantics, now.semantics)) {
+  (null, _) => FrameSame(now.key, pixelsAlone: _unread(sinceN)),
+  (_, null) => FrameSame(now.key, pixelsAlone: _unread(shownN)),
+  (final a?, final b?) => a == b ? FrameSame(now.key) : FrameChanged(now.key, unseen: true),
+};
+
+String _unread(int n) =>
+    'round $n has no digest of what a screen reader and a tap find on it: it was packed before '
+    '0.5.34, with semantics off, or its two renders read them differently';
+
 String _undigested(String? image, int n) => image == null
     ? 'nothing was captured of it in round $n'
     : 'round $n did not record a digest of its pixels: it was packed before 0.3.10';
 
 /// How many of [changes] are of each kind, every kind said, so a zero is read as looked at.
+///
+/// Of those changed, how many no pixel shows, and of those the same, how many by their pixels
+/// alone (DESIGN D37), each said when there are any: a reviewer told "2 changed" looks for two
+/// frames that look different.
 String sinceCounts(List<FrameChange> changes) {
   int count<T extends FrameChange>() => changes.whereType<T>().length;
+  final unseen = changes.where((c) => c is FrameChanged && c.unseen).length;
+  final pixelsAlone = changes.where((c) => c is FrameSame && c.pixelsAlone != null).length;
   return [
-    '${count<FrameChanged>()} changed',
+    '${count<FrameChanged>()} changed${unseen > 0 ? ' ($unseen where no pixel shows)' : ''}',
     '${count<FrameAdded>()} new',
     '${count<FrameGone>()} gone',
     '${count<FrameUncompared>()} not compared',
-    '${count<FrameSame>()} the same',
+    '${count<FrameSame>()} the same'
+        '${pixelsAlone > 0 ? ' ($pixelsAlone by their pixels alone)' : ''}',
   ].join(' · ');
 }

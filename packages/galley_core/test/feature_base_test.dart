@@ -203,14 +203,26 @@ void _touchedTests() {
         FrameUncompared(_key('d'), 'no digest'),
         FrameGone(_key('e')),
         FrameGone(_key('f')),
+        FrameChanged(_key('g'), unseen: true),
+        FrameSame(_key('h'), pixelsAlone: 'no semantics'),
+        FrameSame(_key('i'), pixelsAlone: 'no semantics'),
       ];
       expect(FeatureTouched(const BaseRound(2, approved: false), changes).toJson(), {
         'base': {'round': 2, 'approved': false},
-        'counts': {'changed': 1, 'new': 1, 'gone': 2, 'uncompared': 1, 'same': 1},
+        'counts': {
+          'changed': 2,
+          'new': 1,
+          'gone': 2,
+          'uncompared': 1,
+          'same': 3,
+          'unseen': 1,
+          'pixels_alone': 2,
+        },
         'touched': [
           {'frame': '${_key('a')}', 'change': 'changed'},
           {'frame': '${_key('c')}', 'change': 'new'},
           {'frame': '${_key('d')}', 'change': 'uncompared', 'why': 'no digest'},
+          {'frame': '${_key('g')}', 'change': 'changed', 'unseen': true},
         ],
       });
       expect(FeatureTouched(const ChosenRound(3, approved: true), const []).toJson()['base'], {
@@ -220,7 +232,15 @@ void _touchedTests() {
       });
       expect(FeatureTouched(const NoBase('round 1 is the first'), const []).toJson(), {
         'base': {'none': 'round 1 is the first'},
-        'counts': {'changed': 0, 'new': 0, 'gone': 0, 'uncompared': 0, 'same': 0},
+        'counts': {
+          'changed': 0,
+          'new': 0,
+          'gone': 0,
+          'uncompared': 0,
+          'same': 0,
+          'unseen': 0,
+          'pixels_alone': 0,
+        },
         'touched': <Object>[],
       });
     });

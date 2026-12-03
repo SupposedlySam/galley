@@ -6,6 +6,7 @@ FrameRecord _record({
   List<String> errors = const [],
   Landing? landing,
   Below? below,
+  String? semantics,
 }) => FrameRecord(
   key: FrameKey({'screen': 'home', 'device': 'pixel-7'}),
   scenario: 'base',
@@ -21,6 +22,7 @@ FrameRecord _record({
   screenName: 'Home',
   image: 'frames/x.png',
   pixels: _digest,
+  semantics: semantics,
   tree: 'trees/x.json',
   below: below,
 );
@@ -72,6 +74,28 @@ void main() {
       expect(
         () => FrameRecord.fromJson(_record().toJson()..remove('image'), 'r'),
         throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('no image'))),
+      );
+    });
+
+    test('a digest of semantics is kept, read as none when absent, and refused when it cannot be '
+        'one or is of an error (DESIGN D37)', () {
+      final digest = 'cd' * 32;
+      final r = _record(semantics: digest);
+      expect(r.toJson()['semantics'], digest);
+      expect(FrameRecord.fromJson(r.toJson(), 'r').semantics, digest);
+      final older = r.toJson()..remove('semantics');
+      expect(FrameRecord.fromJson(older, 'r').semantics, isNull, reason: 'packed before 0.5.34');
+      expect(_record().toJson(), isNot(contains('semantics')));
+      for (final bad in ['CD' * 32, 'cd' * 31, '']) {
+        expect(
+          () => FrameRecord.fromJson(r.toJson()..['semantics'] = bad, 'r'),
+          throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('SHA-256'))),
+          reason: bad,
+        );
+      }
+      expect(
+        () => _record(status: FrameStatus.error, errors: ['boom'], semantics: digest),
+        throwsA(isA<ArgumentError>().having((e) => e.message, 'message', contains('semantics'))),
       );
     });
 

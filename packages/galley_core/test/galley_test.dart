@@ -329,7 +329,15 @@ void main() {
         'touched': {
           'value': {
             'base': {'round': 1, 'approved': false},
-            'counts': {'changed': 0, 'new': 1, 'gone': 1, 'uncompared': 0, 'same': 0},
+            'counts': {
+              'changed': 0,
+              'new': 1,
+              'gone': 1,
+              'uncompared': 0,
+              'same': 0,
+              'unseen': 0,
+              'pixels_alone': 0,
+            },
             'touched': [
               {'frame': '${MemoryGalley.a}', 'change': 'new'},
             ],
@@ -774,7 +782,15 @@ void main() {
       expect(await of(MemoryGalley(const [], features: cart)), {
         'value': {
           'base': {'round': 1, 'approved': false},
-          'counts': {'changed': 0, 'new': 1, 'gone': 1, 'uncompared': 0, 'same': 0},
+          'counts': {
+            'changed': 0,
+            'new': 1,
+            'gone': 1,
+            'uncompared': 0,
+            'same': 0,
+            'unseen': 0,
+            'pixels_alone': 0,
+          },
           'touched': [
             {'frame': '${MemoryGalley.a}', 'change': 'new'},
           ],

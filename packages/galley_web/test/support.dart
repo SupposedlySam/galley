@@ -35,6 +35,7 @@ FrameRecord recordOf(
   String? tree,
   String? image,
   String? pixels,
+  String? semantics,
   String? screenName,
   Uri? uri,
   List<Hotspot>? hotspots,
@@ -52,6 +53,7 @@ FrameRecord recordOf(
   tree: tree,
   image: image,
   pixels: pixels,
+  semantics: semantics,
   hotspots: hotspots,
   after: after,
   below: below,
@@ -97,11 +99,13 @@ FrameTree treeWithButton(DeviceProfile on) => FrameTree(
 );
 
 /// The files of a round of [keys], each on [pixel7] with [treeWithButton], and an image
-/// `frames/<i>.png` of each with [images], or of each frame [pixels] gives a digest of.
+/// `frames/<i>.png` of each with [images], or of each frame [pixels] gives a digest of, and the
+/// digest of its semantics [semantics] gives.
 Map<String, Object?> roundFiles(
   List<FrameKey> keys, {
   bool images = false,
   Map<FrameKey, String> pixels = const {},
+  Map<FrameKey, String> semantics = const {},
   Map<FrameKey, List<Hotspot>> hotspots = const {},
   Map<FrameKey, Hotspot> after = const {},
   Map<FrameKey, Uri> uris = const {},
@@ -119,6 +123,7 @@ Map<String, Object?> roundFiles(
         tree: 'trees/$i.json',
         image: images || pixels.containsKey(k) ? 'frames/$i.png' : null,
         pixels: pixels[k],
+        semantics: semantics[k],
         hotspots: hotspots[k],
         after: after[k],
         uri: uris[k],

@@ -2472,8 +2472,8 @@ base not read, and a stale read kept.
   touched (0.5.32, below); its older rounds are read on the canvas.
 - **A chosen round is not kept.** It is not in the page's address, and is forgotten on a
   reload (0.5.33, below); `galley status` and `pull --feature` say the rule's base alone.
-- **A frame the feature touched is found by its pixels.** A change no pixel shows (a semantics
-  label, a hit area) is not touched.
+- **A frame the feature touched is found by its pixels and its semantics**, since 0.5.34
+  (below). A change neither shows, such as what a tap does once it lands, is not touched.
 
 ### 0.5.29: an agent is told what it touched
 `galley status` says what the newest round's feature touched, against which round, with every
@@ -2598,3 +2598,45 @@ unmarked; in the canvas, the stale answer said, the switch kept on, the choice k
 an unvalidated round, the rounds oldest first, the shown round offered, the choice dropped; in
 the panel, the picker with no rounds or no verdicts, every round said approved, the picker
 hidden for an unknown, and a choice that does nothing.
+
+### 0.5.34: a change no pixel shows
+A frame whose pixels are the same in two rounds is told apart by what a screen reader and a tap
+find on it. Each frame records `semantics`, the SHA-256 of its semantics tree
+(`semanticsDigest`, in galley): for every node a screen reader reaches, in tree order and at its
+depth, its label, value, hint and tooltip, its flags, role and heading level, its actions and
+link, and its rect in logical pixels to a hundredth. Observed: a feature that renames what a
+screen reader says of a button, widens its hit area or adds a long press changes no pixel, so it
+read as touching nothing, and the reviewer asked to check it was shown no frame.
+
+- **Same pixels, digests that differ: changed, unseen** (`FrameChanged.unseen`). It is touched,
+  counted with the changed ("3 changed (1 where no pixel shows)"), badged "changed unseen" and
+  said in the list as "changed where no pixel shows: what a screen reader says, or a tap finds";
+  `--json` marks it `"unseen": true` and counts `unseen`.
+- **Same pixels, either round without a digest: the same, by their pixels alone**
+  (`FrameSame.pixelsAlone`, with why). An unknown is never nothing, so the count says how many
+  ("12 the same (2 by their pixels alone)") and `--json` counts `pixels_alone`. Rejected:
+  counting them as not compared, which would mark every frame of every round packed before
+  0.5.34 as touched, against the pixels that say they are not. The since-your-visit count (D17)
+  says both the same way, as it shares `changesSince` and `sinceCounts`.
+- **No digest when the two renders read differently, and none on an error frame.** A label that
+  differs is already an error, through the tree (D4); a value, hint or action is not kept in the
+  tree, so a semantics value that changes on each build (the toy app's `/murmur`) leaves the
+  frame with no digest rather than an error, as its pixels are the same.
+- **Kept out, each because it moves when nothing a person meets has:** node ids, which count up
+  across renders; custom action ids, which count up across a process; the identifier, which is
+  for an app's tools; and the tree's widgets and source lines, which a refactor moves. A hidden
+  node, such as a list's row in its cache extent, is left out, as the frame below it (D25) is
+  where a change to it is seen.
+- **Pixels that differ still decide.** A frame changed in its pixels is changed, whatever its
+  digest says.
+
+Tested in `semantics_digest_test.dart` (a label, a hit area and a long press each read apart
+while the pixels are the same; the same after a re-render with new node ids and with wrappers
+around it; a hidden cache-extent row left out; none with semantics off), `packer_test.dart`
+(every frame that rendered has a digest, an error frame and `/murmur` none), `record_test.dart`,
+`changes_test.dart` (each case of the two digests, the counts with and without either),
+`feature_base_test.dart` (the JSON) and `canvas_widget_test.dart` (the badge, the list's words and
+the counts). Mutations caught (21): in the digest, the label, the rect, the actions, a node id
+added and the root's null; in the packer, each of its three guards; in core, the comparison, the
+unseen flag, the pixels-alone reason for either round, each count's words and key, and the
+record's validation; in the canvas, the badge and the list's words.

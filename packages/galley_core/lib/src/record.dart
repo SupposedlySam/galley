@@ -154,6 +154,7 @@ final class FrameRecord {
     this.screenName,
     this.image,
     this.pixels,
+    this.semantics,
     this.tree,
     List<Hotspot>? hotspots,
     this.after,
@@ -182,6 +183,12 @@ final class FrameRecord {
     }
     if (digest != null && !Sha256.isName(digest)) {
       throw ArgumentError.value(digest, 'pixels', 'is not a SHA-256 in lower-case hex');
+    }
+    if (semantics case final s? when !Sha256.isName(s)) {
+      throw ArgumentError.value(s, 'semantics', 'is not a SHA-256 in lower-case hex');
+    }
+    if (status == FrameStatus.error && semantics != null) {
+      throw ArgumentError('frame $key: an error record with a digest of its semantics');
     }
     final afterValue = key[FrameKey.afterAxis];
     final tapped = after?.leads.after;
@@ -221,6 +228,7 @@ final class FrameRecord {
         screenName: r.optionalString('screen_name'),
         image: r.optionalString('image'),
         pixels: r.optionalString('pixels'),
+        semantics: r.optionalString('semantics'),
         tree: r.optionalString('tree'),
         hotspots: r.readOptionalList('hotspots', Hotspot.fromJson),
         after: r.readOptional('after', Hotspot.fromJson),
@@ -282,6 +290,16 @@ final class FrameRecord {
   /// machine (D12) does not have.
   final String? pixels;
 
+  /// The SHA-256, in lower-case hex, of what a screen reader and a tap find on the frame: each
+  /// node's words, flags, actions and rect (`semanticsDigest` in galley, which writes it, says
+  /// what is in it and what is kept out). Null on an error frame, when semantics were off, when
+  /// the frame's two renders read differently, and in a round packed before 0.5.34.
+  ///
+  /// What finds a change no pixel shows (DESIGN D37): a frame whose [pixels] are the same in
+  /// two rounds and whose digest differs changed ([FrameChanged.unseen]). Rejected: comparing
+  /// the [tree], whose source lines any edit above a widget moves.
+  final String? semantics;
+
   /// Where a tap acts on the frame and what it did (DESIGN D21), or null when they were not
   /// recorded: the frame did not render, or the round was packed before 0.5.3. Empty is a
   /// frame recorded with nothing to tap, never one not recorded.
@@ -317,6 +335,7 @@ final class FrameRecord {
     if (screenName != null) 'screen_name': screenName,
     if (image != null) 'image': image,
     if (pixels != null) 'pixels': pixels,
+    if (semantics != null) 'semantics': semantics,
     if (tree != null) 'tree': tree,
     if (hotspots case final h?) 'hotspots': [for (final s in h) s.toJson()],
     if (after case final a?) 'after': a.toJson(),

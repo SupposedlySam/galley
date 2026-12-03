@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.34
+
+- Each frame records a digest of its semantics tree (`semanticsDigest`): what a screen reader
+  says, what a tap finds, and where. None when its two renders read differently, or on an error
+  frame (DESIGN D37).
+
 ## 0.5.33
 
 - No change; released with 0.5.33.

@@ -998,7 +998,12 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('tab changes')));
       await tester.pump();
       expect(find.text('Since your last visit, round 1'), findsOneWidget);
-      expect(find.text('1 changed · 2 new · 1 gone · 0 not compared · 1 the same'), findsOneWidget);
+      expect(
+        find.text(
+          '1 changed · 2 new · 1 gone · 0 not compared · 1 the same (1 by their pixels alone)',
+        ),
+        findsOneWidget,
+      );
       final listed = [
         for (final t in tester.widgetList<ListTile>(
           find.descendant(of: find.byKey(const ValueKey('since')), matching: find.byType(ListTile)),
@@ -1024,6 +1029,49 @@ void main() {
       );
       await tester.pump();
       expect(boardOf(tester).scale, closeTo(1, 0.01), reason: 'shown at full size');
+    });
+
+    testWidgets('says a change no pixel shows, and the frames the same by their pixels alone '
+        '(DESIGN D37)', (tester) async {
+      final api = FakeGalley(
+        roundsList: [1, 2],
+        byRound: {
+          for (final n in [1, 2])
+            n: roundFiles(
+              [_home, items],
+              pixels: {_home: digest('a'), items: digest('b')},
+              // The home frame says something else to a screen reader in round 2; the items
+              // frame of round 1 was packed before its semantics were kept.
+              semantics: {_home: digest('$n'), if (n == 2) items: digest('3')},
+            ),
+        },
+      )..visits['Tester'] = Visit(1);
+      await pumpCanvas(tester, api, reviewer: 'Tester');
+      await tester.pump();
+      expect(find.text('Changes (1)'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('tab changes')));
+      await tester.pump();
+      expect(
+        find.text(
+          '1 changed (1 where no pixel shows) · 0 new · 0 gone · 0 not compared · '
+          '1 the same (1 by their pixels alone)',
+        ),
+        findsOneWidget,
+      );
+      final listed = [
+        for (final t in tester.widgetList<ListTile>(
+          find.descendant(of: find.byKey(const ValueKey('since')), matching: find.byType(ListTile)),
+        ))
+          ((t.title! as Text).data, (t.subtitle! as Text).data),
+      ];
+      expect(listed, [
+        (
+          'home · base · pixel-7',
+          'changed where no pixel shows: what a screen reader says, or a tap finds',
+        ),
+      ]);
+      expect(onTiles(find.text('changed unseen')), findsOneWidget);
+      expect(onTiles(find.text('changed')), findsNothing);
     });
 
     testWidgets('a first visit says so, and a typed name is recorded on Enter, not as typed', (
@@ -1262,7 +1310,7 @@ void main() {
       expect(
         touched(tester),
         'Compared with round 1, the newest approved round before it of another feature or of '
-        'none: 1 changed · 2 new · 0 gone · 0 not compared · 1 the same.',
+        'none: 1 changed · 2 new · 0 gone · 0 not compared · 1 the same (1 by their pixels alone).',
       );
       expect(drawn(tester), {home, items, cart, me}, reason: 'the whole round until asked');
       expect(find.text('Show only the 3 frames it touched'), findsOneWidget);
@@ -1303,7 +1351,9 @@ void main() {
       await pumpCanvas(tester, twoRounds(same: true), reviewer: 'Tester');
       expect(
         touched(tester),
-        endsWith(': 0 changed · 0 new · 0 gone · 0 not compared · 2 the same.'),
+        endsWith(
+          ': 0 changed · 0 new · 0 gone · 0 not compared · 2 the same (2 by their pixels alone).',
+        ),
       );
       expect(find.byKey(const ValueKey('only feature')), findsNothing);
     });
@@ -1366,7 +1416,7 @@ void main() {
       expect(
         touched(tester),
         'Compared with round 1, as chosen, approved: '
-        '1 changed · 2 new · 0 gone · 0 not compared · 1 the same.',
+        '1 changed · 2 new · 0 gone · 0 not compared · 1 the same (1 by their pixels alone).',
       );
       await tester.tap(find.byKey(const ValueKey('compare with')));
       await tester.pumpAndSettle();
