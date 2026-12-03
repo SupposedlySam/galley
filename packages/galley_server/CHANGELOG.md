@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.27
+
+- `ServerGalley.reviewers()`: the galley's reviewers who were not revoked, by alias, sorted
+  (DESIGN D36). Not the owner, nor someone invited who has not joined.
+
 ## 0.5.26
 
 - `SignIn.ranOut` and `SignIn.isRanOut`: one way every store says, and every client reads, that

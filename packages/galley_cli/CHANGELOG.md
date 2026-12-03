@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.27
+
+- `galley status` names each reviewer who has given no verdict on the newest round, or says who
+  else reviews it is not known, and `--json` has `every_reviewer` (DESIGN D36). A galley on this
+  machine does not know its reviewers, and says so.
+- `galley serve` answers `GET /api/reviewers`.
+
 ## 0.5.26
 
 - A session kept by `login` is renewed when it is an hour old, as the CLI next uses it, and the

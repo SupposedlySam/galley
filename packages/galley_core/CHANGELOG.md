@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.27
+
+- `Galley.reviewers()`: who may give a verdict now, by alias, sorted, or why the galley does
+  not know (DESIGN D36).
+- `GalleyStatus.everyReviewer` (`every_reviewer` in its JSON): every reviewer the galley knows,
+  with their verdict on the newest round or null, beside `on_newest` and `reviewers`, which are
+  unchanged. `ReviewerOnNewest`.
+
 ## 0.5.26
 
 - `workItems(feature:)` says when no round was pushed for the feature (`FeatureAbsent`): the
