@@ -629,7 +629,7 @@ void main() {
           // dee was revoked after this: their word stays, and nobody waits on them.
           said('dee', 2, VerdictKind.approved, 29),
         ],
-        known: Known(['ana', 'ben', 'cy']),
+        known: const Known(['ana', 'ben', 'cy']),
       );
       final status = await galleyStatus(g);
       expect(status.approved, true, reason: 'D34: one approval and no request for changes');
@@ -652,7 +652,7 @@ void main() {
       );
       expect((await galleyStatus(g)).toJson()['every_reviewer'], {'unknown': 'no members here'});
       // And with no round at all, a known reviewer is listed, waited on.
-      final none = MemoryGalley(const [], numbers: const [], known: Known(['ana']));
+      final none = MemoryGalley(const [], numbers: const [], known: const Known(['ana']));
       expect((await galleyStatus(none)).toJson()['every_reviewer'], {
         'value': [
           {'by': 'ana', 'on_newest': null},

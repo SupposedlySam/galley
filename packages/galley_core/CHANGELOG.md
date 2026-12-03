@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.28
+
+- `featureBase`: the round a feature's round is compared with, the newest approved round before
+  it of another feature or none, said as not approved when none is, or `NoBase` with why
+  (DESIGN D37). Reads each round once, newest first, and stops at one that does not read.
+
 ## 0.5.27
 
 - `Galley.reviewers()`: who may give a verdict now, by alias, sorted, or why the galley does
