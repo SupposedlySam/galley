@@ -568,6 +568,7 @@ void main() {
       'round': 2,
       'commit': {'unknown': 'a fixture'},
     });
+    expect(json['newest_feature'], isNull, reason: 'round 2 names no feature');
     expect(json['approved'], false);
     expect(json['every_reviewer'], {'unknown': LocalGalley.noReviewers});
     expect((json['newest_approved'] as JsonMap)['feature'], {'name': 'checkout-v2'});
@@ -591,6 +592,32 @@ void main() {
     expect(json['unresolved'], 1);
     // Kept in the order given, the refused one not among them.
     expect([for (final v in store().verdicts()) v.by], ['Rae', 'Cy']);
+  });
+
+  test('status says what the newest round\'s feature touched, against which round, and an '
+      'agent is given each frame (DESIGN D37)', () async {
+    await galley(['pack']);
+    await galley(['pack', '--feature', 'cart']);
+    expect(await galley(['status']), 0, reason: '$err');
+    // The fixture records no digest of its pixels, so no frame is compared, and each is the
+    // feature's (an unknown is never nothing).
+    expect('$out'.split('\n').take(3), [
+      'Newest: Round 2 (commit not known, cart), not approved.',
+      '  What cart touched: Against round 1, which is not approved: no round before it of '
+          'another feature or none is: 0 changed · 0 new · 0 gone · 2 not compared · 0 the same.',
+      '  --json lists the 2 frames it touched.',
+    ]);
+    expect(await galley(['status', '--json']), 0, reason: '$err');
+    final why = 'round 1 did not record a digest of its pixels: it was packed before 0.3.10';
+    expect((jsonDecode('$out') as JsonMap)['newest_feature'], {
+      'value': {
+        'base': {'round': 1, 'approved': false},
+        'counts': {'changed': 0, 'new': 0, 'gone': 0, 'uncompared': 2, 'same': 0},
+        'touched': [
+          for (final f in [_home, _menu]) {'frame': '$f', 'change': 'uncompared', 'why': why},
+        ],
+      },
+    });
   });
 
   test('a round names the feature it was packed for, and pull --feature lists the marks raised '

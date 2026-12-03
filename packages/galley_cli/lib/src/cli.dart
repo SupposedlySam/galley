@@ -610,7 +610,8 @@ final class _Status extends _GalleyCommand {
 
   @override
   String get description =>
-      'Whether the newest round is approved, what each reviewer said, and what is unresolved.';
+      'Whether the newest round is approved, what each reviewer said, what its feature touched, '
+      'and what is unresolved.';
 
   @override
   Future<int> run() async {
@@ -628,6 +629,18 @@ final class _Status extends _GalleyCommand {
     c.out.writeln(
       'Newest: ${_capital('$newest')}, ${status.approved ? 'approved' : 'not approved'}.',
     );
+    // What its feature touched (DESIGN D37), as the canvas says it. The frames themselves are
+    // in --json: a round with no base is every frame, too many lines for a summary.
+    switch (status.newestFeature) {
+      case null:
+        break;
+      case Known(value: final touched):
+        final n = touched.touched.length;
+        c.out.writeln('  What ${newest.feature?.name} touched: ${touched.said}');
+        c.out.writeln('  --json lists the ${n == 1 ? 'frame' : '$n frames'} it touched.');
+      case Unrecorded(:final reason):
+        c.out.writeln('  What ${newest.feature?.name} touched is not known: $reason.');
+    }
     for (final v in status.onNewest) {
       c.out.writeln('  ${_given(v)}');
     }

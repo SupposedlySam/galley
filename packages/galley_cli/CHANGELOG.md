@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.29
+
+- `galley status` says what the newest round's feature touched, against which round, with
+  every count; `--json` gives each frame it touched (`newest_feature`, DESIGN D37).
+- The canvas is pinned at 0.5.29. It reads what a feature touched through galley_core's
+  `FeatureTouched`, the rule `galley status` uses; what it shows is unchanged.
+
 ## 0.5.28
 
 - The canvas is pinned at 0.5.28: a feature's round says, at the head of the panel, what it
