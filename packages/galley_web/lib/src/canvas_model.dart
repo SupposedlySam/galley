@@ -146,6 +146,7 @@ final class CanvasModel extends ChangeNotifier {
         _state = Shown(n, round, Board.of(round.frames), await api.marks());
       }
       notifyListeners();
+      await _readReview();
       if (_reviewer.isNotEmpty) await visit();
       return;
     } on Refused catch (e) {
@@ -154,6 +155,57 @@ final class CanvasModel extends ChangeNotifier {
       _state = Unavailable('The galley sent something the canvas cannot read: ${e.message}');
     }
     notifyListeners();
+  }
+
+  /// What the reviewers said of the rounds (DESIGN D34): whether the round shown is approved,
+  /// and each reviewer's newest verdict on it. Read after the round, apart from it, so a
+  /// galley that cannot say still shows its round, and says why it cannot ([ReviewUnknown]).
+  RoundReview get review => _review;
+  RoundReview _review = const ReviewUnread();
+
+  /// Reads every verdict into [review], while the round shown is the one read for.
+  Future<void> _readReview() async {
+    final shown = _state;
+    if (shown is! Shown) return;
+    _review = const ReviewReading();
+    notifyListeners();
+    RoundReview review;
+    try {
+      review = ReviewRead(Approvals.of(await api.verdicts()));
+    } on Refused catch (e) {
+      review = ReviewUnknown(e.message);
+    } on FormatException catch (e) {
+      review = ReviewUnknown('the galley sent what does not read: ${e.message}');
+    }
+    // A reload while the galley was asked makes it another round's answer.
+    if (_state case Shown(:final n) when n == shown.n) {
+      _review = review;
+      notifyListeners();
+    }
+  }
+
+  /// Gives the reviewer's verdict [kind] on the round shown, saying [note], and reads every
+  /// verdict again. Returns why not, or null when it was kept.
+  ///
+  /// Only on the round shown, which is the newest finished: the galley refuses one on any
+  /// other ([verdictRefusal]), and a round pushed since the canvas loaded is refused as a
+  /// conflict, in the galley's words. Read again rather than added here, so a verdict another
+  /// reviewer gave meanwhile is shown with it. On a server only a reviewer gives one, and the
+  /// owner who pushed the round is refused in the server's words. Rejected: hiding the buttons
+  /// from the owner, which the canvas cannot tell apart from a reviewer before it asks.
+  Future<String?> giveVerdict(VerdictKind kind, {String note = ''}) async {
+    final shown = _state;
+    if (shown is! Shown) return 'There is no round shown to give a verdict on.';
+    if (_reviewer.isEmpty) return 'Say who you are first: a verdict is kept as whose it was.';
+    try {
+      await api.giveVerdict(round: shown.n, kind: kind, by: _reviewer, note: note);
+    } on Refused catch (e) {
+      return e.message;
+    } on ArgumentError catch (e) {
+      return '${e.message}';
+    }
+    await _readReview();
+    return null;
   }
 
   /// Raises a mark on [node] of [frame], pinned at [at], and opens its thread. Returns why not,
@@ -456,6 +508,41 @@ final class Shown extends CanvasState {
 
   /// The same round with [marks] as they are now.
   Shown withMarks(GalleyMarks marks) => Shown(n, round, board, marks);
+}
+
+/// What the reviewers said of the rounds (DESIGN D34), or why that is not known.
+sealed class RoundReview {
+  const RoundReview();
+}
+
+/// Not read: no round is shown.
+final class ReviewUnread extends RoundReview {
+  /// Not read.
+  const ReviewUnread();
+}
+
+/// Being read.
+final class ReviewReading extends RoundReview {
+  /// Reading.
+  const ReviewReading();
+}
+
+/// Every verdict, as [approvals] adds them up.
+final class ReviewRead extends RoundReview {
+  /// Read.
+  const ReviewRead(this.approvals);
+
+  /// Each reviewer's newest word on each round, and which rounds that leaves approved.
+  final Approvals approvals;
+}
+
+/// Not known, because of [why]: never shown as "nobody has said".
+final class ReviewUnknown extends RoundReview {
+  /// Unknown, because of [why].
+  const ReviewUnknown(this.why);
+
+  /// Why.
+  final String why;
 }
 
 /// The frame a mark was raised on, as it was then, or why it cannot be shown.

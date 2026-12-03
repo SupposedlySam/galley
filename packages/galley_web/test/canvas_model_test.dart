@@ -66,7 +66,8 @@ void main() {
 
       await model.load();
 
-      expect(states.map((s) => s.runtimeType), [Loading, Shown]);
+      // Shown once read, and again as the verdicts are read and said (DESIGN D34).
+      expect(states.map((s) => s.runtimeType), [Loading, Shown, Shown, Shown]);
       final shown = model.state as Shown;
       expect(shown.n, 2);
       expect(shown.board.tiles.map((t) => t.frame.record.key), [home]);
@@ -579,6 +580,107 @@ void main() {
       api.holdOpened!.complete();
       await loading;
       expect(model.since, isA<SinceUnasked>());
+    });
+  });
+
+  group('the review of the round shown (DESIGN D34)', () {
+    RoundVerdict said(String by, int round, VerdictKind kind, {int minute = 0}) => RoundVerdict(
+      round: round,
+      kind: kind,
+      by: by,
+      at: t.add(Duration(minutes: minute)),
+    );
+
+    test('is read once the round is shown, and adds up every verdict', () async {
+      final api = FakeGalley(roundsList: [1, 2])
+        ..verdictsGiven.addAll([
+          said('Rae', 1, VerdictKind.approved),
+          said('Rae', 2, VerdictKind.changesAsked, minute: 1),
+        ]);
+      final model = CanvasModel(api);
+      final reviews = <Type>[];
+      model.addListener(() => reviews.add(model.review.runtimeType));
+      expect(model.review, isA<ReviewUnread>());
+      await model.load();
+      expect(reviews, [ReviewUnread, ReviewUnread, ReviewReading, ReviewRead]);
+      final approvals = (model.review as ReviewRead).approvals;
+      expect((approvals.approved(2), approvals.newestApproved), (false, 1));
+      expect(api.verdictReads, 1);
+    });
+
+    test('that cannot be read says why, and the round is still shown', () async {
+      final api = FakeGalley()..refuseVerdicts = const Refused.environment('no route');
+      final model = CanvasModel(api);
+      await model.load();
+      expect(model.state, isA<Shown>());
+      expect((model.review as ReviewUnknown).why, 'no route');
+    });
+
+    test('is not read with no round shown', () async {
+      final api = FakeGalley(roundsList: const []);
+      await CanvasModel(api).load();
+      expect(api.verdictReads, 0);
+    });
+
+    test('a verdict is given on the round shown, as the reviewer, and read back with every '
+        'other', () async {
+      final (model, api) = await loaded(reviewer: 'Rae');
+      // Another reviewer's, given after the canvas read them: shown once it reads again.
+      api.verdictsGiven.add(said('Cy', 2, VerdictKind.approved));
+      expect(await model.giveVerdict(VerdictKind.changesAsked, note: ' clipped '), isNull);
+      expect(
+        api.verdictsGiven.last,
+        RoundVerdict(
+          round: 2,
+          kind: VerdictKind.changesAsked,
+          by: 'Rae',
+          at: api.now,
+          note: 'clipped',
+        ),
+      );
+      final review = model.review as ReviewRead;
+      expect(
+        [for (final v in review.approvals.on(2)) '${v.by} ${v.kind.json}'],
+        ['Cy approved', 'Rae changes_asked'],
+      );
+      expect(review.approvals.approved(2), isFalse);
+    });
+
+    test('a verdict refused, or with no reviewer, says why and reads nothing again', () async {
+      // The population: each way the canvas or the galley says no.
+      final (unnamed, unnamedApi) = await loaded(reviewer: '');
+      expect(await unnamed.giveVerdict(VerdictKind.approved), startsWith('Say who you are'));
+      expect((unnamedApi.verdictsGiven.length, unnamedApi.verdictReads), (0, 1));
+      final (model, api) = await loaded(reviewer: 'Rae');
+      api.refuseVerdict = const Refused.conflict('round 3 was pushed since');
+      expect(await model.giveVerdict(VerdictKind.approved), 'round 3 was pushed since');
+      api.refuseVerdict = null;
+      expect(
+        await model.giveVerdict(VerdictKind.approved, note: 'x' * (maxNoteLength + 1)),
+        contains('4001'),
+      );
+      expect((api.verdictsGiven.length, api.verdictReads), (0, 1));
+      final empty = CanvasModel(FakeGalley(roundsList: const []), reviewer: 'Rae');
+      await empty.load();
+      expect(await empty.giveVerdict(VerdictKind.approved), startsWith('There is no round'));
+    });
+
+    test('read for a round a reload has replaced is not said', () async {
+      final rounds = [1, 2];
+      final api = FakeGalley(roundsList: rounds);
+      final model = CanvasModel(api);
+      final hold = api.holdVerdicts = Completer<void>();
+      final first = model.load();
+      await pumpEventQueue();
+      expect(api.verdictReads, 1, reason: 'the first read is waiting');
+      rounds.add(3);
+      await model.load();
+      final read = model.review;
+      expect((model.state as Shown).n, 3);
+      expect(read, isA<ReviewRead>());
+      hold.complete();
+      await first;
+      expect(model.review, same(read));
     });
   });
 

@@ -71,6 +71,29 @@ final class ServedGalley implements Galley {
   Future<List<Tried>> tries() async =>
       JsonReader(await _get(_api(['tried'])), 'tried').readList('tries', Tried.fromJson);
 
+  @override
+  Future<RoundVerdict> giveVerdict({
+    required int round,
+    required VerdictKind kind,
+    required String by,
+    String? note,
+  }) async {
+    // The galley gives the time, as it does an event's (D13).
+    final reply = await _post(_api(['verdicts']), {
+      'round': round,
+      'verdict': kind.json,
+      'by': by,
+      'note': ?note,
+    });
+    return RoundVerdict.fromJson(reply, 'verdict');
+  }
+
+  @override
+  Future<List<RoundVerdict>> verdicts() async => JsonReader(
+    await _get(_api(['verdicts'])),
+    'verdicts',
+  ).readList('verdicts', RoundVerdict.fromJson);
+
   /// A path under `/api`, each segment encoded: a frame's file name holds `=` and `;`.
   /// `/api/<segments>` on [base]'s server. Built from [base]'s parts, not with [Uri.replace]:
   /// there a null query keeps the page's own (`?by=<name>`), which would then ride on every

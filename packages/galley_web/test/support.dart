@@ -196,6 +196,24 @@ final class FakeGalley implements Galley {
   /// When set, every [tried] waits for it.
   Completer<void>? holdTried;
 
+  /// Every verdict kept, in the order given (DESIGN D34).
+  final verdictsGiven = <RoundVerdict>[];
+
+  /// When set, every [giveVerdict] is refused with it.
+  Refused? refuseVerdict;
+
+  /// When set, every [giveVerdict] waits for it.
+  Completer<void>? holdVerdict;
+
+  /// When set, every [verdicts] is refused with it.
+  Refused? refuseVerdicts;
+
+  /// How many times [verdicts] was read.
+  int verdictReads = 0;
+
+  /// When set, the next [verdicts] waits for it.
+  Completer<void>? holdVerdicts;
+
   DateTime now = DateTime.utc(2026, 11, 26, 12);
 
   void _check() {
@@ -300,6 +318,36 @@ final class FakeGalley implements Galley {
   Future<List<Tried>> tries() async {
     _check();
     return triedSent.fold<List<Tried>>([], withTried);
+  }
+
+  @override
+  Future<RoundVerdict> giveVerdict({
+    required int round,
+    required VerdictKind kind,
+    required String by,
+    String? note,
+  }) async {
+    _check();
+    await holdVerdict?.future;
+    if (refuseVerdict case final r?) throw r;
+    final verdict = RoundVerdict(round: round, kind: kind, by: by, at: now, note: note);
+    // As every galley refuses one: on the newest finished round only.
+    if (verdictRefusal(verdict, newest: roundsList.lastOrNull) case final why?) {
+      throw Refused.invalid(why);
+    }
+    verdictsGiven.add(verdict);
+    return verdict;
+  }
+
+  @override
+  Future<List<RoundVerdict>> verdicts() async {
+    _check();
+    verdictReads++;
+    final hold = holdVerdicts;
+    holdVerdicts = null;
+    await hold?.future;
+    if (refuseVerdicts case final r?) throw r;
+    return [...verdictsGiven];
   }
 
   /// Puts [mark] in, placed in [round] on [frame] (its own when not given), raised on

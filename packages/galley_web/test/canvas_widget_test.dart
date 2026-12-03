@@ -1113,6 +1113,113 @@ void main() {
     expect(find.text('Round 1 · checkout-v2 (PR #12) · 4 frames · 1 comment'), findsOneWidget);
   });
 
+  group('the verdict on the round shown (DESIGN D34)', () {
+    String textOf(WidgetTester tester, String key) =>
+        switch (tester.widget(find.byKey(ValueKey(key)))) {
+          final Text t => t.data!,
+          final SelectableText t => t.data!,
+          final w => throw StateError('$key is a ${w.runtimeType}'),
+        };
+
+    testWidgets('says none yet, approves after a note, and says who approved and what was '
+        'unresolved then', (tester) async {
+      final api = apiOf([buttonMark('b', _home)]);
+      await pumpCanvas(tester, api, reviewer: 'Rae');
+      expect(textOf(tester, 'verdict headline'), 'No verdict on round 1 yet');
+      await tester.tap(find.byKey(const ValueKey('verdict approved')));
+      await tester.pump();
+      // Asked knowingly: the open comment is counted beside the note.
+      expect(textOf(tester, 'verdict unresolved'), '1 comment is unresolved.');
+      expect(api.verdictsGiven, isEmpty, reason: 'nothing is sent on the choice');
+      await tester.enterText(find.byKey(const ValueKey('verdict note')), 'minor, ship it');
+      await tester.tap(find.byKey(const ValueKey('verdict send')));
+      await tester.pump();
+      expect([for (final v in api.verdictsGiven) '$v'], ['Rae approved round 1: minor, ship it']);
+      expect(textOf(tester, 'verdict headline'), 'Round 1 is approved');
+      expect(
+        textOf(tester, 'verdict by Rae'),
+        'Rae approved: minor, ship it · 1 comment unresolved then',
+      );
+      // Back to the two choices, the note cleared.
+      expect(find.byKey(const ValueKey('verdict note')), findsNothing);
+      expect(find.byKey(const ValueKey('verdict approved')), findsOneWidget);
+    });
+
+    testWidgets('a verdict refused is said, and the note is kept to send again', (tester) async {
+      final api = apiOf();
+      await pumpCanvas(tester, api, reviewer: 'Rae');
+      await tester.tap(find.byKey(const ValueKey('verdict changes_asked')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('verdict unresolved')), findsNothing);
+      await tester.enterText(find.byKey(const ValueKey('verdict note')), 'the cart');
+      api.refuseVerdict = const Refused.invalid('only a reviewer of the galley gives a verdict');
+      await tester.tap(find.byKey(const ValueKey('verdict send')));
+      await tester.pump();
+      expect(textOf(tester, 'verdict error'), 'only a reviewer of the galley gives a verdict');
+      expect(
+        tester.widget<TextField>(find.byKey(const ValueKey('verdict note'))).controller!.text,
+        'the cart',
+      );
+      api.refuseVerdict = null;
+      await tester.tap(find.byKey(const ValueKey('verdict send')));
+      await tester.pump();
+      expect(
+        [for (final v in api.verdictsGiven) '$v'],
+        ['Rae asked for changes on round 1: the cart'],
+      );
+      expect(textOf(tester, 'verdict headline'), 'Changes asked on round 1');
+      expect(find.byKey(const ValueKey('verdict error')), findsNothing);
+    });
+
+    testWidgets('cancel sends nothing and goes back to the choices', (tester) async {
+      final api = apiOf();
+      await pumpCanvas(tester, api, reviewer: 'Rae');
+      await tester.tap(find.byKey(const ValueKey('verdict approved')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('verdict cancel')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('verdict note')), findsNothing);
+      expect(api.verdictsGiven, isEmpty);
+    });
+
+    testWidgets('on a round not approved, names the newest that is', (tester) async {
+      final api = FakeGalley(roundsList: [1, 2], files: roundFiles(_keys));
+      final at = DateTime.utc(2026, 11, 26, 11);
+      api.verdictsGiven.addAll([
+        RoundVerdict(round: 1, kind: VerdictKind.approved, by: 'Cy', at: at),
+        RoundVerdict(round: 2, kind: VerdictKind.changesAsked, by: 'Cy', at: at, note: 'cart'),
+      ]);
+      await pumpCanvas(tester, api, reviewer: 'Rae');
+      expect(textOf(tester, 'verdict headline'), 'Changes asked on round 2');
+      expect(
+        textOf(tester, 'verdict by Cy'),
+        'Cy asked for changes: cart · 0 comments unresolved then',
+      );
+      expect(textOf(tester, 'verdict newest approved'), 'The newest approved round is 1.');
+    });
+
+    testWidgets('that cannot be read says why, and offers nothing', (tester) async {
+      final api = apiOf()..refuseVerdicts = const Refused.missing('no such route');
+      await pumpCanvas(tester, api, reviewer: 'Rae');
+      expect(
+        textOf(tester, 'verdict unknown'),
+        'Whether round 1 is approved is not known: no such route',
+      );
+      expect(find.byKey(const ValueKey('verdict approved')), findsNothing);
+    });
+
+    testWidgets('asks the name of a reviewer who has not said it, and offers nothing', (
+      tester,
+    ) async {
+      await pumpCanvas(tester, apiOf(), reviewer: '');
+      expect(
+        find.text('Say who you are in the toolbar to approve round 1 or ask for changes.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('verdict approved')), findsNothing);
+    });
+  });
+
   group('cropAround', () {
     const frame = (width: 400.0, height: 800.0);
     List<double> of(LogicalRect r) => [r.left, r.top, r.width, r.height];

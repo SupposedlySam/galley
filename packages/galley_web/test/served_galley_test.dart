@@ -195,6 +195,62 @@ void main() {
     await expectLater(empty.tries(), throwsFormatException);
   });
 
+  test('a verdict posts the round, what it says, who and the note, and reads back the one the '
+      'galley kept, at its time (DESIGN D34)', () async {
+    final kept = RoundVerdict(
+      round: 3,
+      kind: VerdictKind.changesAsked,
+      by: 'Rae',
+      at: DateTime.utc(2026, 12, 3, 10),
+      note: 'still clipped',
+    );
+    final approved = RoundVerdict(
+      round: 3,
+      kind: VerdictKind.approved,
+      by: 'Cy',
+      at: DateTime.utc(2026, 12, 3, 11),
+    );
+    final (api, asked) = serve({
+      '/api/verdicts': (
+        201,
+        {
+          ...kept.toJson(),
+          'verdicts': [kept.toJson(), approved.toJson()],
+        },
+      ),
+    });
+    final given = await api.giveVerdict(
+      round: 3,
+      kind: VerdictKind.changesAsked,
+      by: 'Rae',
+      note: 'still clipped',
+    );
+    expect(given, kept);
+    await api.giveVerdict(round: 3, kind: VerdictKind.approved, by: 'Cy');
+    expect(await api.verdicts(), [kept, approved]);
+    expect(asked.map((r) => '${r.method} ${r.url.path} ${r.method == 'POST' ? r.body : ''}'), [
+      'POST /api/verdicts {"round":3,"verdict":"changes_asked","by":"Rae","note":"still clipped"}',
+      'POST /api/verdicts {"round":3,"verdict":"approved","by":"Cy"}',
+      'GET /api/verdicts ',
+    ]);
+  });
+
+  test('verdicts that do not read are refused, not read as none', () async {
+    final (api, _) = serve({
+      '/api/verdicts': (
+        200,
+        {
+          'verdicts': [
+            {'round': 3, 'verdict': 'fine', 'by': 'Rae', 'at': '2026-12-03T10:00:00.000Z'},
+          ],
+        },
+      ),
+    });
+    await expectLater(api.verdicts(), throwsFormatException);
+    final (empty, _) = serve({'/api/verdicts': (200, <String, Object?>{})});
+    await expectLater(empty.verdicts(), throwsFormatException);
+  });
+
   group('a reply that is not a success', () {
     test("is a refusal in the backend's words", () async {
       final (api, _) = serve({

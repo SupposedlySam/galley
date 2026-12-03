@@ -6,10 +6,12 @@ import 'canvas_model.dart';
 import 'canvas_view.dart';
 import 'compare.dart';
 import 'marks.dart';
+import 'verdict_bar.dart';
 import 'widget_choice.dart';
 
-/// Beside the board: the comments, filtered, and what changed since the reviewer's last visit,
-/// in two tabs; or the open comment's thread.
+/// Beside the board: whether the round shown is approved ([VerdictBar]), then the comments,
+/// filtered, and what changed since the reviewer's last visit, in two tabs; or the open
+/// comment's thread.
 ///
 /// Every comment is listed under some filter, including those the board cannot draw, each with
 /// why it is not drawn (DESIGN: an unknown is never nothing). Rejected: listing only the comments
@@ -56,6 +58,8 @@ class SidePanel extends StatelessWidget {
       null => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          VerdictBar(model: model, shown: shown),
+          const Divider(height: 1),
           _Tabs(model: model, view: view),
           const Divider(height: 1),
           Expanded(
