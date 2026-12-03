@@ -4,6 +4,15 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.24
+
+- `pack` and `push` take `--feature`, with `--pr`, `--ticket` and `--branch`, and write the
+  round's `feature.json` (DESIGN D33). A link without `--feature`, or a blank value, is refused
+  before the galley test runs, and `push --resume` refuses them.
+- `pull --feature <name>` lists only the marks raised on that feature's rounds, and names apart
+  a mark whose round of raising is not recorded.
+- The canvas is pinned at 0.5.24: its round summary names the round's feature.
+
 ## 0.5.23
 
 - No change; released with 0.5.23.

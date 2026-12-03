@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.24
+
+- A round can name the feature it was pushed for: `RoundFeature`, read from the round's
+  `feature.json` as `StoredRound.feature`, which is null for a round that names none and
+  refused when the file does not read (DESIGN D33).
+- `workItems(feature:)` lists only the marks raised on that feature's rounds, and
+  `WorkItems.featureUnknown` names the marks whose round of raising is not recorded.
+
 ## 0.5.23
 
 - No change; released with 0.5.23.
