@@ -135,8 +135,8 @@ under fvm, give the absolute path of its `flutter`. `pull` lists what waits on a
 to `GALLEY_BY`. A round can name the feature it is for: `pack --feature checkout-v2 --pr '#12'`
 (and `--ticket`, `--branch`) writes its `feature.json`, the canvas shows it under the round's
 number with what it touched against the newest approved round, or a round the reviewer
-chooses, a frame counted as touched when what a screen reader or a tap finds on it changed
-and no pixel did, and can show only those frames (DESIGN D37), and `pull --feature checkout-v2` lists only the marks raised on that feature's rounds
+chooses, a frame counted as touched when what a screen reader or a tap finds on it, or where a
+tap leads, changed and no pixel did, and can show only those frames (DESIGN D37), and `pull --feature checkout-v2` lists only the marks raised on that feature's rounds
 (DESIGN D33), says first what that feature's newest round touched (D37), and refuses a name no
 round was pushed for (D35). `push` takes the same options. Reviewers will mark on the canvas; `mark` is for the
 app's owner and for tests. A mark is never deleted: whoever raised one takes it back with

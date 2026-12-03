@@ -2472,8 +2472,9 @@ base not read, and a stale read kept.
   touched (0.5.32, below); its older rounds are read on the canvas.
 - **A chosen round is not kept.** It is not in the page's address, and is forgotten on a
   reload (0.5.33, below); `galley status` and `pull --feature` say the rule's base alone.
-- **A frame the feature touched is found by its pixels and its semantics**, since 0.5.34
-  (below). A change neither shows, such as what a tap does once it lands, is not touched.
+- **A frame the feature touched is found by its pixels, its semantics and where its taps
+  lead** (0.5.34 and 0.5.35, below). A change none of them shows, such as a tap's lead Galley
+  did not explore in one of the two rounds, is not touched.
 
 ### 0.5.29: an agent is told what it touched
 `galley status` says what the newest round's feature touched, against which round, with every
@@ -2610,7 +2611,8 @@ read as touching nothing, and the reviewer asked to check it was shown no frame.
 
 - **Same pixels, digests that differ: changed, unseen** (`FrameChanged.unseen`). It is touched,
   counted with the changed ("3 changed (1 where no pixel shows)"), badged "changed unseen" and
-  said in the list as "changed where no pixel shows: what a screen reader says, or a tap finds";
+  said in the list as "changed where no pixel shows: what a screen reader says, what a tap finds, or where it
+  leads" (since 0.5.35);
   `--json` marks it `"unseen": true` and counts `unseen`.
 - **Same pixels, either round without a digest: the same, by their pixels alone**
   (`FrameSame.pixelsAlone`, with why). An unknown is never nothing, so the count says how many
@@ -2640,3 +2642,32 @@ the counts). Mutations caught (21): in the digest, the label, the rect, the acti
 added and the root's null; in the packer, each of its three guards; in core, the comparison, the
 unseen flag, the pixels-alone reason for either round, each count's words and key, and the
 record's validation; in the canvas, the badge and the list's words.
+
+### 0.5.35: where a tap leads
+A frame whose pixels and semantics are the same is told apart by where its taps lead
+(`FrameRecord.hotspots`, which every round since 0.5.3 records): a tap both rounds followed that
+now leads elsewhere makes it changed, unseen, as a semantics digest that differs does. A feature
+that sends a button to another screen already in the round changes no pixel, no label and no
+action, and the screen it leads to is not new: until then nothing showed that frame as touched.
+
+- **A tap is paired by its place in the frame's list**, which is the order of its semantics, the
+  same in both rounds when their digests are. Rejected: pairing by the hotspot's id, which
+  carries the widget's line, and any edit above it moves.
+- **Where it leads, not how it was captured.** A lead's `after`, the frame that shows the screen
+  after the tap, is left out: that frame is compared on its own, and its name comes from the id.
+- **Only a lead both rounds know is compared.** One Galley did not find out, as for the taps past
+  the first a frame explores, neither makes a change nor rules one out. Rejected: counting such a
+  frame as the same by its pixels alone, which on a frame with more taps than are explored would
+  be every round, and would bury the frames whose semantics were not read at all.
+- **Taps listed in another number differ**, and a round with no hotspots compares none.
+- **Before the semantics are read as missing.** A frame with no semantics digest whose known
+  leads differ is changed, not the same by its pixels alone.
+
+Tested in `changes_test.dart`: a tap to another screen, another kind of lead, back for nothing,
+a tap more, the same leads captured under other names, a lead known in one round only, no
+hotspots in one round, and both with no semantics digest, each with every hotspot's widget two
+lines lower in the round shown. The toy round packed twice (`e2e_test.dart` in galley_cli) reads
+every frame of it the same, its taps to other screens, in place and back among them. Mutations
+caught (7): no comparison, the count of taps, an unknown compared, `after` kept, a round with no
+hotspots read as a change, the leads compared after the semantics' absence, and back read as
+staying.

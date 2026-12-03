@@ -1067,7 +1067,7 @@ void main() {
       expect(listed, [
         (
           'home · base · pixel-7',
-          'changed where no pixel shows: what a screen reader says, or a tap finds',
+          'changed where no pixel shows: what a screen reader says, what a tap finds, or where it leads',
         ),
       ]);
       expect(onTiles(find.text('changed unseen')), findsOneWidget);

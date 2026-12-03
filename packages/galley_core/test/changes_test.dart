@@ -7,7 +7,14 @@ FrameKey _key(String screen) => FrameKey({'screen': screen, 'device': 'pixel-7'}
 
 /// A frame of [screen] whose pixels digest to [pixels], with an image unless [image] is false.
 /// What a screen reader and a tap find on it digest to [semantics].
-RoundFrame _frame(String screen, String? pixels, {bool image = true, String? semantics}) {
+RoundFrame _frame(
+  String screen,
+  String? pixels, {
+  bool image = true,
+  String? semantics,
+  List<Lead>? taps,
+  int line = 10,
+}) {
   final r = frameRecord(_key(screen), tree: null);
   return RoundFrame(
     FrameRecord.fromJson({
@@ -15,6 +22,15 @@ RoundFrame _frame(String screen, String? pixels, {bool image = true, String? sem
       if (image) 'image': 'frames/$screen.png',
       'pixels': ?pixels,
       'semantics': ?semantics,
+      if (taps != null)
+        'hotspots': [
+          for (final (i, lead) in taps.indexed)
+            Hotspot(
+              id: 'lib/$screen.dart:$line:3#$i',
+              rect: LogicalRect(0, 40.0 * i, 100, 40),
+              leads: lead,
+            ).toJson(),
+        ],
     }, screen),
     null,
   );
@@ -114,6 +130,59 @@ void main() {
         sinceCounts(changes),
         '2 changed (1 where no pixel shows) · 0 new · 0 gone · 0 not compared · '
         '3 the same (2 by their pixels alone)',
+      );
+    });
+
+    test('the same pixels and semantics are told apart by where a tap both rounds followed leads '
+        '(DESIGN D37)', () {
+      final cart = LeadsTo(Uri.parse('/cart'));
+      // Pixels and semantics the same on each frame but the last two, which have no semantics
+      // digest: only where the taps lead tells them apart. Each tap's widget is two lines lower
+      // in the round shown, as after an edit above it: a tap is paired by its place in the list.
+      final cases = {
+        'elsewhere': ([cart], [LeadsTo(Uri.parse('/menu'))], 'unseen'),
+        'another-kind': ([const StaysHere()], [const ChangesHere()], 'unseen'),
+        'back': ([const GoesBack()], [const StaysHere()], 'unseen'),
+        'a-tap-more': ([cart], [cart, const StaysHere()], 'unseen'),
+        'captured-apart': (
+          [cart, ChangesHere.captured('a1')],
+          [cart, ChangesHere.captured('b2')],
+          'same',
+        ),
+        'known-once': (
+          [const LeadUnknown('not explored'), cart],
+          [LeadsTo(Uri.parse('/menu')), cart],
+          'same',
+        ),
+        'not-recorded': (null, [cart], 'same'),
+      };
+      final since = [
+        for (final MapEntry(key: s, value: (then, _, _)) in cases.entries)
+          _frame(s, _d('a'), semantics: _d('1'), taps: then),
+        _frame('unread', _d('a'), taps: [cart]),
+        _frame('unread-alike', _d('a'), taps: [cart]),
+      ];
+      final shown = [
+        for (final MapEntry(key: s, value: (_, now, _)) in cases.entries)
+          _frame(s, _d('a'), semantics: _d('1'), taps: now, line: 12),
+        _frame('unread', _d('a'), taps: [const StaysHere()], line: 12),
+        _frame('unread-alike', _d('a'), taps: [cart], line: 12),
+      ];
+      final changes = changesSince(since, shown, sinceN: 3, shownN: 4);
+      expect(changes.map((c) => '$c'), [
+        for (final MapEntry(key: s, value: (_, _, kind)) in cases.entries)
+          kind == 'unseen' ? 'FrameChanged(${_key(s)}, unseen)' : 'FrameSame(${_key(s)})',
+        'FrameChanged(${_key('unread')}, unseen)',
+        'FrameSame(${_key('unread-alike')})',
+      ]);
+      expect(
+        [
+          for (final c in changes)
+            if (c case FrameSame(:final key, :final pixelsAlone?))
+              (key.values['screen'], pixelsAlone),
+        ],
+        [('unread-alike', _unread(3))],
+        reason: 'a lead not known says nothing of the semantics, which were compared',
       );
     });
 

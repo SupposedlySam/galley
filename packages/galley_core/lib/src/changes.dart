@@ -1,4 +1,5 @@
 import 'frame_key.dart';
+import 'hotspot.dart';
 import 'record.dart';
 import 'round.dart';
 
@@ -21,13 +22,14 @@ final class FrameAdded extends FrameChange {
 }
 
 /// In both, and its pixels differ, or, when [unseen], its pixels are the same and what a
-/// screen reader and a tap find on it differs (DESIGN D37).
+/// screen reader and a tap find on it, or where a tap on it leads, differs (DESIGN D37).
 final class FrameChanged extends FrameChange {
   /// [key], changed where it is drawn, or, when [unseen], only where it is not.
   const FrameChanged(super.key, {this.unseen = false});
 
   /// Whether no pixel shows the change: a label a screen reader says, an action, a hit area
-  /// ([FrameRecord.semantics]). A reviewer looking at the frame sees nothing new on it.
+  /// ([FrameRecord.semantics]), or where a tap leads ([FrameRecord.hotspots]). A reviewer
+  /// looking at the frame sees nothing new on it.
   final bool unseen;
 
   @override
@@ -83,7 +85,8 @@ final class FrameUncompared extends FrameChange {
 /// The same pixels are then told apart by what a screen reader and a tap find
 /// ([FrameRecord.semantics], DESIGN D37): a frame whose digests of them differ changed where no
 /// pixel shows ([FrameChanged.unseen]), and one either round has no digest of is the same by
-/// its pixels alone ([FrameSame.pixelsAlone]), with why.
+/// its pixels alone ([FrameSame.pixelsAlone]), with why. So is a frame where a tap that both
+/// rounds followed leads somewhere else ([FrameRecord.hotspots]).
 ///
 /// Rejected: comparing the trees. A colour or an image changes no box, and any edit above a
 /// widget moves the source line the tree keeps of it.
@@ -112,16 +115,53 @@ List<FrameChange> changesSince(
   ];
 }
 
-/// [now], whose pixels are those of [then], compared by what a screen reader and a tap find.
+/// [now], whose pixels are those of [then], compared by what a screen reader and a tap find,
+/// and by where its taps lead.
 FrameChange _samePixels(
   FrameRecord then,
   FrameRecord now, {
   required int sinceN,
   required int shownN,
 }) => switch ((then.semantics, now.semantics)) {
+  (final a?, final b?) when a != b => FrameChanged(now.key, unseen: true),
+  _ when _leadElsewhere(then.hotspots, now.hotspots) => FrameChanged(now.key, unseen: true),
   (null, _) => FrameSame(now.key, pixelsAlone: _unread(sinceN)),
   (_, null) => FrameSame(now.key, pixelsAlone: _unread(shownN)),
-  (final a?, final b?) => a == b ? FrameSame(now.key) : FrameChanged(now.key, unseen: true),
+  _ => FrameSame(now.key),
+};
+
+/// Whether a tap on the frame leads somewhere else in [now] than in [then], each a frame's
+/// hotspots in the order its semantics list them (DESIGN D37). A feature that sends a button to
+/// another screen already in the round changes no pixel, no label and no action, so neither
+/// digest finds it, and the screen it now leads to is not new either: nothing else would show
+/// it as touched.
+///
+/// Only a lead both rounds know is compared. One Galley did not find out ([LeadUnknown]), as
+/// for a frame's taps past the first it explores, can neither make a change nor rule one out,
+/// and the frame is the same by the rest. Rejected: counting such a frame as same by its pixels
+/// alone, which on a frame with more taps than are explored would be every round, and would
+/// bury the frames whose semantics were not read at all. Taps listed in another number differ.
+/// Null in either round, as before 0.5.3, compares nothing.
+///
+/// A tap's [Lead.after] is left out: the frame it names is compared on its own, and its value
+/// comes from the tapped widget's id, whose line and column any edit above it moves.
+bool _leadElsewhere(List<Hotspot>? then, List<Hotspot>? now) {
+  if (then == null || now == null) return false;
+  if (then.length != now.length) return true;
+  for (var i = 0; i < then.length; i++) {
+    final (a, b) = (_where(then[i].leads), _where(now[i].leads));
+    if (a != null && b != null && a != b) return true;
+  }
+  return false;
+}
+
+/// Where [lead] goes, as two rounds compare it, or null when it is not known.
+String? _where(Lead lead) => switch (lead) {
+  LeadsTo(:final uri) => 'to $uri',
+  ChangesHere() => 'changes',
+  StaysHere() => 'stays',
+  GoesBack() => 'back',
+  LeadUnknown() => null,
 };
 
 String _unread(int n) =>

@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.35
+
+- `changesSince`: a frame whose pixels and semantics are the same, and where a tap both rounds
+  followed now leads elsewhere, is `FrameChanged(unseen: true)`. A lead not known in either
+  round is not compared (DESIGN D37).
+
 ## 0.5.34
 
 - `FrameRecord.semantics`: the SHA-256 of what a screen reader and a tap find on a frame. A

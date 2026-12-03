@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.35
+
+- `galley status`, `pull --feature` and the canvas count a frame where a tap now leads
+  elsewhere as changed where no pixel shows; the canvas says so (DESIGN D37).
+
 ## 0.5.34
 
 - `galley status`, `pull --feature` and their `--json` count a frame changed where no pixel shows,
