@@ -154,7 +154,8 @@ or changed since the round you opened before are listed and marked on the board 
 says whether the round shown is approved, and a reviewer approves it or asks for changes there:
 a round is approved when someone approves it and nobody asks for changes, and `galley status`
 (`--json` for an agent) says which round is approved and what each reviewer last said
-(DESIGN D34).
+(DESIGN D34), and on a server names each reviewer who has not yet given a verdict on the newest
+round (DESIGN D36).
 
 Each frame's caption has a play button, and `P` opens the frame in view: the **preview**, where
 the round is clicked through as the app. A tap goes where it went when the round was rendered.

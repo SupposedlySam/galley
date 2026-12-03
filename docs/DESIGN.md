@@ -2269,6 +2269,50 @@ under the panel, the panel not shown for a comment opened, the toolbar not scrol
 
 ### Not done
 - **The status lists only the reviewers who have given a verdict.** One who has said nothing
-  is not listed as owing one; that needs a galley to say who its reviewers are.
+  is not listed as owing one; that needs a galley to say who its reviewers are. Done in D36.
 - **A session idle for more than a day still runs out.** Renewing needs a token that is still
   good, and the server's lifetime is its own.
+
+## D36 · A galley says who its reviewers are, and status names the ones still to speak (2026-12-03)
+
+`galley status` listed only the reviewers who had given a verdict (D35, Not done), so a round one
+reviewer of three approved read as approved, with nothing to say two had not looked. An agent
+deciding whether a build is done needs the ones who have said nothing too.
+
+- **A galley says who may give a verdict, when it knows** (`Galley.reviewers`, a
+  `Recorded<List<String>>` of aliases, sorted). On a server they are its members whose role is
+  reviewer and who were not revoked. The owner is not one, as only a reviewer gives a verdict
+  (D34); a revoked reviewer's verdicts stay, but nobody waits on them; someone invited who has
+  not joined is not a member yet. A galley on this machine does not know, since a reviewer there
+  is whatever name was typed, and says so with why: an empty list would read as "nobody is
+  waited on". The same unknown reaches the canvas through `galley serve` (`GET /api/reviewers`).
+- **Status lists every reviewer with their word on the newest round, or none**
+  (`every_reviewer` in `--json`: `{"value": [{"by", "on_newest": {...} | null}]}`, or
+  `{"unknown": why}`; `ReviewerOnNewest`). The text names each reviewer who has given no verdict
+  on it, or says that who else reviews it is not known. It is added beside `on_newest` and
+  `reviewers`, which are unchanged, so a reader of 0.5.25's JSON reads 0.5.27's.
+  - Rejected: putting the silent reviewers into `reviewers` with a null verdict, which changes
+    the shape a reader already takes; and a list of names with no verdict, which would need a
+    second lookup to say who said what.
+- **The rule for approved is D34's, unchanged**: one approval and no request for changes. Now
+  that a server knows its reviewers, "every reviewer approves" could be checked there, but not on
+  this machine, and a rule that means one thing on a server and another locally would make the
+  same round approved in one place and not the other. Status shows who is still to speak, so
+  "approved by one of three" is plain without changing what approved means.
+
+Tested: `galleyStatus` in `galley_test.dart` (known reviewers, one with a verdict on the newest
+round, one only on an older round, one with none, a revoked reviewer's verdict still in
+`on_newest`; unknown; no round at all); `ServerGalley.reviewers` in `server_galley_test.dart`
+(the owner, a revoked reviewer, an invite not taken and another galley's reviewer left out,
+sorted, as the owner and a reviewer read it; refused to a stranger and to a revoked member, not
+listed as none); `galley serve`'s route in `galley_server_test.dart`; the canvas's client in
+`served_galley_test.dart` (known, unknown, and what does not read); and the text and JSON against
+a real server in `linked_test.dart`. Mutations caught: the revoked filter, the role filter, the
+sort, the membership check, the verdict looked up, an unknown taken for none, the unknown said,
+the silent reviewers named, the route, and the alias read as a string.
+
+### Not done
+- **The canvas does not yet say who is still to speak.** Its verdict bar shows the verdicts
+  given; the feature view (next) is where a round's standing is compared.
+- **Status says who is waited on for the newest round only.** Each reviewer's newest verdict on
+  any round is still in `reviewers`.
