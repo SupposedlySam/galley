@@ -512,6 +512,39 @@ void main() {
     });
   });
 
+  group('the reviewers (DESIGN D36)', () {
+    test('are the reviewers not revoked, by alias, sorted, as every member reads them, and not '
+        'the owner, one invited only, or another galley\'s', () async {
+      server
+        ..reviewer(g, 'cy@x.test', alias: 'Cy')
+        ..reviewer(g, 'ana@x.test', alias: 'Ana')
+        ..reviewer(g, 'dee@x.test', alias: 'Dee')
+        ..invites.add((galley: g, email: 'zed@x.test', accepted: false));
+      final other = server.galley('Other', owner: rae, alias: 'Rae');
+      server.reviewer(other, 'eve@x.test', alias: 'Eve');
+      final dee = server.members.singleWhere((m) => m.alias == 'Dee');
+      await server.as(owner).setRevoked(dee.id, revoked: true);
+      for (final galley in [as(owner), as(rae)]) {
+        final known = await galley.reviewers();
+        expect(known, isA<Known<List<String>>>());
+        expect((known as Known<List<String>>).value, ['Ana', 'Cy', 'Rae']);
+      }
+    });
+
+    test('are refused, not listed as none, to someone not a member or revoked', () async {
+      await expectLater(
+        as(server.user('stranger@x.test')).reviewers(),
+        throwsA(isA<Refused>().having((r) => r.message, 'message', contains('not a member'))),
+      );
+      final mine = server.members.singleWhere((m) => m.alias == 'Rae');
+      await server.as(owner).setRevoked(mine.id, revoked: true);
+      await expectLater(
+        as(rae).reviewers(),
+        throwsA(isA<Refused>().having((r) => r.message, 'message', contains('revoked'))),
+      );
+    });
+  });
+
   group('a verdict (DESIGN D34)', () {
     test('is kept with the server\'s time, and read back by every member in the order '
         'given', () async {

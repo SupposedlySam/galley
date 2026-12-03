@@ -274,6 +274,23 @@ final class ServerGalley implements Galley {
     return [for (final row in rows) _verdictOf(row, numberOf, aliases)];
   }
 
+  /// The members who may give a verdict now (DESIGN D36): reviewers, not revoked. The owner
+  /// is not one, as only a reviewer gives a verdict; nor is a revoked reviewer, whose verdicts
+  /// stay but who is waited on by nobody. Someone invited who has not joined is not a member
+  /// yet, and is not listed.
+  @override
+  Future<Recorded<List<String>>> reviewers() async {
+    final members = await _members();
+    // As for the rounds: the list is the galley's only for a member.
+    _mine(members);
+    return Known(
+      [
+        for (final m in members)
+          if (m.role == MemberRole.reviewer && !m.revoked) m.alias,
+      ]..sort(),
+    );
+  }
+
   /// A `verdicts` row as the core's [RoundVerdict], its round read as its number, its author
   /// as their alias, and its time as the server's `created`.
   static RoundVerdict _verdictOf(
