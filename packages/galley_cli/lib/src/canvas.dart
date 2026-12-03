@@ -8,8 +8,8 @@ import 'pinned.dart';
 /// A release that does not change the canvas keeps the old pin, so [version] is the release
 /// the canvas was last built in, not necessarily this package's.
 const pinnedCanvas = PinnedCanvas(
-  version: '0.5.31',
-  sha256: 'db66c09ffcf70de71e0eced58a898b6fee5a684601ad79944dc7f03f8a26cd18',
+  version: '0.5.32',
+  sha256: '0162d3f25380c723db26665afaa55b666a20ffcf1fd4929478eea868549c7101',
 );
 
 /// A canvas build, by the release it is attached to and its archive's SHA-256.
