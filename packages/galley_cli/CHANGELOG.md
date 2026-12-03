@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.28
+
+- The canvas is pinned at 0.5.28: a feature's round says, at the head of the panel, what it
+  touched against the newest approved round of another feature or none, and a switch shows only
+  those frames (DESIGN D37).
+
 ## 0.5.27
 
 - `galley status` names each reviewer who has given no verdict on the newest round, or says who

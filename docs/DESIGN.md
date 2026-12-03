@@ -2208,8 +2208,8 @@ a review not read taken for none, the note kept on a refusal, and the headline's
 - **A reviewer is whoever names themselves on `galley serve`.** That is the same trust as a
   mark there: one machine, its owner's.
 - **The canvas does not show older rounds' verdicts beyond the newest approved.** `galley status
-  --json` lists each reviewer's newest on any round; the feature view (next) will compare a
-  feature's rounds with its last approved one.
+  --json` lists each reviewer's newest on any round. A feature's round is compared with the
+  newest approved round before it in D37.
 - **Approving does not lock anything.** A mark can still be raised on an approved round, and
   the round stays approved until someone asks for changes on it: the marks and the verdict say
   different things, and both are shown.
@@ -2313,6 +2313,64 @@ the silent reviewers named, the route, and the alias read as a string.
 
 ### Not done
 - **The canvas does not yet say who is still to speak.** Its verdict bar shows the verdicts
-  given; the feature view (next) is where a round's standing is compared.
+  given. D37 compares a feature's frames, not its reviewers.
 - **Status says who is waited on for the newest round only.** Each reviewer's newest verdict on
   any round is still in `reviewers`.
+
+## D37 · A feature's round shows what it touched, against the newest approved round (2026-12-03)
+
+A round pushed for a feature (D33) is the whole app: on the first adopting app, 155 frames, of
+which a feature changes a handful. A reviewer asked to look at the feature had to find those
+frames among the rest, and the "since your last visit" count (D17) compares with whatever round
+they last opened, which says what changed for them, not what the feature changed.
+
+- **The base is the newest approved round before it, of another feature or none**
+  (`featureBase`, in the core). Approved is D34's rule. A round of the same feature is passed
+  over, approved or not: comparing round 5 of a feature with its own round 4 would show only
+  what changed since round 4, and the feature's earlier work would read as untouched. A round
+  after it is never looked at. With no approved round of that kind, the newest round before it
+  of another feature or none is the base, said as not approved (`BaseRound.approved`); with no
+  such round at all, there is no base (`NoBase`, with why) and every frame is new. Rounds are
+  read newest first and the reading stops at the base, each read once; a round that does not
+  read stops it, in its words, rather than be passed over, since the round it hides may be the
+  base.
+  - Rejected: the round just before it, which for a feature's second round is its own first;
+    and no comparison, only the feature's name, which is what D33 left.
+- **The panel's head says what it touched** (`featureCompared`, in `RoundHead`): which round it
+  is against and why that one, then the count of each kind of frame, every kind said, as the
+  since-your-visit count says them (`sinceCounts`). A frame added, changed or not compared is
+  touched (`FeatureCompared.touches`); not compared is counted as touched because an unknown is
+  never nothing. While the verdicts or a round do not read it says why what it touched is not
+  known, and touches no frame either way (`FeatureUnknown`).
+- **A switch shows only the frames it touched** (`CanvasModel.onlyFeature`), laid out as a
+  board of their own (`FeatureCompared.board`) and fitted to the view. It is off for every round
+  loaded, so a frame is never hidden from a reviewer who did not ask, and it is not offered
+  until what was touched is known, nor when nothing was. Only the drawing is filtered:
+  `Shown.board` stays the whole round's, so a comment on a frame left out is still named, and
+  showing that frame from its thread brings the whole round back first.
+  - Rejected: the switch in the toolbar, which a phone has no room in (D35); and dimming the
+    frames not touched in place, which keeps a 155-frame board as hard to look through as it
+    was.
+
+Tested: `featureBase` in `feature_base_test.dart` (an approved round of the feature passed
+over, another feature's approved round, a round where changes were asked, no round after it,
+none approved, every round of the feature, the first round, and a round that does not read,
+with the reads counted); the canvas model in `canvas_model_test.dart` (the base and the changes
+of a real three-round galley, the board drawn before, during and after the switch with the
+round's board unchanged, each kind of change touched or not, no feature, the verdicts or a round
+refused and the round asked again, a read for a replaced round not kept, and the switch off and
+the base kept for each load); the panel in `canvas_widget_test.dart` (the line, the switch, the
+board drawn and fitted, a thread's frame brought back, no switch for nothing touched, the
+unknown's words, and a round of no feature). Mutations caught: the feature passed over, the
+approved walk, the cache, a round after it, the order, the approved flag, the reason, same
+taken as touched, the setter's guard, the filter, the reset on load, a refused round kept, the
+fallback for a frame left out, the fit, the base's words, the switch for nothing touched, the
+base not read, and a stale read kept.
+
+### Not done
+- **Only the canvas shows it.** `galley status` and `pull --feature` do not say what a feature
+  touched; an agent reads the marks, not the frames.
+- **The base is not chosen.** A reviewer cannot compare with another round; the rule above is
+  the only one.
+- **A frame the feature touched is found by its pixels.** A change no pixel shows (a semantics
+  label, a hit area) is not touched.
