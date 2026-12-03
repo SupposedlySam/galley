@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'frame_key.dart';
 import 'mark.dart';
 import 'tried.dart';
+import 'verdict.dart';
 
 /// The longest note a mark or an event may carry, in Unicode code points.
 ///
@@ -44,6 +45,22 @@ String? repinRefusal(Repinned repin, {required int? newest, required Iterable<Fr
   }
   if (!frames.contains(repin.frame)) return 'round ${repin.round} has no frame ${repin.frame}';
   return null;
+}
+
+/// Why [verdict] is refused in a galley whose newest finished round is [newest], or null: it is
+/// on that round, and its note is within [maxNoteLength] (DESIGN D34).
+///
+/// Only the newest round: a verdict says whether what is there now is good to ship, and a
+/// reviewer who approves round 3 after round 4 was pushed approved what they were shown, not
+/// what is there now. The refusal names the newest round, so the canvas can say to reload. Here,
+/// in the core, as [repinRefusal] is: a local galley and a server must refuse the same verdicts.
+String? verdictRefusal(RoundVerdict verdict, {required int? newest}) {
+  if (newest == null) return 'the galley has no finished round to give a verdict on';
+  if (verdict.round != newest) {
+    return 'round ${verdict.round} is not the newest finished round, $newest; '
+        'give the verdict on that';
+  }
+  return _tooLong('a verdict', verdict.note);
 }
 
 String? _tooLong(String what, String? note) => switch (note?.runes.length) {

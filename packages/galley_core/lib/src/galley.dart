@@ -10,6 +10,7 @@ import 'write_rules.dart';
 import 'round.dart';
 import 'stored_round.dart';
 import 'tried.dart';
+import 'verdict.dart';
 import 'visit.dart';
 
 /// A galley, wherever it is kept: its finished rounds, every mark where it was last placed, and
@@ -75,6 +76,22 @@ abstract interface class Galley {
 
   /// Every place tried in the preview, by every reviewer, in the order first tried.
   Future<List<Tried>> tries();
+
+  /// Records that [by] gave [kind] on round [round], saying [note], and returns the verdict as
+  /// kept, with the galley's time (D34). A reviewer may give another later; nothing is replaced.
+  ///
+  /// Refused as [verdictRefusal] says: only on the newest finished round, with a note within
+  /// [maxNoteLength]. On a server, [by] must be the member's alias, as for [raise].
+  Future<RoundVerdict> giveVerdict({
+    required int round,
+    required VerdictKind kind,
+    required String by,
+    String? note,
+  });
+
+  /// Every verdict given, by every reviewer, oldest first. [Approvals.of] reads what they add
+  /// up to.
+  Future<List<RoundVerdict>> verdicts();
 }
 
 /// Where a file is read from ([url]), and the [headers] a fetch of it carries.

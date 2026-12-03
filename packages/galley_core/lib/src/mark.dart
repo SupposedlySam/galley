@@ -384,6 +384,19 @@ final class Mark {
   /// Where on its widget it is pinned now: [lastRepin]'s offset, else [pin] as raised.
   PinOffset get pinNow => lastRepin?.pin ?? pin;
 
+  /// Its status at [time]: what the events recorded by then add up to, or null when it was
+  /// raised after [time].
+  ///
+  /// An event exactly at [time] counts: a galley gives each write its own time, and a verdict
+  /// given in the same millisecond as an answer was given after it.
+  MarkStatus? statusAt(DateTime time) {
+    if (at.isAfter(time)) return null;
+    return _fold(id, by, [
+      for (final e in history)
+        if (!e.at.isAfter(time)) e,
+    ]);
+  }
+
   /// A copy with [event] appended. Throws a [StateError] saying why when [event] is not
   /// allowed on this mark, such as verifying a mark nobody answered.
   Mark record(MarkEvent event) {

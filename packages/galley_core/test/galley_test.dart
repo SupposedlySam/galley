@@ -12,6 +12,7 @@ final class MemoryGalley implements Galley {
     this.base = 'file:///g/rounds',
     this.damaged = const [],
     this.features = const {},
+    this.given = const [],
   });
 
   final List<PlacedMark> placed;
@@ -20,6 +21,9 @@ final class MemoryGalley implements Galley {
   final Map<int, RoundFeature> features;
   final List<DamagedMark> damaged;
   final String base;
+
+  /// The verdicts [verdicts] answers.
+  final List<RoundVerdict> given;
 
   /// How many times each round was read.
   final reads = <int, int>{};
@@ -67,6 +71,17 @@ final class MemoryGalley implements Galley {
 
   @override
   Future<List<Tried>> tries() => throw UnimplementedError();
+
+  @override
+  Future<RoundVerdict> giveVerdict({
+    required int round,
+    required VerdictKind kind,
+    required String by,
+    String? note,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<List<RoundVerdict>> verdicts() async => given;
 }
 
 void main() {
@@ -402,6 +417,74 @@ void main() {
     final item = (await workItems(MemoryGalley(population()))).items.first..remove('raised_in');
     final back = PlacedMark.fromJson(item, 'item');
     expect((back.round, back.raisedIn, back.mark.id), (2, null, 'm1'));
+  });
+
+  group('galleyStatus (DESIGN D34)', () {
+    final verified = markOn(
+      'm5',
+      MemoryGalley.b,
+      history: [
+        ...answered,
+        Verified(by: 'reviewer', at: DateTime.utc(2026, 11, 29)),
+      ],
+    );
+    RoundVerdict said(String by, int round, VerdictKind kind, int day) =>
+        RoundVerdict(round: round, kind: kind, by: by, at: DateTime.utc(2026, 11, day));
+
+    test('names the newest round, whether it is approved, and every reviewer\'s word', () async {
+      final g = MemoryGalley(
+        [...population(), placed(2, verified, raisedIn: 1)],
+        features: {2: RoundFeature('checkout-v2', pr: '#12')},
+        given: [
+          said('ana', 1, VerdictKind.approved, 28),
+          said('ben', 2, VerdictKind.changesAsked, 30),
+        ],
+      );
+      final status = (await galleyStatus(g)).toJson();
+      expect(status['newest'], {
+        'round': 2,
+        'commit': {'unknown': 'the round has no round.json: it was packed before 0.3.2'},
+        'feature': {'name': 'checkout-v2', 'pr': '#12'},
+      });
+      expect(status['approved'], false);
+      expect([for (final v in status['on_newest'] as List) (v as Map)['by']], ['ben']);
+      expect((status['newest_approved'] as Map)['round'], 1);
+      expect((status['newest_approved'] as Map).containsKey('feature'), false);
+      // ana's verdict came before m5 was verified, so it counts m5; ben's came after.
+      expect(
+        [for (final v in status['reviewers'] as List) ((v as Map)['by'], v['unresolved_then'])],
+        [('ana', 5), ('ben', 4)],
+      );
+      expect(status['unresolved'], 4);
+      expect(status['damaged'], isEmpty);
+    });
+
+    test(
+      'with no verdict, nothing is approved, and a damaged mark is named, not counted',
+      () async {
+        final g = MemoryGalley(
+          population(),
+          damaged: [const DamagedMark('m9', 'it does not read')],
+        );
+        final status = (await galleyStatus(g)).toJson();
+        expect(status['approved'], false);
+        expect(status['newest_approved'], isNull);
+        expect(status['on_newest'], isEmpty);
+        expect(status['reviewers'], isEmpty);
+        expect(status['unresolved'], 4);
+        expect(status['damaged'], [
+          {'id': 'm9', 'why': 'it does not read'},
+        ]);
+      },
+    );
+
+    test('an approved newest round is the newest approved', () async {
+      final g = MemoryGalley(population(), given: [said('ana', 2, VerdictKind.approved, 28)]);
+      final status = await galleyStatus(g);
+      expect(status.approved, true);
+      expect(status.newestApproved?.round, 2);
+      expect(status.newest?.round, 2);
+    });
   });
 
   group('a mark that does not read', () {
