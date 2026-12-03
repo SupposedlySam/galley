@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.33
+
+- The canvas: in a feature round's head, "Compare with" its base or any earlier round, each
+  said approved or not (DESIGN D37).
+- The canvas on a phone: a tap on the pin of the comment already open, as after "Show on
+  board", opens it again; and a frame's count of comments opens its first still waiting
+  (DESIGN D35).
+
 ## 0.5.32
 
 - The preview's panel on a phone says tap, and names the comment button without the C key a

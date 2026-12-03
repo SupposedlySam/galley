@@ -137,7 +137,7 @@ class _FrameTileState extends State<FrameTile> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(height: Board.tileLabel, child: _caption(waiting, pins.length - waiting)),
+        SizedBox(height: Board.tileLabel, child: _caption(pins, waiting)),
         // The rim is drawn inside the bezel, not around it: a border adds its width to the
         // padding, and at `Board.bezel` of padding the tile came out 2 pixels larger than its
         // box. Observed in a widget test: the column overflowed by 2, and the screen was
@@ -163,8 +163,16 @@ class _FrameTileState extends State<FrameTile> {
   /// count in the colour of an open mark that included it would send a reviewer to a frame with
   /// nothing left to do. Observed: a frame whose two marks were verified and withdrawn showed
   /// a red 2.
-  Widget _caption(int waiting, int closed) {
+  ///
+  /// The count opens the frame's first comment still waiting, or its first when none is: it
+  /// reads as something to tap, and observed on the first adopter's phone, a tap on it that
+  /// did nothing read as a canvas that does not answer. Rejected: opening the list of the
+  /// frame's comments, which is a tab away from the frame and on a phone is the panel either
+  /// way; from the comment, the panel's list is one step back.
+  Widget _caption(List<PlacedMark> pins, int waiting) {
+    final closed = pins.length - waiting;
     final findings = _record.findings;
+    final first = pins.where((m) => !m.mark.status.isFinal).firstOrNull ?? pins.firstOrNull;
     return Row(
       children: [
         Flexible(
@@ -200,14 +208,19 @@ class _FrameTileState extends State<FrameTile> {
               child: _Counted(Icons.warning_amber, findings.length, const Color(0xFFB7791F)),
             ),
           ),
-        if (waiting + closed > 0)
+        if (first != null)
           Tooltip(
             message: '$waiting open, $closed closed',
-            child: Padding(
-              padding: const EdgeInsets.only(left: 6),
-              child: waiting > 0
-                  ? _Counted(Icons.circle, waiting, statusColor(MarkStatus.open))
-                  : _Counted(Icons.check_circle_outline, closed, const Color(0xFF8B8D98)),
+            child: InkWell(
+              key: ValueKey('comments ${_record.key}'),
+              onTap: () => widget.model.select(first.mark.id),
+              borderRadius: BorderRadius.circular(4),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(6, 2, 2, 2),
+                child: waiting > 0
+                    ? _Counted(Icons.circle, waiting, statusColor(MarkStatus.open))
+                    : _Counted(Icons.check_circle_outline, closed, const Color(0xFF8B8D98)),
+              ),
             ),
           ),
         if (widget.onPreview case final preview?)

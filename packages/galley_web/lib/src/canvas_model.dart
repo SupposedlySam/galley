@@ -117,10 +117,29 @@ final class CanvasModel extends ChangeNotifier {
   String? get selected => _selected;
   String? _selected;
 
+  /// How many times a thread was asked open ([select] with a mark), the one open included.
+  ///
+  /// On a phone the panel opens for each ask: a tap on the pin of the comment already open,
+  /// once its "Show on board" has shown the board, asks to read it again. Rejected: opening the
+  /// panel when [selected] changes, as it did, which left that tap doing nothing on the first
+  /// adopter; and closing and reopening in [select], which would notify a closed thread first.
+  int get opened => _opened;
+  int _opened = 0;
+
   /// Opens [id]'s thread, or closes it with null.
   void select(String? id) {
-    _selected = id;
+    if (id == null) {
+      _selected = null;
+    } else {
+      _open(id);
+    }
     notifyListeners();
+  }
+
+  /// Opens [id]'s thread, counted in [opened]; the caller notifies.
+  void _open(String id) {
+    _selected = id;
+    _opened++;
   }
 
   /// The selected mark, or null.
@@ -134,9 +153,12 @@ final class CanvasModel extends ChangeNotifier {
     _state = const Loading();
     _feature = const FeatureNone();
     _onlyFeature = false;
+    _against = null;
+    _finished = const [];
     notifyListeners();
     try {
       final rounds = await api.rounds();
+      _finished = List.unmodifiable(rounds);
       if (rounds.isEmpty) {
         _state = Unavailable(
           'This galley has no rounds yet. Its owner makes one with '
@@ -206,6 +228,43 @@ final class CanvasModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The finished rounds before the round shown, newest first: the rounds its feature's round
+  /// may be compared with instead ([compareWith]). Empty while no round is shown.
+  ///
+  /// Every one, the feature's own rounds too, as they were when the round shown was read:
+  /// "what changed since its last round" is a question the base declines by default
+  /// ([featureBase]) and a reviewer may still ask.
+  List<int> get earlier => switch (_state) {
+    Shown(:final n) => [
+      for (final r in _finished.reversed)
+        if (r < n) r,
+    ],
+    _ => const [],
+  };
+  List<int> _finished = const [];
+
+  /// The round a reviewer chose to compare the feature's round with ([ChosenRound]), or null
+  /// while it is compared with its base. Null again for each round read.
+  int? get comparedWith => _against;
+  int? _against;
+
+  /// Compares the round shown's feature with round [n] of [earlier], or with its base again
+  /// when [n] is null (DESIGN D37), and reads what it touched against that.
+  ///
+  /// Shows every frame again: the frames a feature touched against another round are other
+  /// frames, and a board that changed what it hides without being asked would hide a frame
+  /// from someone who did not ask, as [onlyFeature] promises it never does. Not kept in the
+  /// address or across a reload: a link opens the round as the rule compares it, the same for
+  /// everyone who follows it.
+  Future<void> compareWith(int? n) async {
+    if (n != null && !earlier.contains(n)) {
+      throw ArgumentError.value(n, 'n', 'not a finished round before the round shown');
+    }
+    _against = n;
+    _onlyFeature = false;
+    await _readFeature();
+  }
+
   /// The board as it is drawn: the round's, or the frames its feature touched while
   /// [onlyFeature] is on. Null while no round is shown.
   ///
@@ -218,7 +277,8 @@ final class CanvasModel extends ChangeNotifier {
   };
 
   /// Reads which round the round shown's feature is compared with, and compares them, while
-  /// the round shown is the one read for. A round with no feature has nothing to read.
+  /// the round shown is the one read for, and the round chosen to compare with ([comparedWith])
+  /// is the one read against. A round with no feature has nothing to read.
   ///
   /// After the verdicts: the base is the newest approved round ([featureBase]), so a galley
   /// whose verdicts were not read cannot say which, and says so rather than compare with an
@@ -228,6 +288,7 @@ final class CanvasModel extends ChangeNotifier {
     if (shown is! Shown) return;
     final name = shown.round.feature?.name;
     if (name == null) return;
+    final against = _against;
     _feature = const FeatureReading();
     notifyListeners();
     FeatureView view;
@@ -246,6 +307,7 @@ final class CanvasModel extends ChangeNotifier {
             shown: shown.round,
             featureOf: featureOf,
             read: read,
+            against: against,
           );
           view = switch (touched) {
             null => const FeatureNone(),
@@ -266,7 +328,8 @@ final class CanvasModel extends ChangeNotifier {
       case ReviewUnread() || ReviewReading():
         return;
     }
-    if (_state case Shown(:final n) when n == shown.n) {
+    // A round chosen while this one was read makes it the answer to another question.
+    if (_state case Shown(:final n) when n == shown.n && _against == against) {
       _feature = view;
       notifyListeners();
     }
@@ -310,7 +373,7 @@ final class CanvasModel extends ChangeNotifier {
       note: note,
       by: _reviewer,
     );
-    _selected = raised.mark.id;
+    _open(raised.mark.id);
   });
 
   /// Whether [m] may be pinned again (DESIGN D24): a comment not closed that is not drawn in
@@ -401,7 +464,13 @@ final class CanvasModel extends ChangeNotifier {
     return _act(
       () => api.record(mark.id, event),
       then: () {
-        if (queued) _selected = queue.firstOrNull?.mark.id;
+        if (!queued) return;
+        switch (queue.firstOrNull) {
+          case final next?:
+            _open(next.mark.id);
+          case null:
+            _selected = null;
+        }
       },
     );
   }

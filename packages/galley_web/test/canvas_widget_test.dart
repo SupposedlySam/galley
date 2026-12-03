@@ -1333,6 +1333,67 @@ void main() {
         'not known: no route. No frame is shown as touched or not.',
       );
       expect(find.byKey(const ValueKey('only feature')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('compare with')),
+        findsNothing,
+        reason: 'no round can be said approved or not',
+      );
+    });
+
+    /// The text of each item of the round to compare with, in order.
+    Future<List<String?>> choices(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('compare with')));
+      await tester.pumpAndSettle();
+      final menu = find.descendant(
+        of: find.byType(Scrollable).last,
+        matching: find.byType(DropdownMenuItem<int?>),
+      );
+      return [
+        for (final item in tester.widgetList<DropdownMenuItem<int?>>(menu))
+          (item.child as Text).data,
+      ];
+    }
+
+    testWidgets('compares with an earlier round the reviewer chooses, and with its base again', (
+      tester,
+    ) async {
+      final model = await pumpCanvas(tester, twoRounds(), reviewer: 'Tester');
+      // The population: its base, then every earlier round, newest first, said approved or not.
+      expect(await choices(tester), ['its base', 'Round 1, approved']);
+      await tester.tap(find.byKey(const ValueKey('compare with 1')).last);
+      await tester.pumpAndSettle();
+      expect(model.comparedWith, 1);
+      expect(
+        touched(tester),
+        'Compared with round 1, as chosen, approved: '
+        '1 changed · 2 new · 0 gone · 0 not compared · 1 the same.',
+      );
+      await tester.tap(find.byKey(const ValueKey('compare with')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('compare with base')).last);
+      await tester.pumpAndSettle();
+      expect(model.comparedWith, isNull);
+      expect(touched(tester), startsWith('Compared with round 1, the newest approved round'));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('says a round to choose is not approved when it is not', (tester) async {
+      await pumpCanvas(tester, twoRounds()..verdictsGiven.clear(), reviewer: 'Tester');
+      expect(await choices(tester), ['its base', 'Round 1, not approved']);
+    });
+
+    testWidgets('offers the rounds to choose when its base does not read', (tester) async {
+      final api = twoRounds()..refuseRound[1] = const Refused.damaged('round 1 is cut short');
+      await pumpCanvas(tester, api, reviewer: 'Tester');
+      expect(touched(tester), startsWith('What it touched is not known: round 1 is cut short.'));
+      expect(await choices(tester), ['its base', 'Round 1, approved']);
+    });
+
+    testWidgets('offers no round to choose when there is none before it', (tester) async {
+      final api = twoRounds()..roundsList.remove(1);
+      await pumpCanvas(tester, api, reviewer: 'Tester');
+      expect(touched(tester), startsWith('Compared with no round'));
+      expect(find.byKey(const ValueKey('compare with')), findsNothing);
     });
 
     testWidgets('says nothing of it for a round pushed for none', (tester) async {
@@ -1414,6 +1475,114 @@ void main() {
     const phone = Size(390, 800);
 
     bool shownNow(Finder f) => f.evaluate().isNotEmpty;
+
+    testWidgets('a tap on a pin opens its comment in the panel', (tester) async {
+      final model = await pumpCanvas(
+        tester,
+        apiOf([buttonMark('b', _home)]),
+        reviewer: 'Tester',
+        board: phone,
+      );
+      final pin = find.byType(Pin);
+      expect(pin, findsOneWidget);
+      await tester.tapAt(tester.getCenter(pin));
+      await tester.pumpAndSettle();
+      expect(model.selected, 'b');
+      expect(shownNow(find.byType(SidePanel)), isTrue);
+      expect(shownNow(find.byType(Thread)), isTrue);
+    });
+
+    testWidgets("a tap on a frame's count of comments opens the first still waiting", (
+      tester,
+    ) async {
+      final model = await pumpCanvas(
+        tester,
+        apiOf([
+          buttonMark(
+            'done',
+            _home,
+            history: [
+              Answered(
+                Answer.wontFix(note: 'by design'),
+                by: 'Claude',
+                at: DateTime.utc(2026),
+              ),
+              Verified(by: 'Tester', at: DateTime.utc(2026, 1, 2)),
+            ],
+          ),
+          buttonMark('open', _home),
+          buttonMark('later', _home),
+        ]),
+        reviewer: 'Tester',
+        board: phone,
+      );
+      await tester.tap(find.byKey(ValueKey('comments $_home')));
+      await tester.pumpAndSettle();
+      expect(model.selected, 'open', reason: 'the first waiting, not the first');
+      expect(shownNow(find.byType(SidePanel)), isTrue);
+      expect(shownNow(find.byType(Thread)), isTrue);
+    });
+
+    testWidgets("a frame's count of comments, every one closed, opens the first", (tester) async {
+      final model = await pumpCanvas(
+        tester,
+        apiOf([
+          buttonMark(
+            'done',
+            _home,
+            history: [
+              Answered(
+                Answer.wontFix(note: 'by design'),
+                by: 'Claude',
+                at: DateTime.utc(2026),
+              ),
+              Verified(by: 'Tester', at: DateTime.utc(2026, 1, 2)),
+            ],
+          ),
+          buttonMark(
+            'gone',
+            _home,
+            history: [Withdrawn('no longer', by: 'Tester', at: DateTime.utc(2026))],
+          ),
+        ]),
+        reviewer: 'Tester',
+        board: phone,
+      );
+      await tester.tap(find.byKey(ValueKey('comments $_home')));
+      await tester.pumpAndSettle();
+      expect(model.selected, 'done');
+    });
+
+    testWidgets('a tap on the pin of the comment open, after showing it on the board, opens it '
+        'again', (tester) async {
+      // Observed on the first adopter: from the inbox, a comment's "Show on board" left it
+      // open and showed the board; a tap on its pin then did nothing, as the panel opened
+      // only for a comment other than the one open.
+      final model = await pumpCanvas(
+        tester,
+        apiOf([buttonMark('b', _home)]),
+        reviewer: 'Tester',
+        board: phone,
+      );
+      model.select('b');
+      await tester.pumpAndSettle();
+      expect(shownNow(find.byType(Thread)), isTrue);
+      tester.widget<Thread>(find.byType(Thread)).onShow(_home);
+      await tester.pumpAndSettle();
+      expect(shownNow(find.byType(SidePanel)), isFalse, reason: 'the board, to show the frame');
+      expect(model.selected, 'b', reason: 'still open');
+      await tester.runAsync(model.load);
+      await tester.pumpAndSettle();
+      expect(
+        shownNow(find.byType(SidePanel)),
+        isFalse,
+        reason: 'the round read again opens nothing: only a comment asked open does',
+      );
+      await tester.tapAt(tester.getCenter(find.byType(Pin)));
+      await tester.pumpAndSettle();
+      expect(shownNow(find.byType(SidePanel)), isTrue);
+      expect(shownNow(find.byType(Thread)), isTrue);
+    });
 
     testWidgets('the toolbar fits, and the board is shown, not covered', (tester) async {
       await pumpCanvas(tester, apiOf([buttonMark('b', _home)]), reviewer: 'Tester', board: phone);

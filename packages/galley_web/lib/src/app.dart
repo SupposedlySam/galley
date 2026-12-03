@@ -90,8 +90,9 @@ class _CanvasPageState extends State<CanvasPage> {
   /// On a screen too narrow for both, whether the panel is shown in place of the board.
   bool _panelShown = false;
 
-  /// The comment open when the model last changed, so that opening another shows the panel.
-  String? _selectedWas;
+  /// [CanvasModel.opened] when the model last changed, so that each comment opened, the one
+  /// open included, shows the panel.
+  int _openedWas = 0;
 
   /// The narrowest screen the board and the panel are both shown on. The panel is 360 wide,
   /// and a board narrower than 360 shows too little of a phone's frame to place a pin on.
@@ -165,11 +166,11 @@ class _CanvasPageState extends State<CanvasPage> {
 
   void _modelChanged() {
     // On a narrow screen, a comment opened (on the board, or just posted) is read in the panel.
-    final selected = widget.model.selected;
-    if (selected != null && selected != _selectedWas && !_panelShown) {
+    final opened = widget.model.opened;
+    if (opened != _openedWas && widget.model.selected != null && !_panelShown) {
       setState(() => _panelShown = true);
     }
-    _selectedWas = selected;
+    _openedWas = opened;
     final state = widget.model.state;
     // Loading: the address keeps the link until there is a round to follow it in.
     if (state is! Shown) return;

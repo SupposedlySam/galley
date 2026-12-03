@@ -206,6 +206,17 @@ void main() {
     });
   });
 
+  test('counts each comment asked open, the one open included, and not one closed', () async {
+    final (model, _) = await loaded();
+    expect(model.opened, 0);
+    model.select('a');
+    model.select('a');
+    expect(model.opened, 2, reason: 'asked again, as a tap on its pin after "Show on board"');
+    model.select(null);
+    expect(model.opened, 2);
+    expect(model.selected, isNull);
+  });
+
   group('raise', () {
     test('raises as the reviewer, trimmed, opens its thread and shows it', () async {
       final (model, api) = await loaded(reviewer: '  Owner ');
@@ -219,6 +230,7 @@ void main() {
 
       expect(why, isNull);
       expect(model.selected, 'm1');
+      expect(model.opened, 1, reason: 'opened, so a phone shows its thread');
       expect(model.selectedMark?.mark.by, 'Owner');
       expect((model.state as Shown).marks.map((m) => m.mark.id), ['m1']);
     });
@@ -453,9 +465,11 @@ void main() {
         ['later', 'later'],
         reason: 'selected, then the queue',
       );
+      expect(model.opened, 2, reason: 'the next one opened, so a phone shows its thread');
 
       expect(await model.record(queue.last.mark, model.reopened('still tight')), isNull);
       expect([model.selected, ...ids(model)], [null], reason: 'nothing selected, and no queue');
+      expect(model.opened, 2, reason: 'none opened');
     });
 
     test('a mark not in it leaves the thread open', () async {
@@ -818,6 +832,93 @@ void main() {
       expect(model.onlyFeature, isFalse);
       expect(_keysOf(model.board!), {home, menu, cart});
       expect(api.roundReads.where((n) => n == 1), hasLength(1), reason: 'kept, as rounds are');
+    });
+
+    group('against a round a reviewer chooses', () {
+      test('offers every finished round before it, newest first, its feature\'s too', () async {
+        final api = galley()
+          ..roundsList.add(4)
+          ..byRound[4] = files([home], {home: 'a'});
+        final model = CanvasModel(api);
+        expect(model.earlier, isEmpty, reason: 'no round shown yet');
+        await model.load();
+        expect(model.earlier, [3, 2, 1]);
+        expect(model.comparedWith, isNull);
+      });
+
+      test(
+        'compares with it, showing every frame again, and with its base when unchosen',
+        () async {
+          final api = galley();
+          final model = CanvasModel(api);
+          await model.load();
+          model.onlyFeature = true;
+          final seen = <Type>[];
+          model.addListener(() => seen.add(model.feature.runtimeType));
+          await model.compareWith(2);
+          expect(seen, containsAllInOrder([FeatureReading, FeatureCompared]));
+          expect(model.comparedWith, 2);
+          expect(model.onlyFeature, isFalse, reason: 'other frames, so every frame again');
+          final compared = model.feature as FeatureCompared;
+          expect(compared.touched.base, const ChosenRound(2, approved: false));
+          // Round 2 had home as 'a'; round 3 repainted it and added menu and cart.
+          expect(compared.touched.changes.map((c) => '$c'), [
+            for (final c in [FrameChanged(home), FrameAdded(menu), FrameAdded(cart)]) '$c',
+          ]);
+          await model.compareWith(1);
+          expect(
+            (model.feature as FeatureCompared).touched.base,
+            const ChosenRound(1, approved: true),
+          );
+          await model.compareWith(null);
+          expect(model.comparedWith, isNull);
+          expect(
+            (model.feature as FeatureCompared).touched.base,
+            const BaseRound(1, approved: true),
+          );
+        },
+      );
+
+      test('refuses a round not before it, changing nothing', () async {
+        final model = CanvasModel(galley());
+        await model.load();
+        final before = model.feature;
+        for (final n in [3, 4, 0]) {
+          await expectLater(model.compareWith(n), throwsArgumentError, reason: 'round $n');
+        }
+        expect(model.comparedWith, isNull);
+        expect(model.feature, same(before));
+      });
+
+      test('is forgotten when the round is loaded again', () async {
+        final model = CanvasModel(galley());
+        await model.load();
+        await model.compareWith(2);
+        await model.load();
+        expect(model.comparedWith, isNull);
+        expect((model.feature as FeatureCompared).touched.base, const BaseRound(1, approved: true));
+      });
+
+      test('read for a round chosen before another is not said', () async {
+        final api = galley();
+        final model = CanvasModel(api);
+        await model.load();
+        final hold = api.holdRound[2] = Completer<void>();
+        final first = model.compareWith(2);
+        await pumpEventQueue();
+        expect(model.feature, isA<FeatureReading>(), reason: 'waiting on round 2');
+        await model.compareWith(1);
+        expect(
+          (model.feature as FeatureCompared).touched.base,
+          const ChosenRound(1, approved: true),
+        );
+        hold.complete();
+        await first;
+        expect(
+          (model.feature as FeatureCompared).touched.base,
+          const ChosenRound(1, approved: true),
+        );
+      });
     });
   });
 

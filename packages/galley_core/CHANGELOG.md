@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.33
+
+- `ChosenRound`: a round a reviewer chose to compare a feature's round with, said and given in
+  JSON (`"chosen": true`) as chosen; `featureTouched` takes `against` (DESIGN D37).
+
 ## 0.5.32
 
 - `WorkItems.featureNewest` (`feature_newest` in JSON): with a feature, its newest round and

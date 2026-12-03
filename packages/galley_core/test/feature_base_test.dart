@@ -175,6 +175,24 @@ void _touchedTests() {
         'Compared with no round (round 1 is the first), so every frame is new to it: '
         '0 changed · 0 new · 0 gone · 0 not compared · 0 the same.',
       );
+      expect(
+        said(const ChosenRound(2, approved: true)),
+        'Compared with round 2, as chosen, approved: '
+        '0 changed · 0 new · 0 gone · 0 not compared · 0 the same.',
+      );
+      expect(
+        said(const ChosenRound(5, approved: false)),
+        'Compared with round 5, as chosen, not approved: '
+        '0 changed · 0 new · 0 gone · 0 not compared · 0 the same.',
+      );
+    });
+
+    test('is a chosen round never equal to the rule\'s base of the same round', () {
+      expect(const ChosenRound(2, approved: true), isNot(const BaseRound(2, approved: true)));
+      expect(const BaseRound(2, approved: true), isNot(const ChosenRound(2, approved: true)));
+      expect(const ChosenRound(2, approved: true), const ChosenRound(2, approved: true));
+      expect(const ChosenRound(2, approved: true), isNot(const ChosenRound(2, approved: false)));
+      expect(const ChosenRound(2, approved: true), isNot(const ChosenRound(3, approved: true)));
     });
 
     test('gives an agent its base, every count, and each frame it touched with how', () {
@@ -194,6 +212,11 @@ void _touchedTests() {
           {'frame': '${_key('c')}', 'change': 'new'},
           {'frame': '${_key('d')}', 'change': 'uncompared', 'why': 'no digest'},
         ],
+      });
+      expect(FeatureTouched(const ChosenRound(3, approved: true), const []).toJson()['base'], {
+        'round': 3,
+        'approved': true,
+        'chosen': true,
       });
       expect(FeatureTouched(const NoBase('round 1 is the first'), const []).toJson(), {
         'base': {'none': 'round 1 is the first'},
@@ -225,6 +248,69 @@ void _touchedTests() {
       ]);
       expect(asked, [1], reason: 'its feature, to find the base');
       expect(reads, [1], reason: 'read whole only to compare');
+    });
+
+    group('against a chosen round', () {
+      late Map<int, StoredRound> rounds;
+      late List<int> reads;
+      setUp(() async {
+        // 1 approved, of no feature; 2 and 3 of cart. The rule compares 3 with 1.
+        rounds = {
+          1: await _round({'a': _d('1'), 'b': _d('2')}),
+          2: await _round({'a': _d('9'), 'b': _d('2'), 'c': _d('3')}, feature: 'cart'),
+          3: await _round({'a': _d('9'), 'b': _d('7'), 'c': _d('3')}, feature: 'cart'),
+        };
+        reads = [];
+      });
+      Future<FeatureTouched?> against(int? n) => featureTouched(
+        [1, 2, 3],
+        Approvals.of([RoundVerdict(round: 1, kind: VerdictKind.approved, by: 'Rae', at: _at)]),
+        shownN: 3,
+        shown: rounds[3]!,
+        featureOf: (n) async => rounds[n]!.feature,
+        read: (n) async => rounds[(reads..add(n)).last]!,
+        against: n,
+      );
+
+      test('compares with it, even one of the feature itself, and reads no feature', () async {
+        final touched = await featureTouched(
+          [1, 2, 3],
+          Approvals.of(const []),
+          shownN: 3,
+          shown: rounds[3]!,
+          featureOf: (n) => fail('no base to find: round $n'),
+          read: (n) async => rounds[(reads..add(n)).last]!,
+          against: 2,
+        );
+        expect(touched!.base, const ChosenRound(2, approved: false));
+        expect(touched.changes.map((c) => '$c'), [
+          for (final c in [FrameSame(_key('a')), FrameChanged(_key('b')), FrameSame(_key('c'))])
+            '$c',
+        ]);
+        expect(touched.touched, [_key('b')], reason: 'only what changed since round 2');
+        expect(reads, [2]);
+      });
+
+      test('says whether the chosen round is approved', () async {
+        final touched = await against(1);
+        expect(touched!.base, const ChosenRound(1, approved: true));
+        expect(touched.touched, [_key('a'), _key('b'), _key('c')]);
+      });
+
+      test('is the rule\'s base without one', () async {
+        expect((await against(null))!.base, const BaseRound(1, approved: true));
+      });
+
+      test('refuses a round that is not a finished one before it, reading nothing', () async {
+        for (final n in [3, 4, 0]) {
+          await expectLater(
+            against(n),
+            throwsA(isA<ArgumentError>().having((e) => e.invalidValue, 'value', n)),
+            reason: 'round $n',
+          );
+        }
+        expect(reads, isEmpty);
+      });
     });
 
     test('is every frame new when there is no base', () async {

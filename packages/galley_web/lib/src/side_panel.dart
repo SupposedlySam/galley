@@ -254,6 +254,7 @@ class RoundHead extends StatelessWidget {
                   key: const ValueKey('feature touched'),
                   style: quiet,
                 ),
+                CompareWith(model: model),
               ],
               final FeatureCompared compared => [
                 Text(compared.touched.said, key: const ValueKey('feature touched'), style: quiet),
@@ -269,11 +270,67 @@ class RoundHead extends StatelessWidget {
                     value: model.onlyFeature,
                     onChanged: onOnlyFeature,
                   ),
+                CompareWith(model: model),
               ],
             },
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Which round the feature's round is compared with (DESIGN D37): its base, as the rule finds
+/// it, or an earlier round a reviewer chooses ([CanvasModel.compareWith]). Nothing when there
+/// is no earlier round to choose, or while the verdicts are not read: every comparison says
+/// whether its round is approved, so none can be made then, and a choice that changed nothing
+/// would read as one that was made.
+///
+/// Shown when what it touched is not known too: a base that does not read is a reason to
+/// compare with another round, not to stop. Rejected: a field for the round's number, which
+/// takes one that is not there; the list holds only the rounds there are.
+class CompareWith extends StatelessWidget {
+  /// The choice, for [model]'s round.
+  const CompareWith({super.key, required this.model});
+
+  /// The rounds, the choice, and whether each is approved.
+  final CanvasModel model;
+
+  @override
+  Widget build(BuildContext context) {
+    final earlier = model.earlier;
+    final review = model.review;
+    if (earlier.isEmpty || review is! ReviewRead) return const SizedBox.shrink();
+    final small = Theme.of(context).textTheme.bodySmall;
+    String said(int n) =>
+        review.approvals.approved(n) ? 'Round $n, approved' : 'Round $n, not approved';
+    return Row(
+      children: [
+        Text('Compare with ', style: small),
+        Flexible(
+          child: DropdownButton<int?>(
+            key: const ValueKey('compare with'),
+            value: model.comparedWith,
+            isExpanded: true,
+            isDense: true,
+            style: small,
+            items: [
+              DropdownMenuItem(
+                key: const ValueKey('compare with base'),
+                value: null,
+                child: Text('its base', style: small, overflow: TextOverflow.ellipsis),
+              ),
+              for (final n in earlier)
+                DropdownMenuItem(
+                  key: ValueKey('compare with $n'),
+                  value: n,
+                  child: Text(said(n), style: small, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: (n) => model.compareWith(n),
+          ),
+        ),
+      ],
     );
   }
 }

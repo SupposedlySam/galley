@@ -35,6 +35,35 @@ final class BaseRound extends FeatureBase {
   String toString() => 'BaseRound($n, approved: $approved)';
 }
 
+/// Round [n], chosen by a reviewer to compare with in place of the [BaseRound] the rule finds
+/// (DESIGN D37), [approved] or not.
+///
+/// Its own class, not a flag on [BaseRound], so every place that says what a round was
+/// compared with must say that a person chose it: a hand-off that reads as the rule's base
+/// when it was not would misstate what was agreed. It may be a round of the feature itself:
+/// "what changed since its last round" is the question the rule declines to answer by default
+/// and a reviewer may still ask.
+final class ChosenRound extends FeatureBase {
+  /// Round [n], [approved] or not.
+  const ChosenRound(this.n, {required this.approved});
+
+  /// Its number.
+  final int n;
+
+  /// Whether its reviewers approved it (D34).
+  final bool approved;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChosenRound && other.n == n && other.approved == approved;
+
+  @override
+  int get hashCode => Object.hash(ChosenRound, n, approved);
+
+  @override
+  String toString() => 'ChosenRound($n, approved: $approved)';
+}
+
 /// No round to compare with, and [why]: every round before it is of the same feature, or there
 /// is none. Every frame is then the feature's.
 final class NoBase extends FeatureBase {
@@ -141,12 +170,15 @@ final class FeatureTouched {
       BaseRound(:final n, approved: false) =>
         'Compared with round $n, not approved (no earlier round of another feature, or of none, '
             'is approved)',
+      ChosenRound(:final n, :final approved) =>
+        'Compared with round $n, as chosen, ${approved ? 'approved' : 'not approved'}',
       NoBase(:final why) => 'Compared with no round ($why), so every frame is new to it',
     };
     return '$against: ${sinceCounts(changes)}.';
   }
 
-  /// `{"base": {"round", "approved"} | {"none": why}, "counts": {...}, "touched": [...]}`.
+  /// `{"base": {"round", "approved", "chosen"?} | {"none": why}, "counts": {...},
+  /// "touched": [...]}`, with `"chosen": true` when a reviewer chose the round ([ChosenRound]).
   ///
   /// Each touched frame is `{"frame", "change": "changed" | "new" | "uncompared", "why"?}`, the
   /// why of one not compared. Every count is given, the zeros too, so a zero reads as looked at.
@@ -155,6 +187,11 @@ final class FeatureTouched {
     return {
       'base': switch (base) {
         BaseRound(:final n, :final approved) => {'round': n, 'approved': approved},
+        ChosenRound(:final n, :final approved) => {
+          'round': n,
+          'approved': approved,
+          'chosen': true,
+        },
         NoBase(:final why) => {'none': why},
       },
       'counts': {
@@ -186,6 +223,11 @@ final class FeatureTouched {
 /// say which are approved: compared with its [featureBase], found by [featureOf] and read
 /// whole by [read]. Null when [shown] names no feature, so has nothing to compare.
 ///
+/// With [against], it is compared with that round instead, a [ChosenRound], and no feature is
+/// read to find a base. [against] must be one of [rounds] before [shownN]: a round after it,
+/// or one not finished, is a caller's mistake and throws [ArgumentError] rather than being
+/// quietly replaced by the rule's base, which would show a comparison nobody asked for.
+///
 /// A round or feature that does not read is refused in its reader's words, never taken as one
 /// that touched nothing.
 Future<FeatureTouched?> featureTouched(
@@ -195,18 +237,18 @@ Future<FeatureTouched?> featureTouched(
   required StoredRound shown,
   required Future<RoundFeature?> Function(int n) featureOf,
   required Future<StoredRound> Function(int n) read,
+  int? against,
 }) async {
   final name = shown.feature?.name;
   if (name == null) return null;
-  final base = await featureBase(
-    rounds,
-    approvals,
-    shown: shownN,
-    feature: name,
-    featureOf: featureOf,
-  );
+  if (against != null && (against >= shownN || !rounds.contains(against))) {
+    throw ArgumentError.value(against, 'against', 'not a finished round before round $shownN');
+  }
+  final base = against != null
+      ? ChosenRound(against, approved: approvals.approved(against))
+      : await featureBase(rounds, approvals, shown: shownN, feature: name, featureOf: featureOf);
   final (since, sinceN) = switch (base) {
-    BaseRound(:final n) => ((await read(n)).frames, n),
+    BaseRound(:final n) || ChosenRound(:final n) => ((await read(n)).frames, n),
     NoBase() => (const <RoundFrame>[], 0),
   };
   return FeatureTouched(base, changesSince(since, shown.frames, sinceN: sinceN, shownN: shownN));

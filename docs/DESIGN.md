@@ -2354,6 +2354,25 @@ comments, sat above "This screen" with no heading, so they read as part of it: t
 "On the frame". Tested in `preview_widget_test.dart`, each wording at its width and the heading
 above the switches and the switches above "This screen"; mutations caught (3).
 
+### 0.5.33: the open comment's pin, and a frame's count, answer a tap
+Observed on the first adopter, at 390 px: from the inbox, a comment's "Show on board" showed its
+frame with the comment still open, and a tap on its pin then did nothing. The panel opened only
+when the open comment changed, and a tap on the pin of the one open changes nothing. Now the
+model counts each comment asked open (`CanvasModel.opened`), the one open included, by a pin,
+the list, a comment just posted or the next in the queue, and the panel opens for each.
+Rejected: closing and reopening in `select`, which tells listeners of a closed thread first.
+
+The red count beside a frame's device label also read as something to tap, and did nothing. It
+now opens the frame's first comment still waiting, or its first when every one is closed.
+Rejected: opening the panel's list of comments, which is one step back from the comment.
+
+Tested in `canvas_widget_test.dart` (the phone group: the open comment's pin after "Show on
+board", a reload that opens nothing, and the count, waiting and closed) and
+`canvas_model_test.dart` (the count of comments opened, by `select`, a comment raised and the
+queue). Mutations caught (7): opening only on a change, never counting, a raised or queued
+comment uncounted, the count opening the first comment rather than the first waiting, a count
+that does nothing, and one with every comment closed hidden.
+
 ## D36 · A galley says who its reviewers are, and status names the ones still to speak (2026-12-03)
 
 `galley status` listed only the reviewers who had given a verdict (D35, Not done), so a round one
@@ -2451,8 +2470,8 @@ base not read, and a stale read kept.
 ### Not done
 - **Only a feature's newest round is said outside the canvas.** `pull --feature` says what it
   touched (0.5.32, below); its older rounds are read on the canvas.
-- **The base is not chosen.** A reviewer cannot compare with another round; the rule above is
-  the only one.
+- **A chosen round is not kept.** It is not in the page's address, and is forgotten on a
+  reload (0.5.33, below); `galley status` and `pull --feature` say the rule's base alone.
 - **A frame the feature touched is found by its pixels.** A change no pixel shows (a semantics
   label, a hit area) is not touched.
 
@@ -2539,3 +2558,43 @@ Tested in `galley_test.dart` (the round when it is not the galley's newest, the 
 `cli_test.dart` (the text, and a newer round that does not read). Mutations caught (8): the
 unread newer round ignored, the round never found, the walk oldest first, the JSON key
 dropped, a round that does not read thrown, and each line of the text.
+
+### 0.5.33: a reviewer chooses the round compared with
+In a feature round's head, under what it touched, "Compare with" offers its base (the rule
+above, as before) or any finished round before it, newest first, each said approved or not.
+The count line then reads "Compared with round N, as chosen, approved: …". Observed: the rule
+answers "what did the feature change against what was agreed", and a reviewer checking a fix
+asks "what changed since its last round", which the rule declines by default; the only way to
+ask was to read two rounds side by side.
+
+- **`ChosenRound`, its own kind of base in galley_core**, not a flag on `BaseRound`, so every
+  place that says what a round was compared with must say a person chose it: a hand-off that
+  read as the rule's base when it was not would misstate what was agreed. `featureTouched`
+  takes `against`, and reads no feature to find a base then.
+- **A round of the feature itself may be chosen.** That is the question the rule leaves out.
+- **Only a finished round before it.** Any other throws `ArgumentError`, rather than quietly
+  becoming the rule's base, a comparison nobody asked for. The canvas offers only those.
+- **Choosing shows every frame again.** The frames touched against another round are other
+  frames; a board that changed what it hides without being asked would hide a frame from
+  someone who did not ask.
+- **Not offered while the verdicts are not read.** Every comparison says whether its round is
+  approved; a choice that changed nothing would read as one made. It is offered when what the
+  feature touched is not known for another reason: a base that does not read is a reason to
+  choose another round.
+- **A choice read after another is not shown.** The answer for round 2 arriving after round 1
+  was chosen is dropped.
+- **Not in the address, and gone on a reload.** A link opens the round as the rule compares
+  it, the same for everyone who follows it. Rejected for now: `?against=` in the address and
+  `--against` for the CLI, which no reviewer or agent has asked for.
+
+Tested in `feature_base_test.dart` (the words, the JSON's `chosen`, the round of the feature
+itself, the approved flag, the rule without a choice, each round refused while nothing is read),
+`canvas_model_test.dart` (the rounds offered, choosing and unchoosing, a refused round changing
+nothing, a reload, a stale answer) and `canvas_widget_test.dart` (the choices in order, each
+said approved or not, the round chosen and the base again, the picker with an unknown base and
+absent with no earlier round or no verdicts). Mutations caught (19): in core, each bound of the
+round refused, never approved, the choice ignored, equality across kinds, the JSON and the words
+unmarked; in the canvas, the stale answer said, the switch kept on, the choice kept on reload,
+an unvalidated round, the rounds oldest first, the shown round offered, the choice dropped; in
+the panel, the picker with no rounds or no verdicts, every round said approved, the picker
+hidden for an unknown, and a choice that does nothing.
