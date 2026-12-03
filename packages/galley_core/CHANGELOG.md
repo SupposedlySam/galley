@@ -4,6 +4,16 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.25
+
+- A reviewer's verdict on a round: `RoundVerdict`, approved or changes asked (`VerdictKind`),
+  with an optional note, never changed or removed (DESIGN D34). `Galley.giveVerdict` and
+  `Galley.verdicts`; `verdictRefusal` refuses any round but the newest finished one.
+- `Approvals` adds them up: a round is approved when someone's newest verdict on it approves it
+  and nobody's asks for changes. A verdict is not carried forward to a newer round.
+- `unresolvedWhen` counts the marks waiting on someone when a verdict was given, from the marks'
+  histories (`Mark.statusAt`), and `galleyStatus` says where a galley's review stands.
+
 ## 0.5.24
 
 - A round can name the feature it was pushed for: `RoundFeature`, read from the round's

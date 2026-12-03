@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.25
+
+- A `verdicts` table, with its rules and rate limit (DESIGN D34). The migration adds it and
+  changes no other table.
+
 ## 0.5.24
 
 - No change; released with 0.5.24.

@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.25
+
+- A galley on a server keeps its verdicts, given by its reviewers only: the owner is refused
+  (DESIGN D34). A verdict is written at the server's time, and one on a replaced round is a
+  conflict.
+
 ## 0.5.24
 
 - No change; released with 0.5.24.

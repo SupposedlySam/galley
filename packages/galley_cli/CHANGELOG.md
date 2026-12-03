@@ -4,6 +4,15 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.25
+
+- `POST` and `GET /api/verdicts` on the local server, kept in `verdicts.json` (DESIGN D34). A
+  verdict on a round that is no longer the newest is a conflict (409).
+- `galley status` says the newest round, whether it is approved, each reviewer's newest verdict
+  and how many marks are unresolved; `--json` prints it for an agent.
+- The canvas is pinned at 0.5.25: above its panel's tabs, whether the round shown is approved,
+  and Approve and Ask for changes.
+
 ## 0.5.24
 
 - `pack` and `push` take `--feature`, with `--pr`, `--ticket` and `--branch`, and write the
