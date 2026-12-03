@@ -37,8 +37,11 @@ final class MemoryGalley implements Galley {
   /// The verdicts [verdicts] answers.
   final List<RoundVerdict> given;
 
-  /// How many times each round was read.
+  /// How many times each round was read whole.
   final reads = <int, int>{};
+
+  /// How many times each round's feature was read alone.
+  final featureReads = <int, int>{};
 
   static final a = FrameKey({'screen': 'a'}), b = FrameKey({'screen': 'b'});
 
@@ -56,6 +59,13 @@ final class MemoryGalley implements Galley {
       if (features[n] case final f?) 'feature.json': f.toJson(),
     };
     return await StoredRound.read(MemoryRoundFiles(files));
+  }
+
+  @override
+  Future<RoundFeature?> feature(int n) async {
+    featureReads.update(n, (r) => r + 1, ifAbsent: () => 1);
+    if (unreadable[n] case final e?) return Future.error(e);
+    return features[n];
   }
 
   @override
@@ -217,9 +227,10 @@ void main() {
           {'round': 2, 'why': 'round 2: records/0.json is not JSON'},
         ],
       });
-      expect(g.reads, {
+      expect(g.featureReads, {
         for (final n in [1, 2, 3, 4, 5, 6, 7]) n: 1,
-      }, reason: 'each read once');
+      }, reason: 'each feature read once');
+      expect(g.reads, isEmpty, reason: 'no round read whole to say which features there are');
 
       // A feature some round carries is found, newest first, and the reading stops there.
       final seen = MemoryGalley(
@@ -231,7 +242,8 @@ void main() {
       final found = await workItems(seen, feature: 'search');
       expect(found.items, isEmpty, reason: 'm1 was raised on round 1, of checkout-v2');
       expect(found.featureAbsent, isNull);
-      expect(seen.reads, {1: 1, 7: 1, 6: 1, 5: 1});
+      expect(seen.featureReads, {1: 1, 7: 1, 6: 1, 5: 1});
+      expect(seen.reads, isEmpty);
     });
 
     test('with a feature, a round that cannot be reached for a reason not its own is not '
@@ -278,13 +290,15 @@ void main() {
       );
     });
 
-    test('with a feature, reads each round a mark was raised on once', () async {
+    test('with a feature, reads the feature of each round a mark was raised on once, and reads '
+        'whole only the rounds a listed mark was placed in', () async {
       final g = MemoryGalley(population(), features: {1: RoundFeature('checkout-v2')});
       await workItems(g, all: true, feature: 'checkout-v2');
-      expect(g.reads, {1: 1, 2: 1}, reason: 'round 1 both raised m1 and m4 and placed m4');
+      expect(g.featureReads, {1: 1, 2: 1}, reason: 'm1 and m4 were raised on 1, m2 on 2');
+      expect(g.reads, {2: 1, 1: 1}, reason: 'm1, listed, is placed in 2, and m4 in 1');
 
-      // A round read for a mark that carries the feature settles that one was pushed for it:
-      // round 3, newer, read by nothing else, is not read to find out.
+      // A feature read for a mark that carries it settles that a round was pushed for it:
+      // round 3, newer, asked by nothing else, is not read to find out.
       final newer = MemoryGalley(
         population(),
         numbers: [1, 2, 3],
@@ -292,7 +306,8 @@ void main() {
       );
       final w = await workItems(newer, feature: 'checkout-v2');
       expect(w.featureAbsent, isNull);
-      expect(newer.reads, {1: 1, 2: 1});
+      expect(newer.featureReads, {1: 1});
+      expect(newer.reads, {2: 1, 1: 1});
     });
 
     test('names the image by the galley: a path for a file, the URL otherwise', () async {

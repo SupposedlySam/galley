@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:galley_cli/galley_cli.dart';
+import 'package:galley_cli/src/cli.dart' show jsonListsTouched;
 import 'package:galley_core/galley_core.dart';
 import 'package:test/test.dart';
 
@@ -603,8 +604,9 @@ void main() {
     // feature's (an unknown is never nothing).
     expect('$out'.split('\n').take(3), [
       'Newest: Round 2 (commit not known, cart), not approved.',
-      '  What cart touched: Against round 1, which is not approved: no round before it of '
-          'another feature or none is: 0 changed · 0 new · 0 gone · 2 not compared · 0 the same.',
+      '  What cart touched: Compared with round 1, not approved (no earlier round of another '
+          'feature, or of none, is approved): 0 changed · 0 new · 0 gone · 2 not compared · 0 '
+          'the same.',
       '  --json lists the 2 frames it touched.',
     ]);
     expect(await galley(['status', '--json']), 0, reason: '$err');
@@ -618,6 +620,20 @@ void main() {
         ],
       },
     });
+  });
+
+  test('status points an agent at --json for the frames a feature touched, and says when it '
+      'touched none', () {
+    expect(
+      [
+        for (final n in [0, 1, 2]) jsonListsTouched(n),
+      ],
+      [
+        'It touched no frame.',
+        '--json lists the frame it touched.',
+        '--json lists the 2 frames it touched.',
+      ],
+    );
   });
 
   test('a round names the feature it was packed for, and pull --feature lists the marks raised '

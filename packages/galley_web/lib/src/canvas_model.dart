@@ -234,14 +234,17 @@ final class CanvasModel extends ChangeNotifier {
     switch (_review) {
       case ReviewRead(:final approvals):
         // The rounds are read one after another, so the one that failed is the last asked.
+        // A feature is asked of the galley alone, not kept: only the base is read whole.
         int? asked;
         Future<StoredRound> read(int n) => _roundAt(asked = n);
+        Future<RoundFeature?> featureOf(int n) => api.feature(asked = n);
         try {
           final touched = await featureTouched(
             await api.rounds(),
             approvals,
             shownN: shown.n,
             shown: shown.round,
+            featureOf: featureOf,
             read: read,
           );
           view = switch (touched) {

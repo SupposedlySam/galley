@@ -147,8 +147,11 @@ final class FakeGalley implements Galley {
   /// The files of a round, by its number, where it differs from [files].
   final Map<int, Map<String, Object?>> byRound;
 
-  /// The rounds read, in order.
+  /// The rounds read whole, in order.
   final roundReads = <int>[];
+
+  /// The rounds whose feature alone was read, in order.
+  final featureReads = <int>[];
 
   /// Rounds whose reading is refused with this, by number.
   final refuseRound = <int, Refused>{};
@@ -236,6 +239,15 @@ final class FakeGalley implements Galley {
     if (holdRound.remove(n) case final hold?) await hold.future;
     if (refuseRound[n] case final r?) throw r;
     return StoredRound.read(MemoryRoundFiles(byRound[n] ?? files));
+  }
+
+  /// Refused as [round] is, by [refuseRound]: a round refused is refused whatever is read of it.
+  @override
+  Future<RoundFeature?> feature(int n) async {
+    _check();
+    featureReads.add(n);
+    if (refuseRound[n] case final r?) throw r;
+    return StoredRound.readFeature(MemoryRoundFiles(byRound[n] ?? files));
   }
 
   @override

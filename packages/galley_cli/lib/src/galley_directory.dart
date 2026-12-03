@@ -110,6 +110,16 @@ final class GalleyDirectory {
   /// Round [n] as stored.
   Future<StoredRound> readRound(int n) => readRendered(roundPath(n), 'round $n');
 
+  /// The feature round [n] was pushed for, from its `feature.json` alone; null when it named
+  /// none. Refused, as [readRound] refuses, when the file does not read.
+  Future<RoundFeature?> readFeature(int n) async {
+    try {
+      return await StoredRound.readFeature(_DirectoryFiles(roundPath(n)));
+    } on FormatException catch (e) {
+      throw Refused.damaged('round $n: ${e.message}');
+    }
+  }
+
   /// The round rendered at [dir], which [name]s in a refusal: a stored round, or a render a
   /// push is sending.
   static Future<StoredRound> readRendered(String dir, String name) async {

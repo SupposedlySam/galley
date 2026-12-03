@@ -755,6 +755,10 @@ void main() {
       expect(compared.touched.changes.map((c) => '$c'), [
         for (final c in [FrameAdded(home), FrameAdded(menu), FrameAdded(cart)]) '$c',
       ]);
+      expect(api.roundReads, [
+        3,
+      ], reason: 'no round before it read whole: their features alone say there is no base');
+      expect(api.featureReads, [1, 2], reason: 'the approved round, then those back from it');
     });
 
     test('is nothing, and reads no other round, for a round pushed for none', () async {

@@ -35,8 +35,9 @@ void main() {
       Approvals.of(verdicts),
       shown: shown,
       feature: 'cart',
-      read: galley.round,
+      featureOf: galley.feature,
     );
+    expect(galley.reads, isEmpty, reason: 'a base is found by features alone, no round read whole');
     return (base, galley);
   }
 
@@ -50,7 +51,7 @@ void main() {
         verdicts: [approve(1), approve(3), approve(4)],
       );
       expect(base, const BaseRound(3, approved: true));
-      expect(galley.reads, {4: 1, 3: 1}, reason: 'rounds 1 and 2 are not needed to find it');
+      expect(galley.featureReads, {4: 1, 3: 1}, reason: 'rounds 1 and 2 are not needed to find it');
     });
 
     test("is another feature's approved round as readily as one of none", () async {
@@ -74,14 +75,18 @@ void main() {
     test('looks at no round after it', () async {
       final (base, galley) = await baseOf(3, cart: {3}, verdicts: [approve(4), approve(5)]);
       expect(base, const BaseRound(2, approved: false));
-      expect(galley.reads.keys, everyElement(lessThan(3)));
+      expect(galley.featureReads.keys, everyElement(lessThan(3)));
+      expect(galley.featureReads, isNotEmpty);
     });
 
     test('is the newest round before it of another feature or none, said as not approved, '
         'when none is approved', () async {
       final (base, galley) = await baseOf(5, cart: {4, 5}, other: {3}, verdicts: [approve(4)]);
       expect(base, const BaseRound(3, approved: false));
-      expect(galley.reads, {4: 1, 3: 1}, reason: 'each round read once, though 4 is asked twice');
+      expect(galley.featureReads, {
+        4: 1,
+        3: 1,
+      }, reason: 'each feature read once, though 4 is asked twice');
     });
 
     test(
@@ -157,17 +162,17 @@ void _touchedTests() {
       String said(FeatureBase base) => FeatureTouched(base, const []).said;
       expect(
         said(const BaseRound(3, approved: true)),
-        'Against round 3, the newest approved round before it of another feature or none: '
-        '0 changed · 0 new · 0 gone · 0 not compared · 0 the same.',
+        'Compared with round 3, the newest approved round before it of another feature or of '
+        'none: 0 changed · 0 new · 0 gone · 0 not compared · 0 the same.',
       );
       expect(
         said(const BaseRound(4, approved: false)),
-        'Against round 4, which is not approved: no round before it of another feature or none '
-        'is: 0 changed · 0 new · 0 gone · 0 not compared · 0 the same.',
+        'Compared with round 4, not approved (no earlier round of another feature, or of none, is '
+        'approved): 0 changed · 0 new · 0 gone · 0 not compared · 0 the same.',
       );
       expect(
         said(const NoBase('round 1 is the first')),
-        'Against no round, as round 1 is the first, so every frame is new to it: '
+        'Compared with no round (round 1 is the first), so every frame is new to it: '
         '0 changed · 0 new · 0 gone · 0 not compared · 0 the same.',
       );
     });
@@ -199,17 +204,18 @@ void _touchedTests() {
   });
 
   group('featureTouched (DESIGN D37)', () {
-    test('compares the round with its base, read once', () async {
+    test('compares the round with its base, found by features and read whole once', () async {
       final rounds = {
         1: await _round({'a': _d('1'), 'b': _d('2')}),
         2: await _round({'a': _d('9'), 'c': _d('3')}, feature: 'cart'),
       };
-      final reads = <int>[];
+      final reads = <int>[], asked = <int>[];
       final touched = await featureTouched(
         [1, 2],
         Approvals.of([RoundVerdict(round: 1, kind: VerdictKind.approved, by: 'Rae', at: _at)]),
         shownN: 2,
         shown: rounds[2]!,
+        featureOf: (n) async => rounds[(asked..add(n)).last]!.feature,
         read: (n) async => rounds[(reads..add(n)).last]!,
       );
       expect(touched!.base, const BaseRound(1, approved: true));
@@ -217,7 +223,8 @@ void _touchedTests() {
         for (final c in [FrameChanged(_key('a')), FrameAdded(_key('c')), FrameGone(_key('b'))])
           '$c',
       ]);
-      expect(reads, [1, 1], reason: 'once to find the base, once to compare');
+      expect(asked, [1], reason: 'its feature, to find the base');
+      expect(reads, [1], reason: 'read whole only to compare');
     });
 
     test('is every frame new when there is no base', () async {
@@ -227,6 +234,7 @@ void _touchedTests() {
         Approvals.of(const []),
         shownN: 1,
         shown: shown,
+        featureOf: (n) => fail('no feature to read: round $n'),
         read: (n) => fail('nothing to read: round $n'),
       );
       expect(touched!.base, const NoBase('round 1 is the first'));
@@ -241,23 +249,41 @@ void _touchedTests() {
           Approvals.of(const []),
           shownN: 2,
           shown: shown,
+          featureOf: (n) => fail('no feature to read: round $n'),
           read: (n) => fail('nothing to read: round $n'),
         ),
         isNull,
       );
     });
 
-    test('refuses in the words of a base round that does not read', () async {
+    test('refuses in the words of a base round, or a feature, that does not read', () async {
       final shown = await _round({'a': _d('1')}, feature: 'cart');
+      Future<FeatureTouched?> touched({
+        required Future<RoundFeature?> Function(int) featureOf,
+        required Future<StoredRound> Function(int) read,
+      }) => featureTouched(
+        [1, 2],
+        Approvals.of(const []),
+        shownN: 2,
+        shown: shown,
+        featureOf: featureOf,
+        read: read,
+      );
+      Matcher refused(String why) =>
+          throwsA(isA<Refused>().having((e) => e.message, 'message', why));
       await expectLater(
-        featureTouched(
-          [1, 2],
-          Approvals.of(const []),
-          shownN: 2,
-          shown: shown,
+        touched(
+          featureOf: (n) async => null,
           read: (n) async => throw const Refused.damaged('round 1 is cut short'),
         ),
-        throwsA(isA<Refused>().having((e) => e.message, 'message', 'round 1 is cut short')),
+        refused('round 1 is cut short'),
+      );
+      await expectLater(
+        touched(
+          featureOf: (n) async => throw const Refused.damaged('round 1: feature.json is not JSON'),
+          read: (n) => fail('no base to read: round $n'),
+        ),
+        refused('round 1: feature.json is not JSON'),
       );
     });
   });

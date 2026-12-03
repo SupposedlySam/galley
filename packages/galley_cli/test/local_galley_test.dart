@@ -105,6 +105,25 @@ void main() {
     expect(g.mark(raised.mark.id)!.status, MarkStatus.withdrawn);
   });
 
+  test('reads a round\'s feature from its feature.json alone: none without one, and refused, '
+      'naming the round, when it does not read (DESIGN D33)', () async {
+    expect(await local().feature(1), isNull, reason: 'a round pushed for no feature');
+    GalleyDirectory.writeFeature(g.roundPath(1), RoundFeature('cart', pr: '#12'));
+    // The index broken: the round does not read whole, and its feature still does.
+    File('${g.roundPath(1)}/index.json').writeAsStringSync('{');
+    await expectLater(local().round(1), throwsA(isA<Refused>()));
+    expect((await local().feature(1))?.toJson(), RoundFeature('cart', pr: '#12').toJson());
+    File('${g.roundPath(1)}/feature.json').writeAsStringSync('{');
+    await expectLater(
+      local().feature(1),
+      throwsA(
+        isA<Refused>()
+            .having((r) => r.kind, 'kind', RefusalKind.damaged)
+            .having((r) => r.message, 'message', startsWith('round 1: ')),
+      ),
+    );
+  });
+
   test('a work item names its image by a clean absolute path, or null when it has none', () async {
     await local().raise(frame: drawn, target: const AtNode([0]), note: 'a', by: 'r');
     await local().raise(frame: blank, target: const AtNode([0]), note: 'b', by: 'r');

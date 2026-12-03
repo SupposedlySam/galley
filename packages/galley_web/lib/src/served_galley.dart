@@ -24,6 +24,9 @@ final class ServedGalley implements Galley {
   Future<StoredRound> round(int n) => StoredRound.read(_HttpRoundFiles(this, n));
 
   @override
+  Future<RoundFeature?> feature(int n) => StoredRound.readFeature(_HttpRoundFiles(this, n));
+
+  @override
   FileAt file(int n, String path) => FileAt(_api(['rounds', '$n', ...path.split('/')]));
 
   @override

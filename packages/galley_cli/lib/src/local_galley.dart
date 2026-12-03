@@ -31,6 +31,9 @@ final class LocalGalley implements Galley {
   Future<StoredRound> round(int n) => directory.readRound(n);
 
   @override
+  Future<RoundFeature?> feature(int n) => directory.readFeature(n);
+
+  @override
   FileAt file(int n, String path) => FileAt(Uri.file(_absolute('${directory.roundPath(n)}/$path')));
 
   @override

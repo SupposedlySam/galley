@@ -1254,8 +1254,8 @@ void main() {
       final model = await pumpCanvas(tester, twoRounds(), reviewer: 'Tester');
       expect(
         touched(tester),
-        'Against round 1, the newest approved round before it of another feature or none: '
-        '1 changed · 2 new · 0 gone · 0 not compared · 1 the same.',
+        'Compared with round 1, the newest approved round before it of another feature or of '
+        'none: 1 changed · 2 new · 0 gone · 0 not compared · 1 the same.',
       );
       expect(drawn(tester), {home, items, cart, me}, reason: 'the whole round until asked');
       expect(find.text('Show only the 3 frames it touched'), findsOneWidget);

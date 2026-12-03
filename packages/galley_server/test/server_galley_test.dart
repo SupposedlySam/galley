@@ -55,6 +55,40 @@ void main() {
     expect(() => galley.file(2, 'frames/0.png'), throwsA(isA<Refused>()));
   });
 
+  test('reads a round\'s feature from its feature.json alone, checked against the manifest, '
+      'and none when it has none (DESIGN D33)', () async {
+    final feature = RoundFeature('cart', pr: '#12');
+    final files = {...roundFiles(), 'feature.json': utf8.encode(jsonEncode(feature.toJson()))};
+    server
+      ..round(g, 1, files)
+      ..round(g, 2, roundFiles())
+      // Its own bytes: files are kept by their hash, so tampering round 1's would tamper both.
+      ..round(
+        g,
+        3,
+        {...roundFiles(), 'feature.json': utf8.encode(jsonEncode(RoundFeature('menu').toJson()))},
+        tamper: {'feature.json': utf8.encode('{"name": "search"}')},
+      );
+    final galley = as(rae);
+    expect((await galley.feature(1))?.toJson(), feature.toJson());
+    expect(await galley.feature(2), isNull);
+    expect(
+      server.reads,
+      {'${sha256.convert(files['feature.json']!)}': 1},
+      reason:
+          'no record '
+          'or tree fetched for it, and nothing for a round with no feature.json',
+    );
+    await expectLater(
+      galley.feature(3),
+      throwsA(
+        isA<Refused>()
+            .having((r) => r.kind, 'kind', RefusalKind.damaged)
+            .having((r) => r.message, 'message', contains('feature.json')),
+      ),
+    );
+  });
+
   test('a file that is not what the manifest lists is refused, naming it', () async {
     final files = roundFiles();
     server.round(g, 1, files, tamper: {'trees/0.json': utf8.encode('{"bounds": "x"}')});

@@ -1,4 +1,5 @@
 import 'changes.dart';
+import 'feature.dart';
 import 'frame_key.dart';
 import 'json.dart';
 import 'round.dart';
@@ -66,23 +67,23 @@ final class NoBase extends FeatureBase {
 ///   at all, which in a galley nobody has given a verdict in yet would leave the view empty.
 /// - **When there is none, [NoBase].**
 ///
-/// Only the approved rounds are read while one is found, and then the rounds back from [shown],
-/// each once: a round's feature is read from the round. A round that does not read stops the search, in
-/// [read]'s words: passing over it might compare with a round older than the one the feature
-/// started from.
+/// Only the approved rounds' features are read while one is found, and then those back from
+/// [shown], each once, by [featureOf] (`Galley.feature`): no round is read whole to find
+/// the base. A feature that does not read stops the search, in [featureOf]'s words: passing
+/// over it might compare with a round older than the one the feature started from.
 Future<FeatureBase> featureBase(
   List<int> rounds,
   Approvals approvals, {
   required int shown,
   required String feature,
-  required Future<StoredRound> Function(int n) read,
+  required Future<RoundFeature?> Function(int n) featureOf,
 }) async {
   final before = [
     for (final n in rounds)
       if (n < shown) n,
   ].reversed.toList();
-  final asked = <int, Future<StoredRound>>{};
-  Future<bool> other(int n) async => (await (asked[n] ??= read(n))).feature?.name != feature;
+  final asked = <int, Future<RoundFeature?>>{};
+  Future<bool> other(int n) async => (await (asked[n] ??= featureOf(n)))?.name != feature;
   for (final n in before.where(approvals.approved)) {
     if (await other(n)) return BaseRound(n, approved: true);
   }
@@ -131,13 +132,16 @@ final class FeatureTouched {
   /// What it touched, against what: the base, and how many frames are of each kind
   /// ([sinceCounts]), every kind said.
   String get said {
+    // One colon, before the counts: the first adopting team found the not-approved sentence,
+    // which had two, hard to parse ("…which is not approved: no round … is: 0 changed").
     final against = switch (base) {
       BaseRound(:final n, approved: true) =>
-        'Against round $n, the newest approved round before it of another feature or none',
+        'Compared with round $n, the newest approved round before it of another feature or of '
+            'none',
       BaseRound(:final n, approved: false) =>
-        'Against round $n, which is not approved: no round before it of another feature or '
-            'none is',
-      NoBase(:final why) => 'Against no round, as $why, so every frame is new to it',
+        'Compared with round $n, not approved (no earlier round of another feature, or of none, '
+            'is approved)',
+      NoBase(:final why) => 'Compared with no round ($why), so every frame is new to it',
     };
     return '$against: ${sinceCounts(changes)}.';
   }
@@ -179,21 +183,28 @@ final class FeatureTouched {
 }
 
 /// What round [shownN], [shown], touched, of the galley's finished [rounds] as [approvals]
-/// say which are approved: compared with its [featureBase], read by [read]. Null when [shown]
-/// names no feature, so has nothing to compare.
+/// say which are approved: compared with its [featureBase], found by [featureOf] and read
+/// whole by [read]. Null when [shown] names no feature, so has nothing to compare.
 ///
-/// A round that does not read is refused in [read]'s words, never taken as one that touched
-/// nothing.
+/// A round or feature that does not read is refused in its reader's words, never taken as one
+/// that touched nothing.
 Future<FeatureTouched?> featureTouched(
   List<int> rounds,
   Approvals approvals, {
   required int shownN,
   required StoredRound shown,
+  required Future<RoundFeature?> Function(int n) featureOf,
   required Future<StoredRound> Function(int n) read,
 }) async {
   final name = shown.feature?.name;
   if (name == null) return null;
-  final base = await featureBase(rounds, approvals, shown: shownN, feature: name, read: read);
+  final base = await featureBase(
+    rounds,
+    approvals,
+    shown: shownN,
+    feature: name,
+    featureOf: featureOf,
+  );
   final (since, sinceN) = switch (base) {
     BaseRound(:final n) => ((await read(n)).frames, n),
     NoBase() => (const <RoundFrame>[], 0),

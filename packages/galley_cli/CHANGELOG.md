@@ -4,6 +4,15 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.30
+
+- `pull --feature` refuses a mistyped name without reading every round whole, and filters
+  marks by the feature of the round each was raised on the same way (DESIGN D37).
+- `galley status` says "It touched no frame." for a feature that touched none, and the
+  comparison is reworded, one colon before the counts.
+- The canvas is pinned at 0.5.30: it finds a feature's base from the rounds' features alone,
+  and says the comparison in the new words.
+
 ## 0.5.29
 
 - `galley status` says what the newest round's feature touched, against which round, with

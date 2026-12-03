@@ -77,6 +77,31 @@ void main() {
     expect(asked.map((r) => r.url.path), containsAll(files.keys.map((k) => '/api/rounds/1/$k')));
   });
 
+  test("a round's feature is its feature.json alone, none when that is a 404, and a refusal "
+      'when it fails otherwise (DESIGN D33)', () async {
+    final feature = RoundFeature('cart', pr: '#12');
+    final (api, asked) = serve({
+      ...{
+        for (final MapEntry(:key, :value) in roundFiles([home]).entries)
+          '/api/rounds/1/$key': (200, value!),
+      },
+      '/api/rounds/1/feature.json': (200, feature.toJson()),
+      '/api/rounds/3/feature.json': (500, {'error': 'the galley is damaged: feature.json'}),
+    });
+    expect((await api.feature(1))?.toJson(), feature.toJson());
+    expect(await api.feature(2), isNull);
+    expect(asked.map((r) => r.url.path), [
+      '/api/rounds/1/feature.json',
+      '/api/rounds/2/feature.json',
+    ], reason: 'no index, record or tree asked for');
+    await expectLater(
+      api.feature(3),
+      throwsA(
+        isA<Refused>().having((e) => e.message, 'message', 'the galley is damaged: feature.json'),
+      ),
+    );
+  });
+
   test('a round file that fails for any other reason is a refusal, not a missing file', () async {
     final (api, _) = serve({
       '/api/rounds/1/index.json': (200, roundFiles([home])['index.json']!),

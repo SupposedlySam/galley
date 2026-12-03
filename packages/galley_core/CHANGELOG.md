@@ -4,6 +4,15 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.5.30
+
+- `Galley.feature(n)` and `StoredRound.readFeature`: a round's feature from its `feature.json`
+  alone (DESIGN D37). `workItems` with a feature, and `featureBase`, read features this way, so
+  no round is read whole to filter marks, to say a feature is absent, or to find a base.
+  `featureBase` takes `featureOf` in place of `read`; `featureTouched` takes both.
+- `FeatureTouched.said` reads "Compared with round N, not approved (no earlier round of another
+  feature, or of none, is approved): …", one colon, before the counts.
+
 ## 0.5.29
 
 - `FeatureTouched` and `featureTouched`: what a feature's round touched against its

@@ -50,6 +50,11 @@ final class ServerGalley implements Galley {
     return StoredRound.read(reader);
   }
 
+  /// One file fetched, not the round's every file as [round] prefetches them.
+  @override
+  Future<RoundFeature?> feature(int n) async =>
+      StoredRound.readFeature(_ServerRoundFiles(store, await _round(n)));
+
   /// Where the file at [path] in round [n] is fetched from, by its SHA-256, with the user's
   /// token in a header (D19). The round must have been read by [round] first: its manifest is
   /// what names the file's SHA-256.

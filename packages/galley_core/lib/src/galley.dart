@@ -1,4 +1,5 @@
 import 'anchor.dart';
+import 'feature.dart';
 import 'frame_key.dart';
 import 'frame_tree.dart';
 import 'hotspot.dart';
@@ -30,6 +31,16 @@ abstract interface class Galley {
 
   /// Finished round [n]: its index, every record and every tree.
   Future<StoredRound> round(int n);
+
+  /// The feature finished round [n] was pushed for (DESIGN D33), or null when it named none,
+  /// read from its `feature.json` alone ([StoredRound.readFeature]).
+  ///
+  /// What a question about rounds' features asks of each round, which [round] answers only by
+  /// reading every record and tree: measured on the first adopting app, a mistyped
+  /// `pull --feature` read every round whole and took over two minutes to refuse. Rejected:
+  /// keeping each round's feature in its row or listing, which every backend would have to
+  /// write and migrate, for a file each already serves.
+  Future<RoundFeature?> feature(int n);
 
   /// Where the file at [path] of round [n], such as a frame's PNG, is read from: a file on
   /// this machine, or a URL and the headers its fetch carries.
@@ -405,11 +416,12 @@ final class LeftOut {
 /// [WorkItems.featureUnknown]. Rejected: the feature of the round it was last placed in, which
 /// moves every open mark to whichever feature was pushed last.
 ///
-/// When no round read was pushed for [feature], [WorkItems.featureAbsent] says which features
-/// were. The rounds are read for it only then, newest first, and only until one carries it:
-/// a round is read whole, and a feature with work waiting is found among the rounds already
-/// read for its marks. Rejected: reading every round's features up front, which costs every
-/// pull a read of every round, to answer a question asked only when a name finds nothing.
+/// A round's feature is read with [Galley.feature], its `feature.json` alone; a round is read
+/// whole only for a mark listed from it. When no round read was pushed for [feature],
+/// [WorkItems.featureAbsent] says which features were. The rounds are asked for it only then,
+/// newest first, and only until one carries it. Rejected: asking every round up front, which
+/// costs every pull a read per round, to answer a question asked only when a name finds
+/// nothing.
 Future<WorkItems> workItems(
   Galley galley, {
   bool all = false,
@@ -418,6 +430,7 @@ Future<WorkItems> workItems(
 }) async {
   final name = imageAt ?? (n, image) => _named(galley.file(n, image));
   final rounds = <int, Future<StoredRound>>{};
+  final features = <int, Future<RoundFeature?>>{};
   // One after the other: a record's `.wait` throws a ParallelWaitError, which would hide the
   // Refused that says what was refused.
   final numbers = await galley.rounds();
@@ -432,8 +445,8 @@ Future<WorkItems> workItems(
         unknown.add(LeftOut(p.mark.id, 'the round it was raised on is not recorded'));
         continue;
       }
-      final stored = await (rounds[raised] ??= galley.round(raised));
-      if (stored.feature?.name != feature) {
+      final of = await (features[raised] ??= galley.feature(raised));
+      if (of?.name != feature) {
         other++;
         continue;
       }
@@ -447,34 +460,34 @@ Future<WorkItems> workItems(
     feature: feature,
     featureUnknown: unknown,
     ofOtherFeatures: other,
-    featureAbsent: feature == null ? null : await _absent(galley, numbers, rounds, feature),
+    featureAbsent: feature == null ? null : await _absent(galley, numbers, features, feature),
   );
 }
 
 /// Null when a round of [numbers] was pushed for [feature]; what they were pushed for when
-/// none read was. The rounds [read] already settle it without another read when one carries
-/// it.
+/// none read was. The features already [read] settle it without another read when one is
+/// [feature].
 Future<FeatureAbsent?> _absent(
   Galley galley,
   List<int> numbers,
-  Map<int, Future<StoredRound>> read,
+  Map<int, Future<RoundFeature?>> read,
   String feature,
 ) async {
-  for (final round in read.values) {
-    if ((await round).feature?.name == feature) return null;
+  for (final of in read.values) {
+    if ((await of)?.name == feature) return null;
   }
   final pushedFor = <String>[], unread = <UnreadRound>[];
   for (final n in numbers.reversed) {
-    final StoredRound stored;
+    final RoundFeature? of;
     try {
-      stored = await (read[n] ??= galley.round(n));
+      of = await (read[n] ??= galley.feature(n));
     } on Object catch (e) {
       final why = _unread(e);
       if (why == null) rethrow;
       unread.add(UnreadRound(n, why));
       continue;
     }
-    final name = stored.feature?.name;
+    final name = of?.name;
     if (name == feature) return null;
     if (name != null) pushedFor.add(name);
   }

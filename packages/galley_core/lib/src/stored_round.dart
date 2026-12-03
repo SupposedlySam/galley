@@ -65,12 +65,7 @@ final class StoredRound {
     } on RoundFileMissing {
       provenance = Unrecorded('the round has no $_provenance: it was packed before 0.3.2');
     }
-    RoundFeature? feature;
-    try {
-      feature = RoundFeature.fromJson(await files.json(_feature), _feature);
-    } on RoundFileMissing {
-      feature = null;
-    }
+    final feature = await readFeature(files);
     final frames = <RoundFrame>[];
     for (final path in manifest.frames) {
       final record = FrameRecord.fromJson(await files.json(path), path);
@@ -86,6 +81,17 @@ final class StoredRound {
       frames.add(RoundFrame(record, tree == null ? null : FrameTree.fromJson(tree, treePath!)));
     }
     return StoredRound._(provenance, feature, manifest, List.unmodifiable(frames));
+  }
+
+  /// The round's `feature.json` alone, as [read] reads it: null when there is none, and a
+  /// [FormatException] when it does not read. For `Galley.feature`, which answers a question
+  /// about rounds' features without reading their frames.
+  static Future<RoundFeature?> readFeature(RoundFiles files) async {
+    try {
+      return RoundFeature.fromJson(await files.json(_feature), _feature);
+    } on RoundFileMissing {
+      return null;
+    }
   }
 
   /// Where the round came from, or why that is not known.

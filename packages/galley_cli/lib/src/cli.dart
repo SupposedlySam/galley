@@ -635,9 +635,8 @@ final class _Status extends _GalleyCommand {
       case null:
         break;
       case Known(value: final touched):
-        final n = touched.touched.length;
         c.out.writeln('  What ${newest.feature?.name} touched: ${touched.said}');
-        c.out.writeln('  --json lists the ${n == 1 ? 'frame' : '$n frames'} it touched.');
+        c.out.writeln('  ${jsonListsTouched(touched.touched.length)}');
       case Unrecorded(:final reason):
         c.out.writeln('  What ${newest.feature?.name} touched is not known: $reason.');
     }
@@ -1013,3 +1012,12 @@ final class _Bundle extends _GalleyCommand {
     return 0;
   }
 }
+
+/// Where `galley status` points an agent for the [n] frames a feature touched; when it touched
+/// none, that, rather than "--json lists the 0 frames", which the first adopting team found
+/// read oddly on a round that changed nothing.
+String jsonListsTouched(int n) => switch (n) {
+  0 => 'It touched no frame.',
+  1 => '--json lists the frame it touched.',
+  _ => '--json lists the $n frames it touched.',
+};

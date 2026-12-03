@@ -2402,3 +2402,36 @@ else, and the frames it touched that nobody had marked could not be named outsid
 - **The text gives the counts, not the frames.** A round with no base is every frame, which on
   the first adopter is hundreds of lines in a summary; `--json` lists them. Rejected: listing
   them in the text.
+
+### 0.5.30: a round's feature is read alone
+A question about rounds' features now reads each round's `feature.json` and nothing else
+(`Galley.feature`, `StoredRound.readFeature`). Observed on the first adopter, at 900 frames a
+round: a mistyped `pull --feature` took over two minutes to refuse, because finding which
+features the rounds were pushed for read every round whole, every record and tree. The
+canvas's search for a feature's base did the same for each round it passed over.
+
+- **Who asks:** `pull --feature`'s filter, which asks the feature of the round each mark was
+  raised on; the refusal of a name no round carries; and `featureBase`, which now takes the
+  features alone, so a round is read whole only to be compared or listed from.
+- **Each backend reads the one file:** a directory, the server (one file fetched, checked
+  against the round's manifest, not the round's every file prefetched), and `galley serve`
+  over HTTP. A round with no `feature.json` named none; one that does not read is refused in
+  the round's name, as before.
+- **Rejected:** keeping each round's feature in its row or in the round listing. Every backend
+  would have to write and migrate it, for a file each of them already serves.
+- **What it does not change:** the round shown is still read whole, and the base too, as both
+  are compared frame by frame.
+
+Proved by the read counts: `galley_test.dart` and `feature_base_test.dart` (features read, each
+once, and no round read whole to find a base or to say a name is absent),
+`local_galley_test.dart` (a feature read with the round's index broken),
+`server_galley_test.dart` (one file fetched, a tampered one refused) and
+`served_galley_test.dart` (one URL asked), and `canvas_model_test.dart`. Mutations caught (6):
+each backend, the filter, the absent search and the canvas reading the round whole for its
+feature.
+
+The same release rewords the comparison, after the first adopting team found "Against round
+12, which is not approved: no round before it of another feature or none is: …" hard to
+parse: now "Compared with round 12, not approved (no earlier round of another feature, or of
+none, is approved): …", one colon, before the counts. `galley status` says "It touched no
+frame." rather than "--json lists the 0 frames it touched."

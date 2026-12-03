@@ -196,6 +196,7 @@ Future<Recorded<FeatureTouched>?> _touched(
       approvals,
       shownN: n,
       shown: stored,
+      featureOf: galley.feature,
       read: galley.round,
     );
     return touched == null ? null : Known(touched);
