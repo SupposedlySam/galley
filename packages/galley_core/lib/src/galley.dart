@@ -567,7 +567,14 @@ Future<Recorded<FeatureTouched>> _touchedNewest(
   }
   final approvals = Approvals.of(await galley.verdicts());
   // Null only when the round read whole names no feature, though its feature.json named one.
-  return await touchedIn(galley, numbers, approvals, n, stored) ??
+  return await touchedIn(
+        galley,
+        numbers,
+        approvals,
+        n,
+        stored,
+        read: (k) => rounds[k] ??= galley.round(k),
+      ) ??
       Unrecorded('round $n names no feature when read whole');
 }
 
@@ -576,14 +583,17 @@ Future<Recorded<FeatureTouched>> _touchedNewest(
 /// not read ([Refused], or [FormatException] from one a galley sent malformed). Null when
 /// [stored] names no feature.
 ///
-/// One for `galley status` and `pull --feature`, so both say it in the same words.
+/// One for `galley status` and `pull --feature`, so both say it in the same words. [read]
+/// reads a round whole, [Galley.round] when not given: a caller that has read rounds already
+/// passes its own, so a round is not read again.
 Future<Recorded<FeatureTouched>?> touchedIn(
   Galley galley,
   List<int> rounds,
   Approvals approvals,
   int n,
-  StoredRound stored,
-) async {
+  StoredRound stored, {
+  Future<StoredRound> Function(int n)? read,
+}) async {
   try {
     final touched = await featureTouched(
       rounds,
@@ -591,7 +601,7 @@ Future<Recorded<FeatureTouched>?> touchedIn(
       shownN: n,
       shown: stored,
       featureOf: galley.feature,
-      read: galley.round,
+      read: read ?? galley.round,
     );
     return touched == null ? null : Known(touched);
   } on Refused catch (e) {

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart';
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:galley_core/galley_core.dart';
 
 import 'membership.dart';
@@ -40,12 +40,48 @@ final class ServerGalley implements Galley {
 
   final _rounds = <int, RoundRow>{};
 
+  /// Every file read so far, by its SHA-256, once it has been checked against it: for the whole
+  /// galley, not one round. A file is named by its hash, so two rounds listing the same hash
+  /// list the same bytes, and one fetch serves both.
+  ///
+  /// Observed: on the first adopting app, `galley status` took 92 s on a galley of 17 rounds of
+  /// about 900 frames. It reads the newest round whole and the round it compares it with, and
+  /// each round's reader fetched every record and tree again, though all but a dozen frames
+  /// were the same files. Rejected: a cache per round, as it was, which fetches them again for
+  /// every round read; and keeping a failed fetch, which would answer every later read with a
+  /// failure that may have been the network's for a moment.
+  ///
+  /// It grows with the distinct files read, which a reader holding the rounds it read holds
+  /// parsed anyway.
+  final _verified = <String, Future<Uint8List>>{};
+
+  /// The bytes named [sha256], fetched once and checked against it. [mismatch] says, given the
+  /// SHA-256 the bytes have instead, which file of which round they were read for.
+  Future<Uint8List> _bytes(String sha256, String Function(String actual) mismatch) {
+    if (_verified[sha256] case final known?) return known;
+    final fetched = () async {
+      final bytes = await store.bytes(sha256);
+      final actual = '${crypto.sha256.convert(bytes)}';
+      if (actual != sha256) throw Refused.damaged(mismatch(actual));
+      return bytes;
+    }();
+    unawaited(
+      fetched.then<void>(
+        (_) {},
+        onError: (Object _) {
+          if (identical(_verified[sha256], fetched)) _verified.remove(sha256);
+        },
+      ),
+    );
+    return _verified[sha256] = fetched;
+  }
+
   @override
   Future<List<int>> rounds() async => [for (final r in await _finishedRounds()) r.number];
 
   @override
   Future<StoredRound> round(int n) async {
-    final reader = _ServerRoundFiles(store, await _round(n));
+    final reader = _ServerRoundFiles(_bytes, await _round(n));
     await reader.prefetch();
     return StoredRound.read(reader);
   }
@@ -53,7 +89,7 @@ final class ServerGalley implements Galley {
   /// One file fetched, not the round's every file as [round] prefetches them.
   @override
   Future<RoundFeature?> feature(int n) async =>
-      StoredRound.readFeature(_ServerRoundFiles(store, await _round(n)));
+      StoredRound.readFeature(_ServerRoundFiles(_bytes, await _round(n)));
 
   /// Where the file at [path] in round [n] is fetched from, by its SHA-256, with the user's
   /// token in a header (D19). The round must have been read by [round] first: its manifest is
@@ -516,13 +552,13 @@ final class _MarkRows {
 /// against it as it is read: the server names a file by its hash, and a reader does not take
 /// that on trust.
 final class _ServerRoundFiles implements RoundFiles {
-  _ServerRoundFiles(this._store, this._round)
+  _ServerRoundFiles(this._fetch, this._round)
     : _listed = {for (final f in _round.manifest) f.path: f};
 
-  final GalleyStore _store;
+  /// [ServerGalley._bytes]: fetched once for the galley, and checked.
+  final Future<Uint8List> Function(String sha256, String Function(String actual) mismatch) _fetch;
   final RoundRow _round;
   final Map<String, RoundFile> _listed;
-  final _read = <String, Future<Uint8List>>{};
 
   /// Fetches every JSON file of the round, [ServerGalley.fetchesAtOnce] at a time.
   /// [StoredRound.read] asks for them one after another, which over HTTP is one round trip per
@@ -551,16 +587,13 @@ final class _ServerRoundFiles implements RoundFiles {
     return jsonDecode(utf8.decode(bytes));
   }
 
-  Future<Uint8List> _bytes(String path) => _read[path] ??= () async {
+  Future<Uint8List> _bytes(String path) {
     final listed = _listed[path]!;
-    final bytes = await _store.bytes(listed.sha256);
-    final actual = '${sha256.convert(bytes)}';
-    if (listed.sha256 != actual) {
-      throw Refused.damaged(
-        'round ${_round.number}\'s $path is not the file its manifest lists: its SHA-256 is '
-        '$actual, and the manifest says ${listed.sha256}',
-      );
-    }
-    return bytes;
-  }();
+    return _fetch(
+      listed.sha256,
+      (actual) =>
+          'round ${_round.number}\'s $path is not the file its manifest lists: its SHA-256 is '
+          '$actual, and the manifest says ${listed.sha256}',
+    );
+  }
 }

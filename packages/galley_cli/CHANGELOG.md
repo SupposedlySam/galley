@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.5
+
+- Fixed: `galley status` on a served galley no longer fetches the files two rounds share
+  twice, or reads one round twice (galley_core, galley_server 0.6.5).
+- The canvas: a read the server answers 500, 502 or 504 while busy is sent again, so the
+  verdict bar names the reviewers rather than saying who reviews is not known; and comparing
+  a feature with its base fetches only the files the two rounds do not share.
+
 ## 0.6.4
 
 - The canvas names the reviewers still to speak on the round shown, or says a galley has none

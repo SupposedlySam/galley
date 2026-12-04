@@ -10,10 +10,16 @@ import 'package:http/http.dart' as http;
 /// - A 429 or a 503, whatever the method: both say the server did not process the request
 ///   (RFC 9110 15.6.4, RFC 6585 4). zonai's rate limiter answers 429 with `Retry-After`; a
 ///   proxy in front of a machine that is starting answers 503.
-/// - A request that failed to connect or was cut off ([http.ClientException]), but only a GET,
-///   HEAD or PUT. Those are idempotent (RFC 9110 9.2.2), and Galley's one PUT stores bytes
-///   under their own hash. A POST or PATCH cut off may have landed, and sending it again could
-///   land it twice; its failure is passed on, and the user acts again on what they read.
+/// - A request that failed to connect or was cut off ([http.ClientException]), or was answered
+///   500, 502 or 504, but only a GET, HEAD or PUT. Those are idempotent (RFC 9110 9.2.2), and
+///   Galley's one PUT stores bytes under their own hash. A POST or PATCH cut off or failed may
+///   have landed, and sending it again could land it twice; its failure is passed on, and the
+///   user acts again on what they read.
+///
+///   Observed (2026-12-04): on a server busy with a canvas loading 900 frames, zonai's rules
+///   worker gave up after a second, and a read of the galley's members was answered 500. The
+///   canvas said who reviews was not known, though a moment later the same read answered.
+///   Rejected: sending a 500 again whatever the method, which could write a POST twice.
 ///
 /// A `Retry-After` in seconds is waited for, unless it is longer than [longest], when the
 /// answer is passed on as it is: a wait of minutes is the user's to choose. By default
@@ -63,17 +69,23 @@ final class RetryingClient extends http.BaseClient {
     // Read once, so each attempt can send the same bytes: a request's body is a stream that
     // is read when it is sent.
     final body = await request.finalize().toBytes();
+    final idempotent = _idempotent.contains(request.method.toUpperCase());
     for (var attempt = 1; ; attempt++) {
       final last = attempt == attempts;
       final http.StreamedResponse response;
       try {
         response = await _inner.send(_copy(request, body));
       } on http.ClientException {
-        if (last || !_idempotent.contains(request.method.toUpperCase())) rethrow;
+        if (last || !idempotent) rethrow;
         await _wait(_backoff(attempt));
         continue;
       }
-      if (last || (response.statusCode != 429 && response.statusCode != 503)) return response;
+      final again = switch (response.statusCode) {
+        429 || 503 => true,
+        500 || 502 || 504 => idempotent,
+        _ => false,
+      };
+      if (last || !again) return response;
       final delay = _retryAfter(response) ?? _backoff(attempt);
       if (delay > longest) return response;
       await response.stream.drain<void>();

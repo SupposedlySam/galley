@@ -124,13 +124,41 @@ void main() {
   });
 
   group('any other answer', () {
-    for (final status in [200, 400, 401, 409, 500, 502]) {
+    for (final status in [200, 400, 401, 404, 409, 501]) {
       test('is passed on at once: $status', () async {
         final client = over([status, 200]);
-        final response = await client.post(Uri.parse('https://galley.test/db'), body: '{}');
+        final response = await client.get(Uri.parse('https://galley.test/db'));
         expect((response.statusCode, sent.length, waited.length), (status, 1, 0));
       });
     }
+  });
+
+  group('a 500, 502 or 504', () {
+    for (final status in [500, 502, 504]) {
+      for (final method in ['GET', 'HEAD', 'PUT']) {
+        test('is sent again for a $method, after the backoff: $status', () async {
+          final client = over([status, 200]);
+          final request = http.Request(method, Uri.parse('https://galley.test/db/list'));
+          final response = await client.send(request);
+          expect((response.statusCode, sent.length), (200, 2));
+          expect(waited, [const Duration(milliseconds: 1)]);
+        });
+      }
+      for (final method in ['POST', 'PATCH', 'DELETE']) {
+        test('is passed on at once for a $method, which may have landed: $status', () async {
+          final client = over([status, 200]);
+          final request = http.Request(method, Uri.parse('https://galley.test/db'))..body = '{}';
+          final response = await client.send(request);
+          expect((response.statusCode, sent.length, waited.length), (status, 1, 0));
+        });
+      }
+    }
+
+    test('is passed on once the attempts are spent', () async {
+      final client = over([500, 502, 504, 200]);
+      final response = await client.get(Uri.parse('https://galley.test/db/list'));
+      expect((response.statusCode, response.body, sent.length), (504, 'answer 3', 3));
+    });
   });
 
   group('a request cut off', () {

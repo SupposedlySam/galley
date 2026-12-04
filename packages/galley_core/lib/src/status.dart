@@ -153,17 +153,21 @@ Future<GalleyStatus> galleyStatus(Galley galley) async {
   final approvals = Approvals.of(await galley.verdicts());
   final all = [for (final p in marks.placed) p.mark];
   GivenVerdict given(RoundVerdict v) => GivenVerdict(v, unresolvedWhen(v, all));
-  Future<NamedRound?> named(int? n) async =>
-      n == null ? null : NamedRound.of(n, await galley.round(n));
+  // Each round read whole once. Observed: the round a feature is compared with is often the
+  // newest approved one too, and was read twice; on a server, a whole round is a fetch for each
+  // of its records and trees.
+  final read = <int, Future<StoredRound>>{};
+  Future<StoredRound> whole(int n) => read[n] ??= galley.round(n);
+  Future<NamedRound?> named(int? n) async => n == null ? null : NamedRound.of(n, await whole(n));
   final known = await galley.reviewers();
   final newest = rounds.lastOrNull;
-  final stored = newest == null ? null : await galley.round(newest);
+  final stored = newest == null ? null : await whole(newest);
   final onNewest = [if (newest != null) ...approvals.on(newest).map(given)];
   return GalleyStatus(
     newest: newest == null ? null : NamedRound.of(newest, stored!),
     newestFeature: newest == null
         ? null
-        : await touchedIn(galley, rounds, approvals, newest, stored!),
+        : await touchedIn(galley, rounds, approvals, newest, stored!, read: whole),
     approved: newest != null && approvals.approved(newest),
     onNewest: onNewest,
     newestApproved: await named(approvals.newestApproved),

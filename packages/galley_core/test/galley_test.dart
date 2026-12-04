@@ -711,6 +711,9 @@ void main() {
       );
       expect(status['unresolved'], 4);
       expect(status['damaged'], isEmpty);
+      // Round 1 is both the round round 2's feature is compared with and the newest approved:
+      // read whole once, as the newest is.
+      expect(g.reads, {2: 1, 1: 1});
     });
 
     test(
@@ -814,6 +817,7 @@ void main() {
       expect(status.approved, true);
       expect(status.newestApproved?.round, 2);
       expect(status.newest?.round, 2);
+      expect(g.reads, {2: 1}, reason: 'the newest is named from the one read');
     });
   });
 

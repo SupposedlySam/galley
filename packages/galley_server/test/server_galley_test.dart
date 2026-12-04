@@ -55,6 +55,33 @@ void main() {
     expect(() => galley.file(2, 'frames/0.png'), throwsA(isA<Refused>()));
   });
 
+  test('reads a file two rounds share once, and fetches again one whose fetch failed', () async {
+    final files = roundFiles();
+    final feature = utf8.encode(jsonEncode(RoundFeature('cart').toJson()));
+    String sha(List<int> bytes) => '${sha256.convert(bytes)}';
+    server
+      ..round(g, 1, files)
+      ..round(g, 2, {...files, 'feature.json': feature});
+    var failing = true;
+    server.before = (name, _) async {
+      if (name == 'bytes' && failing) {
+        failing = false;
+        throw const Refused.environment('the network, for a moment');
+      }
+    };
+    final galley = as(rae);
+    await expectLater(galley.round(1), throwsA(isA<Refused>()));
+    expect((await galley.round(1)).frames.map((f) => f.record.key), [home]);
+    final second = await galley.round(2);
+    expect(second.frames.map((f) => f.record.key), [home]);
+    expect(second.feature?.name, 'cart');
+    // Round 2 lists round 1's files and one of its own: that one is fetched, and no other again.
+    expect(server.reads, {
+      for (final p in ['index.json', 'records/0.json', 'trees/0.json']) sha(files[p]!): 1,
+      sha(feature): 1,
+    });
+  });
+
   test('reads a round\'s feature from its feature.json alone, checked against the manifest, '
       'and none when it has none (DESIGN D33)', () async {
     final feature = RoundFeature('cart', pr: '#12');

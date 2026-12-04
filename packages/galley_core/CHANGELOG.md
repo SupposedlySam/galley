@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.5
+
+- Fixed: `galleyStatus` reads each round whole once. The round a feature is compared with
+  is often the newest approved one too, and was read twice.
+- Added: `touchedIn` takes an optional `read`, so a caller that has read rounds already does
+  not read them again.
+
 ## 0.6.4
 
 - Added: `Approvals.stillToSpeak`, the reviewers who have given no verdict on a round, in the

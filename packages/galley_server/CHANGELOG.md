@@ -4,6 +4,17 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.5
+
+- Fixed: `ServerGalley` fetches a file once for the whole galley, by its SHA-256, not once
+  per round that lists it. Rounds share all but their changed frames' files, so `galley
+  status`, which reads two rounds, fetched almost every file twice: measured at 92 s on a
+  galley of 17 rounds of about 900 frames. A failed fetch is not kept, and is tried again.
+- Fixed: `RetryingClient` sends a GET, HEAD or PUT again when it is answered 500, 502 or 504,
+  as it did for a 429 or 503. A busy server's rules gave up on a read of the galley's members
+  with a 500, and the canvas said who reviews was not known. A POST or PATCH is still passed
+  on, as it may have landed.
+
 ## 0.6.4
 
 - No change; released with 0.6.4.
