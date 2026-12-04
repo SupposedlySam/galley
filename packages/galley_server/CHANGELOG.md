@@ -4,6 +4,10 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.2
+
+- No change; released with 0.6.2.
+
 ## 0.6.1
 
 - Fixed: a 503 in which zonai says a worker failed is refused as that failure, in zonai's words,

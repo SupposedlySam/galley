@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.2
+
+- A mark, an answer, a visit, a verdict and a finish no longer read every round of the galley
+  whole: their hooks read the rounds' numbers from a view, `round_heads`, which only the server
+  may read, and read whole only the one round they judge against (DESIGN D32).
+
 ## 0.6.1
 
 - Fixed: a galley of many large rounds could no longer be finished, marked, answered or visited.

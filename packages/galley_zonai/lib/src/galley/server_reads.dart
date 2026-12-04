@@ -36,7 +36,9 @@ abstract final class ServerReads {
   /// first adopting app: its sixteen rounds were 18 MB in one page, and its sixteenth could
   /// not be finished. Rejected: a page of some rounds, which a round of long paths outgrows,
   /// and reading the rounds by number, which `get.many` cannot order or cut to columns. The
-  /// other tables' rows are small and bounded: a note, an anchor, a path.
+  /// other tables' rows are small and bounded: a note, an anchor, a path. Since 0.6.2 the hooks
+  /// read a galley's rounds from the round heads, by number alone (`GalleyFacts.rounds`), and
+  /// a round's row only by its id. This is kept for a read of many rounds added later.
   static const _pages = {'rounds': 1};
 
   /// Every row of [table] matching [where].

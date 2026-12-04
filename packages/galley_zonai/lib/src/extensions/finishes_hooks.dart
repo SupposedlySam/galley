@@ -20,7 +20,7 @@ final class FinishesHooks extends Extension<Finish> {
     );
     final earlier = [
       for (final r in await facts.rounds)
-        if ((r['number']! as int) < finishing.number) r['id']! as String,
+        if (r.number < finishing.number) r.id,
     ];
     judged(
       FinishWrite(

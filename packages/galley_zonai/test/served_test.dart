@@ -362,6 +362,14 @@ void main() {
       expect([for (final f in (await rae.list('files')).items) f['path']], ['index.json']);
       expect((await cy.list('rounds')).items, isEmpty);
       expect((await cy.list('files')).items, isEmpty);
+      // The round heads are the hooks' own read (DESIGN D32): every member, the owner too, is
+      // refused them, while the hooks above read them to number and finish this round.
+      expect(
+        [
+          for (final who in [owner, rae, cy]) (await who.list('round_heads')).status,
+        ],
+        [403, 403, 403],
+      );
     });
 
     test('takes no file once finished', () async {

@@ -2130,11 +2130,31 @@ same rows, and would have failed too.
   Rejected: reading every 503 as a failure, since a server that is only busy is not failing.
   Two mutants are caught: never matching, and matching every 503 with words.
 
+### 0.6.2: the hooks read a galley's rounds by number alone
+A mark, an answer, a visit, a verdict and a finish each read every round of the galley, whole,
+for nothing but each round's id and number. So the cost of each write grew by a round's frames
+and manifest with every round pushed, about a megabyte a round on the adopting app.
+
+- **The round heads are a view** (`round_heads_operations.dart`, zonai_schema's
+  `ViewOperations`): each round's id, galley and number, selected from `rounds`. No table is
+  made for it, since its declaration is under `operationsPath`, where the migration generator
+  never looks. `GalleyFacts.rounds` reads it, and the one round read whole is the newest
+  finished, by its id, for an event's judge.
+  - Rejected: a `number` copied onto each finish. A finish written before it would lack one,
+    and a client would have to be trusted to write it rightly.
+- **Only the server reads it.** Its table rules and its row rules each refuse anyone but an
+  admin, which the server's own reads are. A member reads `rounds`, under its scope.
+- **Tested served.**
+  - The view's numbers bear the load: reading each a round lower fails ten served tests.
+  - Refusing the server its list of the view fails the store's served tests.
+  - The owner and both reviewers are refused the view (403 each). Opening both rules makes it
+    200; opening either one alone does not, since the other still refuses.
+  - The galley of 0.6.1's test, five rounds of 3800 frames, is marked, answered and visited with
+    0.6.1's paging taken out. The paging stays, for a read of many rounds added later.
+
 ### Not done
-- **Every mark, answer and visit still reads every round's whole row.** The hooks need only a
-  round's number and whether it is finished (`GalleyFacts.rounds`), but no read can select
-  columns, so the cost of a write grows by a round's frames with each round pushed. It now takes
-  more messages, but it no longer fails.
+- **Each layer of the view's refusal is not tested alone.** The test sees a leak only once both
+  are opened.
 - **The kept round rows are tested only served** (`served_test.dart`), not on their own.
 - **The writer's seats are still read for each asking** (`Seats.of`, twice a row). An owner's
   seat is never revoked, so a kept "owns it" would stay true. It is not kept: on the host, all

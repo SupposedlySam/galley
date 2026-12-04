@@ -8,6 +8,9 @@ import 'package:zonai_schema/zonai_schema.dart';
 /// Each fact is read when asked for and kept for the one write, so a hook that needs the
 /// members twice reads them once. Built per write and dropped after it: a hook runs on
 /// zonai's one writing chain, so the rows do not change while it is asked.
+/// A round of a galley by its id and number, without what it renders.
+typedef RoundNumber = ({String id, int number});
+
 final class GalleyFacts {
   /// The facts of galley [galley].
   GalleyFacts(this.galley);
@@ -81,8 +84,14 @@ final class GalleyFacts {
     return row == null ? null : Member.fromRow(row);
   }
 
-  /// Every round of the galley, finished or not.
-  late final Future<List<JsonMap>> rounds = rows('rounds', Eq('galley', galley));
+  /// Every round of the galley, finished or not, by its id and number: read from the round
+  /// heads (`round_heads_operations.dart`), without the frames and manifest each round's row
+  /// carries, which every mark, answer, visit and finish would otherwise read whole for its
+  /// numbers alone (DESIGN D32).
+  late final Future<List<RoundNumber>> rounds = ServerReads.all(
+    'round_heads',
+    Eq('galley', galley),
+  ).then((rows) => [for (final r in rows) (id: r['id']! as String, number: r['number']! as int)]);
 
   /// The ids of its finished rounds.
   late final Future<Set<String>> finished = rows(
@@ -92,23 +101,24 @@ final class GalleyFacts {
 
   /// The numbers of its finished rounds.
   late final Future<List<int>> finishedNumbers = Future.wait([rounds, finished]).then((both) {
-    final [rounds as List<JsonMap>, finished as Set<String>] = both;
+    final [rounds as List<RoundNumber>, finished as Set<String>] = both;
     return [
       for (final r in rounds)
-        if (finished.contains(r['id'])) r['number']! as int,
+        if (finished.contains(r.id)) r.number,
     ];
   });
 
   /// The newest finished round's number, or null before the first is finished.
   late final Future<int?> newestFinished = finishedNumbers.then(_max);
 
-  /// The newest finished round, or null before the first is finished.
+  /// The newest finished round, or null before the first is finished: the one round read
+  /// whole.
   late final Future<ServerRound?> newestFinishedRound = Future.wait([rounds, newestFinished])
-      .then((both) {
-        final [rounds as List<JsonMap>, newest as int?] = both;
+      .then((both) async {
+        final [rounds as List<RoundNumber>, newest as int?] = both;
         if (newest == null) return null;
-        final row = rounds.singleWhere((r) => r['number'] == newest);
-        return ServerRound.ofRow(row, finished: true);
+        final head = rounds.singleWhere((r) => r.number == newest);
+        return ServerRound.ofRow(await row('rounds', head.id), finished: true);
       });
 
   /// Whether round [round] has a row for [path]: one row read through the `files_round_path`
@@ -124,9 +134,7 @@ final class GalleyFacts {
   ];
 
   /// The highest round number, finished or not, or null before the first round.
-  late final Future<int?> newest = rounds.then(
-    (rs) => _max([for (final r in rs) r['number']! as int]),
-  );
+  late final Future<int?> newest = rounds.then((rs) => _max([for (final r in rs) r.number]));
 
   /// [table]'s rows of the galley matching [where], signed as [markOfRow] reads them.
   Future<List<JsonMap>> signed(String table, Where where) async =>
