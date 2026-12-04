@@ -2,6 +2,7 @@ import 'package:galley_core/galley_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'board.dart';
+import 'frame_images.dart';
 
 /// What the canvas shows, and what a reviewer does on it, apart from how it is drawn.
 ///
@@ -11,19 +12,28 @@ import 'board.dart';
 /// nothing).
 final class CanvasModel extends ChangeNotifier {
   /// A canvas over [api], acting as [reviewer] (who marks are raised by).
-  CanvasModel(this.api, {String reviewer = '', DateTime Function()? now})
+  CanvasModel(this.api, {String reviewer = '', DateTime Function()? now, FrameImages? images})
     : _reviewer = reviewer.trim(),
       signedIn = null,
-      _now = now ?? DateTime.now;
+      _now = now ?? DateTime.now,
+      images = images ?? FrameImages();
 
   /// A canvas over a galley on a server, acting as the member [signedIn] is: the reviewer is
   /// their alias, and is not changed here.
-  CanvasModel.signedIn(this.api, SignedIn this.signedIn, {DateTime Function()? now})
-    : _reviewer = signedIn.alias,
-      _now = now ?? DateTime.now;
+  CanvasModel.signedIn(
+    this.api,
+    SignedIn this.signedIn, {
+    DateTime Function()? now,
+    FrameImages? images,
+  }) : _reviewer = signedIn.alias,
+       _now = now ?? DateTime.now,
+       images = images ?? FrameImages();
 
   /// Where rounds and marks come from.
   final Galley api;
+
+  /// What fetches the frames' images, for the whole canvas.
+  final FrameImages images;
 
   /// Who is signed in, on a galley on a server; null on `galley serve`'s, where the reviewer
   /// says who they are.

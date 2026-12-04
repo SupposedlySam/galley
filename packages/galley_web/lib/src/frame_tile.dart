@@ -84,15 +84,13 @@ class _FrameTileState extends State<FrameTile> {
   RoundFrame get _frame => widget.tile.frame;
   FrameRecord get _record => _frame.record;
 
-  /// The frame's PNG at [path], fetched with the headers the galley gives it: on a server,
-  /// the member's token (DESIGN D19).
+  /// The frame's PNG at [path], fetched in its turn ([FrameImages]) with the headers the galley
+  /// gives it: on a server, the member's token (DESIGN D19).
   Widget _image(String path) {
     final file = widget.model.api.file(widget.shown.n, path);
-    return Image.network(
-      '${file.url}',
-      headers: file.headers,
+    return Image(
+      image: widget.model.images.of(file, width: widget.thumbnail ? 256 : null),
       fit: BoxFit.fill,
-      cacheWidth: widget.thumbnail ? 256 : null,
       filterQuality: FilterQuality.medium,
       errorBuilder: (context, error, _) => _Card(
         title: 'The image did not load',

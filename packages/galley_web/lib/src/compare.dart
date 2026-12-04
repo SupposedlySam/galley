@@ -4,6 +4,7 @@ import 'package:galley_core/galley_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'canvas_model.dart';
+import 'frame_images.dart';
 import 'marks.dart';
 
 /// An answered mark's widget as the reviewer marked it, beside the same widget in the round
@@ -96,7 +97,7 @@ class _CompareState extends State<Compare> {
       switch (record.image) {
         null => const _Missing('no image was captured of this frame'),
         final image => Crop(
-          image: widget.model.api.file(n, image),
+          image: widget.model.images.of(widget.model.api.file(n, image)),
           frame: (width: record.device.logicalWidth, height: record.device.logicalHeight),
           box: box,
           pin: pin,
@@ -138,8 +139,8 @@ class Crop extends StatelessWidget {
     this.maxHeight = 220,
   });
 
-  /// Where the frame's PNG is fetched from, and with what.
-  final FileAt image;
+  /// The frame's PNG, as [FrameImages.of] fetches it.
+  final ImageProvider<Object> image;
 
   /// The frame's logical size: the size its tree's boxes are in.
   final ({double width, double height}) frame;
@@ -179,9 +180,8 @@ class Crop extends StatelessWidget {
                   top: -shown.top * scale,
                   width: frame.width * scale,
                   height: frame.height * scale,
-                  child: Image.network(
-                    '${image.url}',
-                    headers: image.headers,
+                  child: Image(
+                    image: image,
                     fit: BoxFit.fill,
                     filterQuality: FilterQuality.medium,
                     errorBuilder: (context, error, _) => _Missing('the image did not load: $error'),

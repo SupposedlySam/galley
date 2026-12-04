@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.6
+
+- The canvas: frame images are fetched six at a time for the whole board, each sent again
+  when a busy server says it did not serve it. A board zoomed out to fit asked for all of a
+  round's ~900 images at once; the server refused most as busy, a tile whose image failed
+  stayed blank for good, and other reads sent meanwhile failed too.
+
 ## 0.6.5
 
 - Fixed: `galley status` on a served galley no longer fetches the files two rounds share

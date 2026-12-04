@@ -8,6 +8,7 @@ import 'package:galley_web/src/board_view.dart';
 import 'package:galley_web/src/canvas_model.dart';
 import 'package:galley_web/src/compare.dart';
 import 'package:galley_web/src/composer.dart';
+import 'package:galley_web/src/frame_images.dart';
 import 'package:galley_web/src/frame_tile.dart';
 import 'package:galley_web/src/marks.dart';
 import 'package:galley_web/src/page_address.dart';
@@ -847,7 +848,7 @@ void main() {
       for (final i in tester.widgetList<Image>(
         find.descendant(of: find.byType(Compare), matching: find.byType(Image)),
       ))
-        (i.image as NetworkImage).url,
+        '${(i.image as FrameImage).file.url}',
     ];
 
     Future<CanvasModel> openQueued(
