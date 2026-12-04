@@ -14,7 +14,9 @@ import 'modes.dart';
 /// Kept in the user cache, beside the sign-ins: deleting it costs fetches, nothing more, and
 /// nothing in it is ever stale, as a file's name is its hash. It grows with the distinct
 /// files read: a record and a widget tree for each frame a round changed. Nothing removes
-/// them. Rejected: a limit and eviction, built for a size nobody has seen trouble from.
+/// them. Observed (2026-12-04), on the first adopting app: 1,660 files and 83 MB after one
+/// `status`, which reads two rounds of about 900 frames. Rejected: a limit and eviction, built
+/// for a size nobody has seen trouble from.
 ///
 /// Rejected: one directory of every file, which holds tens of thousands of entries in a year
 /// of rounds, and makes listing it, by hand or by a backup, slow.
