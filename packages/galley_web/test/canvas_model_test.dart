@@ -630,6 +630,22 @@ void main() {
       expect((model.review as ReviewUnknown).why, 'no route');
     });
 
+    test('reads who may give a verdict, and when that is refused, says why and keeps the '
+        'verdicts (DESIGN D36)', () async {
+      final api = FakeGalley()
+        ..verdictsGiven.add(said('Rae', 1, VerdictKind.approved))
+        ..knownReviewers = const Known(['Cy', 'Rae']);
+      final known = CanvasModel(api);
+      await known.load();
+      expect(((known.review as ReviewRead).reviewers as Known<List<String>>).value, ['Cy', 'Rae']);
+      api.refuseReviewers = const Refused.missing('no such route');
+      final refused = CanvasModel(api);
+      await refused.load();
+      final review = refused.review as ReviewRead;
+      expect((review.reviewers as Unrecorded).reason, 'no such route');
+      expect(review.approvals.approved(1), isTrue, reason: 'the verdicts still read');
+    });
+
     test('is not read with no round shown', () async {
       final api = FakeGalley(roundsList: const []);
       await CanvasModel(api).load();

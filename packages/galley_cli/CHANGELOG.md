@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.4
+
+- The canvas names the reviewers still to speak on the round shown, or says a galley has none
+  or that who reviews it is not known (DESIGN D36). Its verdict bar scrolls past half the panel
+  rather than overflow a short window.
+
 ## 0.6.3
 
 - No change; released with 0.6.3.

@@ -141,6 +141,22 @@ void main() {
       );
       expect(Approvals.of(const []).newestApproved, isNull);
     });
+
+    test('names the reviewers still to speak on a round, in their order (DESIGN D36)', () {
+      final a = Approvals.of([
+        said('ana', 1, approved, 0),
+        said('cy', 2, changes, 1),
+        // Revoked, so not among the reviewers: their word stays, and waits on nobody.
+        said('old', 2, approved, 2),
+      ]);
+      const reviewers = ['cy', 'ana', 'ben'];
+      // The population: each reviewer who said something on round 2 is left out, the others
+      // kept in the order given; a word on another round is no word on this one.
+      expect(a.stillToSpeak(2, reviewers), ['ana', 'ben']);
+      expect(a.stillToSpeak(1, reviewers), ['cy', 'ben']);
+      expect(a.stillToSpeak(3, reviewers), reviewers);
+      expect(a.stillToSpeak(2, const []), isEmpty);
+    });
   });
 
   group('marks unresolved when a verdict was given', () {

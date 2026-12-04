@@ -162,6 +162,19 @@ final class Approvals {
         !said.any((v) => v.kind == VerdictKind.changesAsked);
   }
 
+  /// Those of [reviewers] who have given no verdict on round [n], in [reviewers]' order
+  /// (DESIGN D36). A verdict by someone not in [reviewers], such as a revoked reviewer, waits on
+  /// nobody and is not among them.
+  ///
+  /// Here, beside [on], so `galley status` and the canvas name the same reviewers as silent.
+  List<String> stillToSpeak(int n, Iterable<String> reviewers) {
+    final said = {for (final v in on(n)) v.by};
+    return [
+      for (final r in reviewers)
+        if (!said.contains(r)) r,
+    ];
+  }
+
   /// The newest round that is [approved], or null when none is.
   int? get newestApproved => (_byRound.keys.where(approved).toList()..sort()).lastOrNull;
 }

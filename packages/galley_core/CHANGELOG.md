@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.4
+
+- Added: `Approvals.stillToSpeak`, the reviewers who have given no verdict on a round, in the
+  order given (DESIGN D36).
+
 ## 0.6.3
 
 - No change; released with 0.6.3.

@@ -2459,10 +2459,34 @@ sort, the membership check, the verdict looked up, an unknown taken for none, th
 the silent reviewers named, the route, and the alias read as a string.
 
 ### Not done
-- **The canvas does not yet say who is still to speak.** Its verdict bar shows the verdicts
-  given. D37 compares a feature's frames, not its reviewers.
 - **Status says who is waited on for the newest round only.** Each reviewer's newest verdict on
-  any round is still in `reviewers`.
+  any round is still in `reviewers`. The canvas says it for the round shown (0.6.4, below).
+
+### 0.6.4: the canvas names the reviewers still to speak
+
+The verdict bar showed the verdicts given and nothing of who had given none, so "Round 2 is
+approved" over one reviewer of three read on the canvas as all three approving: the reading
+this decision fixed for `galley status`, left standing where reviewers look.
+
+- **Under the verdicts, one line names those still to speak** ("No verdict yet from Cy and
+  Lee."), and nothing is added once every reviewer has spoken, as each is then listed by their
+  verdict. Who is silent is `Approvals.stillToSpeak`, in the core: the rule beside `on`, so the
+  canvas and status cannot name different reviewers.
+- **A galley with no reviewers says so** ("This galley has no reviewers yet"), and one that
+  cannot say who reviews it says why, as on this machine: neither is shown as nobody waited on.
+- **Reviewers that do not read leave the verdicts read.** A refused `reviewers` is an unknown
+  beside the verdicts (`ReviewRead.reviewers`), not the whole review unknown. Rejected: one
+  failure for both, which would hide what was said over who else could say it.
+- **The bar takes at most half of the panel below its head, and scrolls past that.** It grows
+  with every reviewer and note; with the new line it overflowed a 265 px panel. Rejected:
+  clipping, which hides verdicts without a word.
+
+Tested: `stillToSpeak` in `verdict_test.dart` (left out per round, in the order given, a word on
+another round no word on this one, a revoked reviewer's word waiting on nobody); the model in
+`canvas_model_test.dart` (read, and refused while the verdicts still read); the bar in
+`canvas_widget_test.dart` (three reviewers speaking in turn down to none named; unknown; none).
+Mutations caught: the silent filter inverted, a line said once all have spoken, and a refusal
+taken for no reviewers.
 
 ## D37 · A feature's round shows what it touched, against the newest approved round (2026-12-03)
 

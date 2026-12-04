@@ -79,8 +79,9 @@ class _VerdictBarState extends State<VerdictBar> {
                 style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
               ),
             ],
-            ReviewRead(:final approvals) => [
+            ReviewRead(:final approvals, :final reviewers) => [
               ..._said(approvals, theme, quiet),
+              ..._toSpeak(approvals, reviewers, theme, quiet),
               const SizedBox(height: 8),
               ..._actions(approvals, theme, quiet),
             ],
@@ -125,6 +126,39 @@ class _VerdictBarState extends State<VerdictBar> {
           ),
     ];
   }
+
+  /// Who has not yet said anything of the round shown (DESIGN D36), or that who may is not
+  /// known. Said, not left out: "Round 2 is approved" over one reviewer of three reads as all
+  /// three approving. Nothing is said when every reviewer has spoken, as each is then listed.
+  List<Widget> _toSpeak(
+    Approvals approvals,
+    Recorded<List<String>> reviewers,
+    ThemeData theme,
+    TextStyle? quiet,
+  ) {
+    final n = widget.shown.n;
+    final line = switch (reviewers) {
+      Known(value: final names) when names.isEmpty =>
+        'This galley has no reviewers yet: its owner invites them.',
+      Known(value: final names) => switch (approvals.stillToSpeak(n, names)) {
+        [] => null,
+        final silent => 'No verdict yet from ${_and(silent)}.',
+      },
+      Unrecorded(:final reason) => 'Who else reviews round $n is not known: $reason',
+    };
+    if (line == null) return const [];
+    return [
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(line, key: const ValueKey('verdict still to speak'), style: quiet),
+      ),
+    ];
+  }
+
+  /// `a`, `a and b`, `a, b and c`.
+  static String _and(List<String> names) => names.length == 1
+      ? names.single
+      : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
 
   /// The reviewer's own verdict: the two choices, or the one being written.
   ///

@@ -82,7 +82,16 @@ class SidePanel extends StatelessWidget {
       null => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          VerdictBar(model: model, shown: shown),
+          // At most half of what is below the head, scrolling past that: the bar grows with
+          // every reviewer and note, and unbounded it overflowed a short window once it also
+          // named the reviewers still to speak (observed in a 265 px panel). Half, as the
+          // comments below are what most visits are for. Rejected: clipping it, which hides
+          // verdicts without a word.
+          Flexible(
+            child: SingleChildScrollView(
+              child: VerdictBar(model: model, shown: shown),
+            ),
+          ),
           const Divider(height: 1),
           _Tabs(model: model, view: view),
           const Divider(height: 1),

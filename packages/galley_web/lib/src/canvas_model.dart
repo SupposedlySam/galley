@@ -196,7 +196,7 @@ final class CanvasModel extends ChangeNotifier {
     notifyListeners();
     RoundReview review;
     try {
-      review = ReviewRead(Approvals.of(await api.verdicts()));
+      review = ReviewRead(Approvals.of(await api.verdicts()), await _reviewers());
     } on Refused catch (e) {
       review = ReviewUnknown(e.message);
     } on FormatException catch (e) {
@@ -206,6 +206,19 @@ final class CanvasModel extends ChangeNotifier {
     if (_state case Shown(:final n) when n == shown.n) {
       _review = review;
       notifyListeners();
+    }
+  }
+
+  /// Who may give a verdict (DESIGN D36), or why that is not known. Unknown when it does not
+  /// read, rather than the verdicts not read with it: what was said stands without knowing who
+  /// else could say it. Rejected: an empty list on a refusal, which reads as nobody waited on.
+  Future<Recorded<List<String>>> _reviewers() async {
+    try {
+      return await api.reviewers();
+    } on Refused catch (e) {
+      return Unrecorded(e.message);
+    } on FormatException catch (e) {
+      return Unrecorded('the galley sent what does not read: ${e.message}');
     }
   }
 
@@ -684,13 +697,16 @@ final class ReviewReading extends RoundReview {
   const ReviewReading();
 }
 
-/// Every verdict, as [approvals] adds them up.
+/// Every verdict, as [approvals] adds them up, and who may give one.
 final class ReviewRead extends RoundReview {
   /// Read.
-  const ReviewRead(this.approvals);
+  const ReviewRead(this.approvals, this.reviewers);
 
   /// Each reviewer's newest word on each round, and which rounds that leaves approved.
   final Approvals approvals;
+
+  /// The galley's reviewers (DESIGN D36), or why they are not known.
+  final Recorded<List<String>> reviewers;
 }
 
 /// Not known, because of [why]: never shown as "nobody has said".

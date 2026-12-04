@@ -377,8 +377,12 @@ final class FakeGalley implements Galley {
   @override
   Future<Recorded<List<String>>> reviewers() async {
     _check();
+    if (refuseReviewers case final r?) throw r;
     return knownReviewers;
   }
+
+  /// What [reviewers] throws, when set: a server too old to have the route.
+  Refused? refuseReviewers;
 
   /// Puts [mark] in, placed in [round] on [frame] (its own when not given), raised on
   /// [raisedOn] (on [round] when not given). A mark raised on no known round is put in with

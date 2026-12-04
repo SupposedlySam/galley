@@ -629,6 +629,9 @@ void main() {
           buttonMark('done', _home, history: resolved),
         ]),
         reviewer: 'Tester',
+        // Tall enough to build all four cards under the verdict bar: the list is lazy, and
+        // what is asserted is which comments a filter lists, not how many fit.
+        board: const Size(1600, 1200),
       );
       expect([
         for (final f in ['For you 1', 'Open 3', 'Resolved 1', 'All 4']) find.text(f).evaluate(),
@@ -1125,7 +1128,8 @@ void main() {
         buttonMark('a', _home, history: [answered]),
         buttonMark('b', _home),
       ])..damaged.addAll([const DamagedMark('m9', why), const DamagedMark('m10', 'no frame')]);
-      await pumpCanvas(tester, api, reviewer: 'Tester');
+      // Tall enough to build every card: the list is lazy, as in the filters' test.
+      await pumpCanvas(tester, api, reviewer: 'Tester', board: const Size(1600, 1200));
       expect(find.text('Round 1 · 4 frames · 2 comments · 2 that do not read'), findsOneWidget);
       for (final f in ['forYou', 'open', 'resolved', 'all']) {
         await tester.tap(find.byKey(ValueKey('filter $f')));
@@ -1848,6 +1852,53 @@ void main() {
         // What was said of the round is shown to either.
         expect(textOf(tester, 'verdict headline'), 'No verdict on round 1 yet');
       }
+    });
+
+    testWidgets('names the reviewers still to speak, until each has (DESIGN D36)', (tester) async {
+      final api = apiOf()..knownReviewers = const Known(['Cy', 'Lee', 'Rae']);
+      Future<void> give(String by) async {
+        await tester.pumpWidget(const SizedBox());
+        await pumpCanvas(tester, api, reviewer: by);
+        await tester.tap(find.byKey(const ValueKey('verdict approved')));
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('verdict send')));
+        await tester.pump();
+      }
+
+      await pumpCanvas(tester, api, reviewer: 'Rae');
+      expect(textOf(tester, 'verdict still to speak'), 'No verdict yet from Cy, Lee and Rae.');
+      await give('Rae');
+      // Approved by one of three, and the two who have not looked are named under it.
+      expect(textOf(tester, 'verdict headline'), 'Round 1 is approved');
+      expect(textOf(tester, 'verdict still to speak'), 'No verdict yet from Cy and Lee.');
+      await give('Cy');
+      expect(textOf(tester, 'verdict still to speak'), 'No verdict yet from Lee.');
+      await give('Lee');
+      // Each is listed by their verdict, so nothing more is said.
+      expect(find.byKey(const ValueKey('verdict still to speak')), findsNothing);
+      expect([
+        for (final by in ['Cy', 'Lee', 'Rae']) textOf(tester, 'verdict by $by'),
+      ], everyElement(contains('approved')));
+    });
+
+    testWidgets('says when who reviews is not known, or that nobody does yet (DESIGN D36)', (
+      tester,
+    ) async {
+      final api = apiOf()..knownReviewers = Unrecorded('typed names, on this machine');
+      await pumpCanvas(tester, api, reviewer: 'Rae');
+      expect(
+        textOf(tester, 'verdict still to speak'),
+        'Who else reviews round 1 is not known: typed names, on this machine',
+      );
+      // The verdicts still read beside it.
+      expect(textOf(tester, 'verdict headline'), 'No verdict on round 1 yet');
+      await tester.pumpWidget(const SizedBox());
+      api.knownReviewers = const Known([]);
+      await pumpCanvas(tester, api, reviewer: 'Rae');
+      expect(
+        textOf(tester, 'verdict still to speak'),
+        'This galley has no reviewers yet: its owner invites them.',
+      );
     });
 
     testWidgets('another reviewer\'s verdict is not shown as the reviewer\'s own', (tester) async {
