@@ -20,20 +20,35 @@ typedef Row = Map<String, Object?>;
 ///   does not run on that chain, but reads only the reader's own seats, far fewer than a page.
 ///   [all] refuses a repeated id all the same, so a moved order is an error, not a row read
 ///   twice.
+/// - A page is handed to the worker in one message, refused over 16 MiB
+///   (`IpcCodec.maxPayloadBytes` in zonai_schema: "IPC payload too large"), and the write it
+///   was read for fails as the extensions worker's. So a table's page is as many rows as
+///   surely fit ([_pages]), DESIGN D32.
 /// - A read that fails answers null (`_fetch` answers a `MessageErrorResponse`). Null is
 ///   never read as no rows: [all] throws, and the write is refused as the server's failure.
 abstract final class ServerReads {
   static const _page = 500;
 
+  /// The rows a page of a table holds when not [_page].
+  ///
+  /// A round's row holds its frames and its manifest, neither bounded but by the message its
+  /// create was handed to the worker in, so one row is all that surely fits. Observed on the
+  /// first adopting app: its sixteen rounds were 18 MB in one page, and its sixteenth could
+  /// not be finished. Rejected: a page of some rounds, which a round of long paths outgrows,
+  /// and reading the rounds by number, which `get.many` cannot order or cut to columns. The
+  /// other tables' rows are small and bounded: a note, an anchor, a path.
+  static const _pages = {'rounds': 1};
+
   /// Every row of [table] matching [where].
   static Future<List<Row>> all(String table, Where where) async {
     final rows = <Row>[];
     final ids = <Object?>{};
-    for (var offset = 0; ; offset += _page) {
+    final size = _pages[table] ?? _page;
+    for (var offset = 0; ; offset += size) {
       final page = await get.many(
         tableName: table,
         where: where,
-        limit: _page,
+        limit: size,
         offset: offset,
         jwt: CronJwt(),
       );
@@ -44,7 +59,7 @@ abstract final class ServerReads {
         }
       }
       rows.addAll(page);
-      if (page.length < _page) return rows;
+      if (page.length < size) return rows;
     }
   }
 

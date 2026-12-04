@@ -41,6 +41,15 @@ abstract final class ZonaiRefusals {
   /// What a client is told when the server limited it, or was too busy to answer.
   static const busy = 'the server is busy; try again in a minute';
 
+  /// What zonai 0.16.1 says when a hook's worker failed, which it answers 503 as it does a full
+  /// queue: `"<NAME> worker failed: <why>"` (its server's `exception_catcher.dart`). Observed: a
+  /// hook whose read outgrew the 16 MiB a worker message may carry was told it was busy, and
+  /// waited, and was told so again. A failure is said as one, in zonai's words, so whoever reads
+  /// it looks at the server's log rather than the clock. The retry is kept: a worker that failed
+  /// once may answer the next time. Rejected: reading every 503 as a failure, which a server
+  /// that is only busy is not.
+  static const _workerFailed = ' worker failed';
+
   /// Whether [refused] is the server limiting the caller or too busy, as [ofStatus] reads a
   /// 429 or a 503: what a front door answers its own caller as 429 again, so the caller waits
   /// and asks again rather than failing. Read here, beside where it is made, as
@@ -60,6 +69,10 @@ abstract final class ZonaiRefusals {
       401 => Refused.environment('$what: ${SignIn.ranOut}'),
       403 || 404 => Refused.missing(said),
       409 => Refused.conflict(said),
+      503 when reason != null && reason.contains(_workerFailed) => Refused.environment(
+        '$what: the server failed while it worked on this, and was not busy: '
+        '${reason.split('\n').first}',
+      ),
       429 || 503 => Refused.environment('$what: $busy'),
       _ => Refused.environment(said),
     };

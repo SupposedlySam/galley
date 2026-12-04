@@ -2107,7 +2107,34 @@ carried exact. The cause was the server's, and so was the cost.
     the memory server refusing a stored row as invalid. The judge's two tests of the kept
     manifest catch a cache shared by every list.
 
+### 0.6.1: a galley's rounds are read one to a page
+On the adopting app, the sixteenth round could not be finished. The finish's hook read the
+galley's rounds, every row with its frames and manifest, 500 to a page, and the sixteen came to
+18 MB. zonai hands a page to the hook's worker in one message and refuses one over 16 MiB
+(`IpcCodec.maxPayloadBytes` in zonai_schema). The worker failed, zonai answered 503, and the
+client was told the server was busy. Raising a mark, answering one and saving a visit read the
+same rows, and would have failed too.
+
+- **A round's row is read alone** (`ServerReads._pages`). It holds frames and a manifest, bounded
+  only by the message its create came in, so one row is all that surely fits. The other tables'
+  rows are small and bounded, and stay 500 to a page.
+  - Rejected: a page of a few rounds, which a round of long paths outgrows. Also rejected:
+    reading rounds by number, which `get.many` cannot order or cut to columns.
+  - Tested served in `store_served_test.dart`: five rounds of 3800 frames each are pushed and
+    finished, and a mark, an answer and a visit are written against them. Before the change,
+    this test failed with zonai's own words.
+- **A worker that failed is said as failing, not busy** (`ZonaiRefusals.ofStatus`). zonai
+  answers 503 both for a full queue and for `"<NAME> worker failed: <why>"`. The latter is now
+  refused as the server failing, in zonai's words, so whoever reads it looks at the server's log
+  instead of waiting. The retry is kept, as a worker that failed once may answer the next time.
+  Rejected: reading every 503 as a failure, since a server that is only busy is not failing.
+  Two mutants are caught: never matching, and matching every 503 with words.
+
 ### Not done
+- **Every mark, answer and visit still reads every round's whole row.** The hooks need only a
+  round's number and whether it is finished (`GalleyFacts.rounds`), but no read can select
+  columns, so the cost of a write grows by a round's frames with each round pushed. It now takes
+  more messages, but it no longer fails.
 - **The kept round rows are tested only served** (`served_test.dart`), not on their own.
 - **The writer's seats are still read for each asking** (`Seats.of`, twice a row). An owner's
   seat is never revoked, so a kept "owns it" would stay true. It is not kept: on the host, all

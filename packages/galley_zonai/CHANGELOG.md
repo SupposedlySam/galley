@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.1
+
+- Fixed: a galley of many large rounds could no longer be finished, marked, answered or visited.
+  Its hooks read the rounds 500 rows to a page, and a page over zonai's 16 MiB worker message
+  was refused. Rounds are now read one row to a page (DESIGN D32).
+
 ## 0.6.0
 
 - No change; released with 0.6.0.

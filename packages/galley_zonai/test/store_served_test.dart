@@ -381,6 +381,50 @@ void main() {
     });
   });
 
+  // Observed on the first adopting app: its sixteenth round, of 2710 files, could not be
+  // finished. A hook read every round of the galley in one page, each row with its manifest
+  // and frames, and zonai refused to hand the worker 18 MB over its 16 MiB IPC cap
+  // (`IpcCodec.maxPayloadBytes`). Each round here is a quarter of the cap, so five outgrow one
+  // message; every hook that reads a galley's rounds is asked: the round's, the finish's, the
+  // mark's, the event's and the visit's.
+  group('a galley whose rounds outgrow one message to its hooks', () {
+    test('is pushed, finished, marked, answered and visited', () async {
+      final big = await asOwner.createGalley('Grown', alias: 'Owner');
+      await scopeCacheExpires();
+      final seat = (await asOwner.memberships()).singleWhere((m) => m.galley == big);
+      // 3800 keys of 1100 characters each: about 4.2 MB a round, as zonai stores it.
+      final keys = [
+        for (var i = 0; i < 3800; i++)
+          '${FrameKey({'screen': 's${'$i'.padLeft(4, '0')}${'x' * 1080}', 'device': 'pixel7'})}',
+      ];
+      final ids = <String>[];
+      for (var n = 1; n <= 5; n++) {
+        final id = await asOwner.createRound(big, number: n, frames: keys, manifest: manifest);
+        await asOwner.addFiles(id, [manifest.single]);
+        await asOwner.finishRound(id, Placements(const []));
+        ids.add(id);
+      }
+      await scopeCacheExpires();
+      expect([for (final r in await asOwner.rounds(big)) r.number], [1, 2, 3, 4, 5]);
+      final raised = await asOwner.createMark({
+        'round': ids.last,
+        'frame': keys.last,
+        'anchor': Anchor(
+          type: 'FilledButton',
+          indexPath: const [0],
+          rect: const LogicalRect(0, 0, 10, 10),
+        ).toJson(),
+        'pin': {'dx': 0.5, 'dy': 0.5},
+        'note': 'on the fifth round',
+      });
+      final id = raised['id']! as String;
+      await asOwner.createEvent(id, seq: 1, columns: eventRow(_wontFix));
+      expect([for (final e in await asOwner.eventsOf(id)) e['seq']], [1]);
+      await asOwner.saveVisit(seat.id, Visit.first(5));
+      expect((await asOwner.visit(seat.id))!.visit.latest, 5);
+    });
+  });
+
   group('a session', () {
     test('is renewed for a new token, and the old one is no longer taken', () async {
       // What the old token read, so the new one is held to the same seats, whichever galleys

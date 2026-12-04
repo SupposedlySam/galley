@@ -4,6 +4,10 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.1
+
+- No change; released with 0.6.1.
+
 ## 0.6.0
 
 - **Breaking:** `FrameChanged` takes `how`, the words for a change no pixel shows, in place of

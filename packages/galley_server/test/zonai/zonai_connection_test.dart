@@ -189,6 +189,32 @@ void main() {
       expect(sent, hasLength(3), reason: 'RetryingClient sent it again first');
     });
 
+    test('a 503 naming a worker that failed is that failure, in its words, not busy', () async {
+      final body = jsonEncode({
+        'error': 'Exception: EXTENSIONS worker failed: IPC payload too large\n  at the stack',
+      });
+      answer = (_) => http.Response(body, 503, headers: {'content-type': 'application/json'});
+      final refused = await store
+          .invite('ga1', 'dee@x.test')
+          .then<Refused?>((_) => null, onError: (Object e) => e as Refused);
+      expect(refused?.kind, RefusalKind.environment);
+      expect(refused?.message, endsWith('EXTENSIONS worker failed: IPC payload too large'));
+      expect(refused?.message, contains('not busy'));
+      expect(ZonaiRefusals.isBusy(refused!), isFalse);
+      expect(sent, hasLength(3), reason: 'RetryingClient sent it again first');
+      // The population: a 503 that names no worker is still busy, as is one with no words.
+      answer = (_) => _error(503, 'queue is full');
+      await expectLater(
+        store.invite('ga1', 'dee@x.test'),
+        throwsA(predicate<Refused>(ZonaiRefusals.isBusy)),
+      );
+      answer = (_) => http.Response('', 503);
+      await expectLater(
+        store.invite('ga1', 'dee@x.test'),
+        throwsA(predicate<Refused>(ZonaiRefusals.isBusy)),
+      );
+    });
+
     test('a page that is not the server\'s envelope is the environment\'s', () async {
       answer = (_) =>
           http.Response('<html>proxy</html>', 200, headers: {'content-type': 'text/html'});
