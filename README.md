@@ -208,7 +208,9 @@ then `link <url> --galley <id> --alias <name>`. While `.galley/` is linked, `mar
 refused and `GALLEY_BY` ignored. `pack` and `serve` are refused, and `serve` names the canvas
 on the server. A push that stops keeps its render in `.galley/push/`, and
 `galley push --resume` sends it. `.galley/server.json` names only the server and galley; the
-sign-in is kept in the user cache, readable by you alone. `galley unlink` goes back to the
+sign-in is kept in the user cache, readable by you alone, and so are the round files a command
+read: each is named by its SHA-256 and checked against it, so the next command reads it from
+there and asks the server only for what is new. `galley unlink` goes back to the
 local galley, whose marks are not imported.
 
 ## What a round contains

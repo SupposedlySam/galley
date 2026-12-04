@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:galley_core/galley_core.dart';
 
+import 'file_cache.dart';
 import 'membership.dart';
 import 'rows.dart';
 import 'sign_in.dart';
@@ -19,8 +20,9 @@ import 'store.dart';
 /// on as a [Refused].
 final class ServerGalley implements Galley {
   /// The galley [galleyId] in [store]. [now] is the clock an event is built with before it is
-  /// sent; the server stores its own time instead (D13).
-  ServerGalley(this.store, {required this.galleyId, DateTime Function()? now})
+  /// sent; the server stores its own time instead (D13). [cache], when given, keeps the files
+  /// read for the readers after this one, and is asked before the server.
+  ServerGalley(this.store, {required this.galleyId, DateTime Function()? now, this.cache})
     : _now = now ?? DateTime.now;
 
   /// What the server keeps, as the user signed in.
@@ -28,6 +30,9 @@ final class ServerGalley implements Galley {
 
   /// The galley's record id.
   final String galleyId;
+
+  /// Where files read are kept beyond this galley's life, or null when nowhere is.
+  final FileCache? cache;
 
   /// Who is signed in.
   Session get session => store.session;
@@ -60,9 +65,11 @@ final class ServerGalley implements Galley {
   Future<Uint8List> _bytes(String sha256, String Function(String actual) mismatch) {
     if (_verified[sha256] case final known?) return known;
     final fetched = () async {
+      if (await _cached(sha256) case final kept?) return kept;
       final bytes = await store.bytes(sha256);
       final actual = '${crypto.sha256.convert(bytes)}';
       if (actual != sha256) throw Refused.damaged(mismatch(actual));
+      await _keep(sha256, bytes);
       return bytes;
     }();
     unawaited(
@@ -74,6 +81,30 @@ final class ServerGalley implements Galley {
       ),
     );
     return _verified[sha256] = fetched;
+  }
+
+  /// The bytes [cache] keeps for [sha256], when they hash to it; else null, and the file is
+  /// fetched. Bytes that do not are not the file, whatever damaged them, and the server's are
+  /// read instead: a cache is never the reason a read is refused, nor a cache that throws.
+  Future<Uint8List?> _cached(String sha256) async {
+    final Uint8List? kept;
+    try {
+      kept = await cache?.read(sha256);
+    } on Exception {
+      return null;
+    }
+    if (kept == null || '${crypto.sha256.convert(kept)}' != sha256) return null;
+    return kept;
+  }
+
+  /// Keeps [bytes], checked against [sha256], in [cache]. A cache that throws costs the next
+  /// reader a fetch, and not this one its read.
+  Future<void> _keep(String sha256, Uint8List bytes) async {
+    try {
+      await cache?.write(sha256, bytes);
+    } on Exception {
+      // Not kept: the next reader fetches it from the server, as before there was a cache.
+    }
   }
 
   @override

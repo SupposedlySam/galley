@@ -13,6 +13,13 @@ SessionStore _sessions(GalleyContext c) => switch (cacheDirectory(c.environment)
   ),
 };
 
+/// Where files read from a server are kept for the commands after this one: `files` in the
+/// galley cache, or nowhere when there is no cache, and every command fetches them.
+FileCache? _files(GalleyContext c) => switch (cacheDirectory(c.environment)) {
+  final root? => FileCacheDirectory('$root/files'),
+  null => null,
+};
+
 /// The session for [url], renewed when it is due ([KeptSession.dueAt]), and refused with what
 /// to run when there is none or it has run out.
 ///
@@ -100,7 +107,10 @@ final class _Linked {
         '${session.email} is not a member of galley ${link.galley} on ${link.url}',
       ),
     };
-    return _Linked(ServerGalley(store, galleyId: link.galley, now: c.now), member);
+    return _Linked(
+      ServerGalley(store, galleyId: link.galley, now: c.now, cache: _files(c)),
+      member,
+    );
   }
 
   final ServerGalley galley;

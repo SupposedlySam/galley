@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.8
+
+- New: `FileCache`, and `ServerGalley(cache:)`. A galley given one asks it for a round's files
+  before the server, keeps each file it fetched and checked, and checks what the cache answers
+  against the file's SHA-256 as it checks the server's. Bytes that do not match, and a cache
+  that throws, are fetched from the server instead; neither refuses a read.
+
 ## 0.6.7
 
 - Fixed: `ZonaiRefusals` tells a server limiting the caller (a 429, `limited`, `isLimited`)

@@ -207,10 +207,13 @@ void main() {
       expect(ZonaiRefusals.isLimited(refused), isFalse);
       // Only the words at the end are: a refusal that mentions a limit is not one.
       expect(
-        ZonaiRefusals.isLimited(Refused.environment('x: ${ZonaiRefusals.limited}, later')),
+        ZonaiRefusals.isLimited(const Refused.environment('x: ${ZonaiRefusals.limited}, later')),
         isFalse,
       );
-      expect(ZonaiRefusals.isLimited(Refused.invalid('x: ${ZonaiRefusals.limited}')), isFalse);
+      expect(
+        ZonaiRefusals.isLimited(const Refused.invalid('x: ${ZonaiRefusals.limited}')),
+        isFalse,
+      );
     });
 
     test('a 503 naming a worker that failed is that failure, in its words, not busy', () async {

@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.8
+
+- Fixed: a linked galley's commands keep the round files they read in the user cache
+  (`files`, beside the sign-ins, readable by the user alone), so `status` run again fetches
+  only what is new. Each run had fetched every record and widget tree of the two rounds it
+  compares, about 1,660 files on the first adopting app, and two runs within a minute met the
+  server's limit on file reads and waited a minute.
+
 ## 0.6.7
 
 - The canvas: the board is fitted centred in the view, so + zooms about the middle of the

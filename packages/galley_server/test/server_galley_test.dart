@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:galley_core/galley_core.dart';
@@ -16,8 +17,10 @@ void main() {
   late MemoryServer server;
   late String g;
   late Session owner, rae;
-  ServerGalley as(Session session) => ServerGalley(server.as(session), galleyId: g);
+  FileCache? kept;
+  ServerGalley as(Session session) => ServerGalley(server.as(session), galleyId: g, cache: kept);
   setUp(() {
+    kept = null;
     server = MemoryServer();
     owner = server.user('owner@x.test', id: 'u1');
     g = server.galley('Notes', owner: owner, alias: 'Owner');
@@ -79,6 +82,58 @@ void main() {
     expect(server.reads, {
       for (final p in ['index.json', 'records/0.json', 'trees/0.json']) sha(files[p]!): 1,
       sha(feature): 1,
+    });
+  });
+
+  group('with a cache', () {
+    late Map<String, List<int>> files;
+    late _Cache cache;
+    String sha(String path) => '${sha256.convert(files[path]!)}';
+    final read = ['index.json', 'records/0.json', 'trees/0.json'];
+    setUp(() {
+      files = roundFiles();
+      kept = cache = _Cache();
+      server.round(g, 1, files);
+    });
+
+    test('a second galley over the same cache fetches nothing the first read, and reads what '
+        'it kept', () async {
+      final first = await as(rae).round(1);
+      expect(server.reads, {for (final p in read) sha(p): 1});
+      expect(cache.kept.keys, unorderedEquals([for (final p in read) sha(p)]));
+      expect(cache.kept[sha('trees/0.json')], files['trees/0.json']);
+
+      server.reads.clear();
+      cache.asked.clear();
+      final second = await as(rae).round(1);
+      expect(server.reads, isEmpty, reason: 'every file was in the cache');
+      expect(cache.asked, unorderedEquals([for (final p in read) sha(p)]));
+      expect(second.frames.map((f) => f.record.key), first.frames.map((f) => f.record.key));
+      expect(second.frames.single.tree!.nodes.map((n) => n.type), ['App', 'FilledButton']);
+    });
+
+    test('bytes the cache keeps that are not the file are fetched again, and kept right', () async {
+      cache.kept[sha('trees/0.json')] = utf8.encode('{"bounds": "x"}');
+      final stored = await as(rae).round(1);
+      expect(stored.frames.single.tree!.nodes.map((n) => n.type), ['App', 'FilledButton']);
+      expect(server.reads, {for (final p in read) sha(p): 1});
+      expect(cache.kept[sha('trees/0.json')], files['trees/0.json']);
+    });
+
+    test('a cache that throws is the server\'s to answer, and refuses no read', () async {
+      cache.throwing = true;
+      final stored = await as(rae).round(1);
+      expect(stored.frames.map((f) => f.record.key), [home]);
+      expect(server.reads, {for (final p in read) sha(p): 1});
+      expect(cache.asked, unorderedEquals([for (final p in read) sha(p)]));
+      expect(cache.kept, isEmpty);
+    });
+
+    test('a file the server sends wrong is refused, and not kept', () async {
+      server.round(g, 2, roundFiles(), tamper: {'trees/0.json': utf8.encode('{"bounds": "y"}')});
+      await expectLater(as(rae).round(2), throwsA(isA<Refused>()));
+      expect(cache.kept.keys, isNot(contains(sha('trees/0.json'))));
+      expect(cache.kept, isNotEmpty, reason: 'the files it checked are kept');
     });
   });
 
@@ -724,4 +779,27 @@ void main() {
       expect(await as(rae).verdicts(), hasLength(1));
     });
   });
+}
+
+/// A [FileCache] in memory that says what it was asked, and throws when [throwing].
+final class _Cache implements FileCache {
+  final kept = <String, List<int>>{};
+  final asked = <String>[];
+  var throwing = false;
+
+  @override
+  Future<Uint8List?> read(String sha256) async {
+    asked.add(sha256);
+    if (throwing) throw const FormatException('the disk, damaged');
+    return switch (kept[sha256]) {
+      final bytes? => Uint8List.fromList(bytes),
+      null => null,
+    };
+  }
+
+  @override
+  Future<void> write(String sha256, Uint8List bytes) async {
+    if (throwing) throw const FormatException('the disk, full');
+    kept[sha256] = bytes;
+  }
 }

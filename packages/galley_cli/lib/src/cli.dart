@@ -9,6 +9,7 @@ import 'package:galley_server/galley_server.dart';
 
 import 'bundle.dart';
 import 'canvas.dart';
+import 'file_cache_directory.dart';
 import 'pinned.dart';
 import 'port_holder.dart';
 import 'galley_directory.dart';

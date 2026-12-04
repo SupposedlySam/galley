@@ -242,6 +242,34 @@ void main() {
     expect('${rae.out}', 'No marks.\n');
   });
 
+  test('a second status reads the round\'s files from the user\'s cache, not the server, and '
+      'the cache is theirs alone', () async {
+    server.user('cli-owner@example.com');
+    final owner = machine('owner', renderer: _Rendering());
+    expect(await owner.run(['login', url, '--email', 'cli-owner@example.com']), 0);
+    expect(await owner.run(['link', url, '--create', 'CLI', '--alias', 'Ann']), 0);
+    expect(await owner.run(['push']), 0, reason: '${owner.err}');
+    server.reads.clear();
+
+    expect(await owner.run(['status']), 0, reason: '${owner.err}');
+    final said = '${owner.out}';
+    expect(said, contains('Newest: Round 1'));
+    final fetched = {...server.reads.keys};
+    expect(fetched, isNotEmpty, reason: 'the first status fetches its files');
+    final files = Directory('${owner.app}/cache/files');
+    final kept = {
+      for (final f in files.listSync(recursive: true))
+        if (f is File) f.path.split('/').last,
+    };
+    expect(kept, fetched, reason: 'each file fetched is kept, under its SHA-256, and no other');
+    if (!Platform.isWindows) expect(files.statSync().modeString(), 'rwx------');
+
+    server.reads.clear();
+    expect(await owner.run(['status']), 0, reason: '${owner.err}');
+    expect('${owner.out}', said);
+    expect(server.reads, isEmpty, reason: 'every file came from the cache');
+  });
+
   test('pull lists a mark that does not read, with why, and push refuses until it is '
       'mended', () async {
     final ownerId = server.user('mender@example.com').userId;
