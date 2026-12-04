@@ -56,7 +56,7 @@ packages:
       sha256: da2a2b22f919995eb427edab07725e2be0b1281ef26770f6ce3a213355565262
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.2"
+    version: "0.6.1"
   clock:
     dependency: transitive
     description:

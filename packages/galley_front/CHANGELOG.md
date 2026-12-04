@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.3
+
+- Fixed: 0.6.2's `pubspec.lock` named cli_util 0.6.2 with 0.6.1's hash, so `galley bundle` refused
+  to build it at `dart pub get --enforce-lockfile`. Use 0.6.3, not 0.6.2.
+
 ## 0.6.2
 
 - No change; released with 0.6.2.
