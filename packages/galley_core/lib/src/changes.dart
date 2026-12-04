@@ -1,5 +1,6 @@
 import 'frame_key.dart';
 import 'hotspot.dart';
+import 'label.dart';
 import 'record.dart';
 import 'round.dart';
 
@@ -21,16 +22,23 @@ final class FrameAdded extends FrameChange {
   String toString() => 'FrameAdded($key)';
 }
 
-/// In both, and its pixels differ, or, when [unseen], its pixels are the same and what a
-/// screen reader and a tap find on it, or where a tap on it leads, differs (DESIGN D37).
+/// In both, and its pixels differ, or, when [unseen], its pixels are the same and what a screen
+/// reader and a tap find on it, or where a tap on it leads, differs (DESIGN D37).
 final class FrameChanged extends FrameChange {
-  /// [key], changed where it is drawn, or, when [unseen], only where it is not.
-  const FrameChanged(super.key, {this.unseen = false});
+  /// [key], changed where it is drawn, or, given [how], only where it is not.
+  const FrameChanged(super.key, {this.how});
 
-  /// Whether no pixel shows the change: a label a screen reader says, an action, a hit area
-  /// ([FrameRecord.semantics]), or where a tap leads ([FrameRecord.hotspots]). A reviewer
-  /// looking at the frame sees nothing new on it.
-  final bool unseen;
+  /// How it changed where no pixel shows, in words, or null when its pixels differ: what a
+  /// screen reader and a tap find ([FrameRecord.semantics]), or which tap leads elsewhere, and
+  /// where ([FrameRecord.hotspots]). A reviewer looking at the frame sees nothing new on it, so
+  /// it is told what to look for. Observed on the first adopting app: ten frames said "changed
+  /// unseen" and nothing more, and its owner rendered the screen twice to find which tap it was.
+  ///
+  /// Rejected: a flag beside it, which could say unseen with no how; the flag is read from it.
+  final String? how;
+
+  /// Whether no pixel shows the change, so [how] says what does.
+  bool get unseen => how != null;
 
   @override
   String toString() => unseen ? 'FrameChanged($key, unseen)' : 'FrameChanged($key)';
@@ -122,16 +130,24 @@ FrameChange _samePixels(
   FrameRecord now, {
   required int sinceN,
   required int shownN,
-}) => switch ((then.semantics, now.semantics)) {
-  (final a?, final b?) when a != b => FrameChanged(now.key, unseen: true),
-  _ when _leadElsewhere(then.hotspots, now.hotspots) => FrameChanged(now.key, unseen: true),
-  (null, _) => FrameSame(now.key, pixelsAlone: _unread(sinceN)),
-  (_, null) => FrameSame(now.key, pixelsAlone: _unread(shownN)),
+}) => switch ((
+  then.semantics,
+  now.semantics,
+  _leadElsewhere(then, now, sinceN: sinceN, shownN: shownN),
+)) {
+  (final a?, final b?, _) when a != b => FrameChanged(
+    now.key,
+    how: 'what a screen reader says or a tap finds on it differs from round $sinceN',
+  ),
+  (_, _, final elsewhere?) => FrameChanged(now.key, how: elsewhere),
+  (null, _, _) => FrameSame(now.key, pixelsAlone: _unread(sinceN)),
+  (_, null, _) => FrameSame(now.key, pixelsAlone: _unread(shownN)),
   _ => FrameSame(now.key),
 };
 
-/// Whether a tap on the frame leads somewhere else in [now] than in [then], each a frame's
-/// hotspots in the order its semantics list them (DESIGN D37). A feature that sends a button to
+/// Which tap on the frame leads somewhere else in [now], round [shownN], than in [then], round
+/// [sinceN], in words, or null when none does; each frame's hotspots are paired in the order its semantics
+/// list them (DESIGN D37). The first is named, and the rest counted. A feature that sends a button to
 /// another screen already in the round changes no pixel, no label and no action, so neither
 /// digest finds it, and the screen it now leads to is not new either: nothing else would show
 /// it as touched.
@@ -145,15 +161,40 @@ FrameChange _samePixels(
 ///
 /// A tap's [Lead.after] is left out: the frame it names is compared on its own, and its value
 /// comes from the tapped widget's id, whose line and column any edit above it moves.
-bool _leadElsewhere(List<Hotspot>? then, List<Hotspot>? now) {
-  if (then == null || now == null) return false;
-  if (then.length != now.length) return true;
-  for (var i = 0; i < then.length; i++) {
-    final (a, b) = (_where(then[i].leads), _where(now[i].leads));
-    if (a != null && b != null && a != b) return true;
+String? _leadElsewhere(
+  FrameRecord then,
+  FrameRecord now, {
+  required int sinceN,
+  required int shownN,
+}) {
+  final (was, is_) = (then.hotspots, now.hotspots);
+  if (was == null || is_ == null) return null;
+  if (was.length != is_.length) {
+    return 'round $shownN offers ${_taps(is_.length)} on it, where round $sinceN offered '
+        '${was.length}';
   }
-  return false;
+  final elsewhere = [
+    for (var i = 0; i < was.length; i++)
+      if ((_where(was[i].leads), _where(is_[i].leads)) case (final a?, final b?) when a != b) i,
+  ];
+  if (elsewhere.isEmpty) return null;
+  final i = elsewhere.first;
+  final more = elsewhere.length - 1;
+  final name = switch (is_[i].label == null ? null : shortLabel(is_[i].label!)) {
+    final label? => 'a tap on "$label"',
+    null => 'its unlabelled tap ${i + 1} of ${is_.length}',
+  };
+  // Each round's words as [Hotspot.does] has them, in the present: put in the past ("went
+  // to"), they would be rewritten from its words, and drift when its words do.
+  return '$name: in round $sinceN it ${was[i].does}, in round $shownN it ${is_[i].does}'
+      '${switch (more) {
+        0 => '',
+        1 => '; and 1 more tap leads elsewhere',
+        _ => '; and $more more taps lead elsewhere',
+      }}';
 }
+
+String _taps(int n) => n == 1 ? '1 tap' : '$n taps';
 
 /// Where [lead] goes, as two rounds compare it, or null when it is not known.
 String? _where(Lead lead) => switch (lead) {

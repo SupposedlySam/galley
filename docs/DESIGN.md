@@ -2671,3 +2671,30 @@ every frame of it the same, its taps to other screens, in place and back among t
 caught (7): no comparison, the count of taps, an unknown compared, `after` kept, a round with no
 hotspots read as a change, the leads compared after the semantics' absence, and back read as
 staying.
+
+### 0.6.0: a change no pixel shows says how
+A frame changed unseen says what changed: that what a screen reader says or a tap finds on it
+differs from the round compared with, or which tap leads elsewhere, as each round has it (`a tap
+on "Save": in round 3 it changes nothing Galley could see, in round 4 it goes to /`),
+or that it offers another number of taps. The canvas lists it under the frame, and a feature's
+JSON gives it as `how`. Observed on the first adopting app: round 15 said ten frames changed
+unseen and nothing more, and its owner rendered the screen twice under each round's host to
+find the one tap; Galley had the answer and did not say it.
+
+- **`FrameChanged.how` holds the words, and `unseen` is read from it.** Rejected: a flag beside
+  the words, which could say unseen with nothing to say how; an unknown is never nothing. The
+  constructor takes `how` in place of `unseen`, which breaks code that builds a `FrameChanged`,
+  so the release is a minor one (D8). Code that reads `unseen` is unchanged.
+- **The first tap that differs is named, and the rest counted**, by its label's first line
+  (`shortLabel`), or as "its unlabelled tap i of N", the place it is paired by.
+- **Each round's lead in `Hotspot.does`'s own words**, both in the present. Rejected: rewriting
+  the older into the past ("went to"), which would rewrite another function's words and drift
+  when they change.
+- **The semantics digest says only that it differs.** It is a digest: what in it changed is not
+  kept, and a reviewer is told what to listen for, not which node.
+
+Tested in `changes_test.dart`, each how word for word: a tap to another screen, another kind of
+lead, a labelled tap of several, one and two more taps differing, a tap more and a tap fewer,
+and the semantics. Mutations caught (9): the label dropped, the label not cut to its first line,
+the last tap named for the first, the rest not counted, the count's grammar, the rounds swapped,
+the how replaced, the taps counted wrong, and the semantics' words cut.

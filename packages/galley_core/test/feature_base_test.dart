@@ -203,7 +203,7 @@ void _touchedTests() {
         FrameUncompared(_key('d'), 'no digest'),
         FrameGone(_key('e')),
         FrameGone(_key('f')),
-        FrameChanged(_key('g'), unseen: true),
+        FrameChanged(_key('g'), how: 'a tap on "Save" goes to /home'),
         FrameSame(_key('h'), pixelsAlone: 'no semantics'),
         FrameSame(_key('i'), pixelsAlone: 'no semantics'),
       ];
@@ -222,7 +222,12 @@ void _touchedTests() {
           {'frame': '${_key('a')}', 'change': 'changed'},
           {'frame': '${_key('c')}', 'change': 'new'},
           {'frame': '${_key('d')}', 'change': 'uncompared', 'why': 'no digest'},
-          {'frame': '${_key('g')}', 'change': 'changed', 'unseen': true},
+          {
+            'frame': '${_key('g')}',
+            'change': 'changed',
+            'unseen': true,
+            'how': 'a tap on "Save" goes to /home',
+          },
         ],
       });
       expect(FeatureTouched(const ChosenRound(3, approved: true), const []).toJson()['base'], {

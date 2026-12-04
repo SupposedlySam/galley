@@ -708,7 +708,7 @@ class SinceSection extends StatelessWidget {
                 subtitle: Text(switch (c) {
                   FrameAdded() => 'new',
                   // Said, so a reviewer does not look for a difference the frame cannot show.
-                  FrameChanged(unseen: true) => 'changed where no pixel shows: what a screen reader says, what a tap finds, or where it leads',
+                  FrameChanged(:final how?) => 'changed where no pixel shows: $how',
                   FrameChanged() => 'changed',
                   FrameGone() => 'gone: not in this round',
                   FrameUncompared(:final why) => 'not compared: $why',

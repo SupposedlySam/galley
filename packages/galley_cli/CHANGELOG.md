@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.0
+
+- The canvas, and `--json` as `how`, say how a frame changed where no pixel shows: which tap
+  leads elsewhere and where, or that what a screen reader and a tap find differs (DESIGN D37).
+
 ## 0.5.35
 
 - `galley status`, `pull --feature` and the canvas count a frame where a tap now leads

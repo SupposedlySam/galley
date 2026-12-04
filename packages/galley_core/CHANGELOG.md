@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.0
+
+- **Breaking:** `FrameChanged` takes `how`, the words for a change no pixel shows, in place of
+  `unseen`; `unseen` is now read from it. The words say which tap leads elsewhere and where in
+  each round, that a tap was added or dropped, or that what a screen reader and a tap find
+  differs. A feature's JSON gives them as `how` (DESIGN D37).
+
 ## 0.5.35
 
 - `changesSince`: a frame whose pixels and semantics are the same, and where a tap both rounds
