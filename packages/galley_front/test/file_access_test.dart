@@ -151,6 +151,8 @@ void main() {
           .mayRead('t1', _sha, client: '203.0.113.7')
           .then<Refused?>((_) => null, onError: (Object e) => e as Refused);
       expect(refused != null && ZonaiRefusals.isBusy(refused), isTrue, reason: '$status');
+      // The door answers a limit with a minute to wait, and a full queue with a second.
+      expect(ZonaiRefusals.isLimited(refused!), status == 429, reason: '$status');
       expect(sent, hasLength(1), reason: '$status');
       expect(clock.elapsed, lessThan(const Duration(milliseconds: 900)), reason: '$status');
     }

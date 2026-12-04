@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.7
+
+- The canvas: the board is fitted centred in the view, so + zooms about the middle of the
+  board. Fitted to the top left, a board wider than the view is tall went out of view after a
+  few presses of +.
+
 ## 0.6.6
 
 - The canvas: frame images are fetched six at a time for the whole board, each sent again

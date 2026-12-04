@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -197,6 +199,40 @@ void main() {
         find.descendant(of: find.byKey(const ValueKey('zoom')), matching: find.text('100%')),
         findsOneWidget,
       );
+    });
+
+    // Observed on the first adopting app: fitted to the top left, a board wider than the view
+    // is tall left the middle of the view empty, and four presses of + zoomed it out of view.
+    testWidgets('fits the board centred, so + keeps the middle of the board in view', (
+      tester,
+    ) async {
+      await pumpCanvas(tester, apiOf());
+      final view = boardOf(tester).widget;
+      final board = view.model.board ?? view.shown.board;
+      Rect onScreen() => MatrixUtils.transformRect(
+        view.transform.value,
+        Rect.fromLTWH(0, 0, board.width, board.height),
+      );
+      // The view's own middle: the side panel takes the rest of the window.
+      final middle = tester.getSize(find.byType(BoardView)).center(Offset.zero);
+
+      final fitted = onScreen();
+      expect(fitted.center.dx, closeTo(middle.dx, 1e-6), reason: 'as far from left as right');
+      expect(fitted.center.dy, closeTo(middle.dy, 1e-6), reason: 'as far from top as bottom');
+      expect(
+        fitted.width,
+        lessThan(middle.dx),
+        reason: 'the population: a board narrower than the view, which the fit did move',
+      );
+      expect(fitted.height, closeTo(950, 1e-6));
+
+      for (var i = 0; i < 4; i++) {
+        await press(tester, LogicalKeyboardKey.equal);
+      }
+      final zoomed = onScreen();
+      expect(zoomed.width, closeTo(fitted.width * math.pow(1.25, 4), 1e-6));
+      expect(zoomed.center.dx, closeTo(middle.dx, 1e-6), reason: 'the middle stays still');
+      expect(zoomed.center.dy, closeTo(middle.dy, 1e-6), reason: 'the middle stays still');
     });
 
     testWidgets('is the toolbar\'s too: −, + and Fit', (tester) async {

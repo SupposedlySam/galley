@@ -194,18 +194,39 @@ void main() {
 
   // A push's client waits out a 429's Retry-After and goes on; a 502 stops it. Seen on
   // 2026-11-29, when a limited file check stopped a push of 467 files.
-  test('zonai busy is 429, with the whole window to wait, for a read and for a write', () async {
+  test(
+    'zonai limiting is 429, with the whole window to wait, for a read and for a write',
+    () async {
+      access.fails = const Refused.environment('listing files: ${ZonaiRefusals.limited}');
+      for (final method in ['GET', 'HEAD', 'PUT']) {
+        final (status, body, answer) = await send(method, body: method == 'PUT' ? bytes : null);
+        expect((status, answer.headers['retry-after']), (429, '60'), reason: method);
+        if (method != 'HEAD') expect(code(body), 'limited', reason: method);
+      }
+    },
+  );
+
+  // zonai's full queue drains in milliseconds and asks for a second; told a minute, `galley
+  // status` waited one out (2026-12-04).
+  test('zonai busy is 503, with the second zonai asks for, for a read and for a write', () async {
     access.fails = const Refused.environment('listing files: ${ZonaiRefusals.busy}');
     for (final method in ['GET', 'HEAD', 'PUT']) {
       final (status, body, answer) = await send(method, body: method == 'PUT' ? bytes : null);
-      expect((status, answer.headers['retry-after']), (429, '60'), reason: method);
+      expect((status, answer.headers['retry-after']), (503, '1'), reason: method);
       if (method != 'HEAD') expect(code(body), 'busy', reason: method);
     }
-    // Only busy is: a refusal that merely mentions it, mid-message, is still zonai's.
-    access.fails = const Refused.environment('${ZonaiRefusals.busy}, it said: then it hung up');
-    final (status, _, answer) = await send('GET');
-    expect((status, answer.headers['retry-after']), (502, null));
   });
+
+  test(
+    'only a refusal that ends busy or limited is: one that merely mentions it is zonai\'s',
+    () async {
+      for (final words in [ZonaiRefusals.busy, ZonaiRefusals.limited]) {
+        access.fails = Refused.environment('$words, it said: then it hung up');
+        final (status, _, answer) = await send('GET');
+        expect((status, answer.headers['retry-after']), (502, null), reason: words);
+      }
+    },
+  );
 
   test('any other method is 405', () async {
     for (final method in ['POST', 'DELETE', 'PATCH']) {

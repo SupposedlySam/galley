@@ -145,17 +145,28 @@ class BoardViewState extends State<BoardView> {
   /// Zooms to [to] (1 is 100%), about the middle of the view.
   void zoomTo(double to) => zoomBy(to / scale);
 
-  /// Fits the whole board in the view, as it opens.
+  /// Fits the whole board in the view, as it opens, centred in it.
   void fit() {
     if (_viewport case final v?) _fit(v);
   }
 
+  /// Centred, so that [zoomBy], which zooms about the middle of the view, zooms about the
+  /// middle of the board. Observed (2026-12-04, on the first adopting app): the board was put
+  /// 24 pixels from the top left, and a board wider than the view is tall filled only the
+  /// view's top; four presses of + from the fit left nothing of it in view. Rejected: zooming
+  /// about the middle of what is in view of the board, which moves the point a zoom keeps
+  /// still as the board is panned, so + and - do not undo each other.
   void _fit(Size viewport) {
     _viewport = viewport;
     if (_board.width == 0) return;
     final s = math.min(viewport.width / _board.width, viewport.height / _board.height) * 0.95;
     _transform.value = Matrix4.identity()
-      ..translateByDouble(24, 24, 0, 1)
+      ..translateByDouble(
+        (viewport.width - _board.width * s) / 2,
+        (viewport.height - _board.height * s) / 2,
+        0,
+        1,
+      )
       ..scaleByDouble(s, s, s, 1);
   }
 

@@ -38,8 +38,18 @@ abstract final class ZonaiRefusals {
   @Deprecated('Use SignIn.isRanOut; kept so 0.5.26 is a patch (DESIGN D8)')
   static bool isSignInAgain(Refused refused) => SignIn.isRanOut(refused);
 
-  /// What a client is told when the server limited it, or was too busy to answer.
-  static const busy = 'the server is busy; try again in a minute';
+  /// What a client is told when the server was too busy to answer: zonai's 503, its read or
+  /// write queue full, which it says to try again in a second (`Retry-After: 1`, zonai 0.16.1's
+  /// `kBackpressureRetryAfterSeconds`).
+  static const busy = 'the server is busy; try again in a moment';
+
+  /// What a client is told when the server limited how often it asks: a 429, whose wait is up
+  /// to the rest of a limit's minute (galley_zonai's `GalleyRateLimits`).
+  ///
+  /// Apart from [busy] so that a front door answering for zonai can say which it was: until
+  /// 0.6.7 it told a caller to wait the whole minute a limit may need for a queue that drains
+  /// in milliseconds (galley_front's `FrontFiles`).
+  static const limited = 'the server is limiting how often this is asked; try again in a minute';
 
   /// What zonai 0.16.1 says when a hook's worker failed, which it answers 503 as it does a full
   /// queue: `"<NAME> worker failed: <why>"` (its server's `exception_catcher.dart`). Observed: a
@@ -51,11 +61,17 @@ abstract final class ZonaiRefusals {
   static const _workerFailed = ' worker failed';
 
   /// Whether [refused] is the server limiting the caller or too busy, as [ofStatus] reads a
-  /// 429 or a 503: what a front door answers its own caller as 429 again, so the caller waits
-  /// and asks again rather than failing. Read here, beside where it is made, as
-  /// [SignIn.isRanOut] is.
+  /// 429 or a 503: what a front door answers its own caller as busy again, so the caller waits
+  /// and asks again rather than failing ([isLimited] says how long). Read here, beside where it
+  /// is made, as [SignIn.isRanOut] is.
   static bool isBusy(Refused refused) =>
-      refused.kind == RefusalKind.environment && refused.message.endsWith(': $busy');
+      refused.kind == RefusalKind.environment &&
+      (refused.message.endsWith(': $busy') || refused.message.endsWith(': $limited'));
+
+  /// Whether [refused] is the server limiting the caller, a 429, as [ofStatus] reads it: the one
+  /// kind of [isBusy] whose wait may be a minute.
+  static bool isLimited(Refused refused) =>
+      refused.kind == RefusalKind.environment && refused.message.endsWith(': $limited');
 
   /// The refusal [e] is, [what] naming what was asked.
   static Refused of(ServerException e, String what) =>
@@ -73,7 +89,8 @@ abstract final class ZonaiRefusals {
         '$what: the server failed while it worked on this, and was not busy: '
         '${reason.split('\n').first}',
       ),
-      429 || 503 => Refused.environment('$what: $busy'),
+      429 => Refused.environment('$what: $limited'),
+      503 => Refused.environment('$what: $busy'),
       _ => Refused.environment(said),
     };
   }

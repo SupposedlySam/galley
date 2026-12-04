@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.7
+
+- Fixed: a file check zonai was too busy to answer is answered 503 with `Retry-After: 1`, the
+  second zonai itself asks for, not 429 with a minute. Only a check zonai limited is 429 and a
+  minute. `galley status` on a busy server took about 80 s where it took 20, and a minute's
+  wait was the one on its path.
+
 ## 0.6.6
 
 - No change; released with 0.6.6.

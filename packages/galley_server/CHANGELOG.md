@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.6.7
+
+- Fixed: `ZonaiRefusals` tells a server limiting the caller (a 429, `limited`, `isLimited`)
+  from one too busy to answer (a 503, `busy`). `isBusy` is true of both, as before.
+
 ## 0.6.6
 
 - No change; released with 0.6.6.

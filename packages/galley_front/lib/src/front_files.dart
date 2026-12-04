@@ -83,6 +83,7 @@ final class FrontFiles {
     try {
       access = await ask();
     } on Refused catch (e) {
+      if (ZonaiRefusals.isLimited(e)) return _limited;
       if (ZonaiRefusals.isBusy(e)) return _busy;
       return Answer.refusal(502, 'zonai_refused', e.message);
     }
@@ -95,19 +96,37 @@ final class FrontFiles {
 
   static final _signIn = Answer.refusal(401, 'sign_in', 'sign in again');
 
-  /// What a caller is told when zonai limited the question asked for it, or was too busy: 429,
-  /// so the caller's client waits and asks again (galley_server's `RetryingClient`).
+  /// What a caller is told when zonai limited the question asked for it: 429, so the caller's
+  /// client waits and asks again (galley_server's `RetryingClient`).
   ///
   /// Observed: the door answered a limited question 502, which no client sends again, so a
   /// push whose uploads met the read limit stopped. `Retry-After` is the limit's whole window:
   /// zonai's own number does not reach the door through zonai_client's exception, and a minute
   /// is always enough. Rejected: no `Retry-After`, which a client reads as "back off a
   /// quarter of a second", and spends its tries inside the window.
-  static final _busy = Answer.json(
+  static final _limited = Answer.json(
     429,
+    {
+      'error': {'code': 'limited', 'message': ZonaiRefusals.limited},
+    },
+    headers: {'retry-after': '${RetryingClient.window.inSeconds}'},
+  );
+
+  /// What a caller is told when zonai was too busy to answer the question asked for it: 503,
+  /// with the second zonai itself asks for (`kBackpressureRetryAfterSeconds`, zonai 0.16.1), as
+  /// zonai answers the caller's own reads.
+  ///
+  /// Observed (2026-12-04), when it was answered as a limit, 429 and a minute: `galley status`
+  /// on the first adopting app's server took either about 20 s or about 80 s, on a server whose
+  /// rules worker was timing out, and this answer was the one wait of a minute on its path. A
+  /// full read queue drains in milliseconds. Rejected: the door waiting and asking again
+  /// itself, which holds the caller's request while it does and leaves the caller no say in
+  /// how long.
+  static final _busy = Answer.json(
+    503,
     {
       'error': {'code': 'busy', 'message': ZonaiRefusals.busy},
     },
-    headers: {'retry-after': '${RetryingClient.window.inSeconds}'},
+    headers: {'retry-after': '1'},
   );
 }

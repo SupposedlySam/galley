@@ -180,13 +180,37 @@ void main() {
       expect(SignIn.isRanOut(const Refused.environment('x: $words, later')), isFalse);
     });
 
-    test('a 429 the server kept giving is the server being busy', () async {
-      answer = (_) => _error(429, 'slow down');
-      await expectLater(
-        store.invite('ga1', 'dee@x.test'),
-        throwsA(_refused(RefusalKind.environment, contains('busy'))),
+    test(
+      'a 429 the server kept giving is the server limiting the caller, a kind of busy',
+      () async {
+        answer = (_) => _error(429, 'slow down');
+        final refused = await store
+            .invite('ga1', 'dee@x.test')
+            .then<Refused?>((_) => null, onError: (Object e) => e as Refused);
+        expect(refused?.kind, RefusalKind.environment);
+        expect(refused?.message, endsWith(ZonaiRefusals.limited));
+        expect(ZonaiRefusals.isLimited(refused!), isTrue);
+        expect(ZonaiRefusals.isBusy(refused), isTrue, reason: 'a door answers both as busy');
+        expect(sent, hasLength(3), reason: 'RetryingClient sent it again first');
+      },
+    );
+
+    // A front door answers a limit with a minute to wait and a full queue with a second
+    // (galley_front's FrontFiles), so the two must not read alike.
+    test('a 503 the server kept giving is busy, and not limited', () async {
+      answer = (_) => _error(503, 'queue is full');
+      final refused = await store
+          .invite('ga1', 'dee@x.test')
+          .then<Refused?>((_) => null, onError: (Object e) => e as Refused);
+      expect(refused?.message, endsWith(ZonaiRefusals.busy));
+      expect(ZonaiRefusals.isBusy(refused!), isTrue);
+      expect(ZonaiRefusals.isLimited(refused), isFalse);
+      // Only the words at the end are: a refusal that mentions a limit is not one.
+      expect(
+        ZonaiRefusals.isLimited(Refused.environment('x: ${ZonaiRefusals.limited}, later')),
+        isFalse,
       );
-      expect(sent, hasLength(3), reason: 'RetryingClient sent it again first');
+      expect(ZonaiRefusals.isLimited(Refused.invalid('x: ${ZonaiRefusals.limited}')), isFalse);
     });
 
     test('a 503 naming a worker that failed is that failure, in its words, not busy', () async {
@@ -201,6 +225,7 @@ void main() {
       expect(refused?.message, endsWith('EXTENSIONS worker failed: IPC payload too large'));
       expect(refused?.message, contains('not busy'));
       expect(ZonaiRefusals.isBusy(refused!), isFalse);
+      expect(ZonaiRefusals.isLimited(refused), isFalse);
       expect(sent, hasLength(3), reason: 'RetryingClient sent it again first');
       // The population: a 503 that names no worker is still busy, as is one with no words.
       answer = (_) => _error(503, 'queue is full');
