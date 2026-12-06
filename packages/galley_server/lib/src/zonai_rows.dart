@@ -32,6 +32,7 @@ abstract final class ZonaiRows {
     'visits': (booleans: {}, json: {}),
     'tries': (booleans: {}, json: {'tapped'}),
     'verdicts': (booleans: {}, json: {}),
+    'grants': (booleans: {'revoked'}, json: {}),
   };
 
   /// [raw], a row of [table] as zonai answers it, in the neutral form.

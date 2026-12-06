@@ -9,7 +9,9 @@ import 'sign_in.dart';
 ///   `GALLEY_SMTP_PASSWORD` and `GALLEY_SMTP_TLS` ("true" for TLS from the first byte, as on
 ///   465; otherwise STARTTLS): the relay the sign-in codes are mailed through.
 ///   `GALLEY_MAIL_FROM` is then required, and `GALLEY_MAIL_NAME` names the sender ("Galley").
-/// - `GALLEY_OWNERS`: emails, comma-separated, who may sign up uninvited and so make a galley.
+/// - `GALLEY_OWNERS`: emails, comma-separated, who may sign up uninvited and so make a galley:
+///   the root admins, who grant others that while the server runs, with no restart
+///   (`ServerGrants`, docs/DESIGN.md D38). No grant revokes them.
 /// - `GALLEY_PROXY_HEADER`: the header the proxy in front of the server names the client in,
 ///   such as Fly's `Fly-Client-IP`. Set only behind a proxy that sets it, since a client
 ///   reached directly would name any address it liked (docs/HOSTING.md).

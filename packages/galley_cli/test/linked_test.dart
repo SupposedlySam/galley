@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:galley_cli/galley_cli.dart';
 import 'package:galley_cli/src/linked.dart' show SessionStore;
 import 'package:galley_core/galley_core.dart';
-import 'package:galley_server/galley_server.dart' show SignIn;
+import 'package:galley_server/galley_server.dart' show Grant, GrantRole, SignIn;
 import 'package:galley_server/testing.dart';
 import 'package:test/test.dart';
 
@@ -564,6 +564,84 @@ void main() {
       expect(await owner.run(['pull']), 0, reason: '${owner.err}');
       expect(server.renewals, 1, reason: 'the other command\'s alone');
       expect(server.ranOut, isNot(contains(sessions.read(connectedTo)!.token)));
+    });
+  });
+  group('the server\'s grants (DESIGN D38)', () {
+    const other = 'https://other.example.test';
+
+    test('are given, listed and revoked by an admin, on --server or the linked galley\'s '
+        'server', () async {
+      server
+        ..owners.add('cli-root@example.com')
+        ..user('cli-root@example.com');
+      final root = machine('root');
+      expect(await root.run(['login', url, '--email', 'cli-root@example.com']), 0);
+
+      // Neither --server nor a link: told how, before connecting to anything.
+      expect(await root.run(['grants']), 64);
+      expect('${root.err}', contains('give --server <url>: this galley is not linked'));
+      expect(root.connected, isEmpty);
+
+      expect(
+        await root.run(['grant', 'Dev@Example.com', '--server', url]),
+        0,
+        reason: '${root.err}',
+      );
+      expect('${root.out}', 'Granted dev@example.com maker on $connectedTo.\n');
+      expect(root.connected, [connectedTo]);
+      expect(await root.run(['grant', 'lee@example.com', '--admin', '--server', url]), 0);
+      expect('${root.out}', 'Granted lee@example.com admin on $connectedTo.\n');
+
+      // Refused before the server is asked, in the words the server would use.
+      expect(await root.run(['grant', '@gmail.com', '--server', url]), 1);
+      expect('${root.err}', contains('anyone can have an address at gmail.com'));
+      expect(root.connected, isEmpty);
+      expect(await root.run(['grant', '@corp.example', '--admin', '--server', url]), 1);
+      expect('${root.err}', contains('an admin is one person'));
+      expect(await root.run(['grant', 'dev', '--server', url]), 1);
+      expect('${root.err}', contains('is not an email'));
+      expect(server.grants.map((g) => (g.who, g.role.name, g.by, g.revoked)), [
+        ('dev@example.com', 'maker', 'cli-root@example.com', false),
+        ('lee@example.com', 'admin', 'cli-root@example.com', false),
+      ]);
+
+      // Linked, the commands act on the galley's server with no --server.
+      expect(await root.run(['link', url, '--create', 'Root', '--alias', 'Root']), 0);
+      expect(await root.run(['ungrant', 'dev@example.com']), 0, reason: '${root.err}');
+      expect('${root.out}', 'Revoked dev@example.com\'s grant on $connectedTo.\n');
+      expect(await root.run(['ungrant', 'dev@example.com']), 1);
+      expect('${root.err}', contains('dev@example.com holds no grant to revoke'));
+      expect(await root.run(['grants']), 0, reason: '${root.err}');
+      expect(
+        '${root.out}',
+        'dev@example.com  maker  by cli-root@example.com  2026-11-27T14:34:47.123Z  revoked\n'
+            'lee@example.com  admin  by cli-root@example.com  2026-11-27T14:34:47.123Z\n',
+      );
+      // --server is the server named, over the link's.
+      expect(await root.run(['grants', '--server', other]), 1);
+      expect(root.connected, isEmpty, reason: 'not signed in there, so nothing connected');
+      expect('${root.err}', contains('you are not signed in to $other/'));
+    });
+
+    test('are neither read nor given by a maker', () async {
+      server
+        ..grants.add(
+          Grant(
+            id: 'gr1',
+            who: 'cli-dev@example.com',
+            role: GrantRole.maker,
+            by: 'cli-root@example.com',
+            revoked: false,
+            created: DateTime.utc(2026, 12),
+          ),
+        )
+        ..user('cli-dev@example.com');
+      final dev = machine('dev');
+      expect(await dev.run(['login', url, '--email', 'cli-dev@example.com']), 0);
+      expect(await dev.run(['grants', '--server', url]), 1);
+      expect('${dev.err}', contains('cli-dev@example.com is not an admin of this server'));
+      expect(await dev.run(['grant', 'kim@example.com', '--server', url]), 1);
+      expect(server.grants.map((g) => g.who), ['cli-dev@example.com']);
     });
   });
 }

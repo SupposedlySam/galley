@@ -29,6 +29,13 @@
       "when": 1796325592921,
       "tag": "0003_verdicts",
       "snapshotId": "a166d5de-c0de-4962-a181-6cb217d753d6"
+    },
+    {
+      "idx": 4,
+      "version": "1",
+      "when": 1796520768219,
+      "tag": "0004_grants",
+      "snapshotId": "0ccf9010-1173-4fc2-95d5-c50b5d0e88de"
     }
   ]
 }

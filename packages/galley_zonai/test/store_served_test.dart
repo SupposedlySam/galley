@@ -425,6 +425,48 @@ void main() {
     });
   });
 
+  group('the grants (DESIGN D38)', () {
+    test('are given, listed and revoked by an admin, read back as the client reads them', () async {
+      final grants = ServerGrants(asOwner);
+      final given = await grants.grant('  Dev@Example.com ');
+      expect(
+        (given.who, given.role, given.by, given.revoked),
+        ('dev@example.com', GrantRole.maker, ownerEmail, false),
+      );
+      expect(given.created.isUtc, isTrue);
+      await grants.grant('@corp.example');
+      await expectLater(
+        grants.grant('dev@example.com', role: GrantRole.admin),
+        throwsA(refused(RefusalKind.conflict, contains('holds a grant already'))),
+      );
+      final dev = await signIn('dev@example.com');
+      expect(await zonai.as(dev).createGalley('Dev\'s', alias: 'Dev'), isNotEmpty);
+
+      final revoked = await grants.ungrant('dev@example.com');
+      expect([for (final g in revoked) (g.who, g.revoked)], [('dev@example.com', true)]);
+      await expectLater(
+        zonai.as(dev).createGalley('Another', alias: 'Dev'),
+        throwsA(refused(RefusalKind.missing)),
+      );
+      await expectLater(
+        grants.ungrant('dev@example.com'),
+        throwsA(refused(RefusalKind.missing, contains('holds no grant'))),
+      );
+      expect(
+        {for (final g in await grants.list()) (g.who, g.revoked)},
+        {('dev@example.com', true), ('@corp.example', false)},
+      );
+    });
+
+    test('are refused, never answered as none, to one who is not an admin', () async {
+      await expectLater(ServerGrants(asRae).list(), throwsA(refused(RefusalKind.missing)));
+      await expectLater(
+        ServerGrants(asRae).grant('cy@example.com'),
+        throwsA(refused(RefusalKind.missing)),
+      );
+    });
+  });
+
   group('a session', () {
     test('is renewed for a new token, and the old one is no longer taken', () async {
       // What the old token read, so the new one is held to the same seats, whichever galleys

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:galley_core/galley_core.dart';
 
+import 'grants.dart';
 import 'membership.dart';
 import 'sign_in.dart';
 import 'store.dart';
@@ -61,6 +62,15 @@ final class MemoryServer implements GalleyConnection {
   /// Every verdict, as rows, in the order they were given. A test may change one, as damage
   /// would.
   final verdicts = <JsonMap>[];
+
+  /// The owners the operator named (`GALLEY_OWNERS`), in the form [SignIn.emailOf] makes: the
+  /// admins no grant gives or takes away (DESIGN D38). Only the grants read them. Who may make
+  /// a galley is the server's rule, which this does not model: anyone here makes one.
+  final owners = <String>{};
+
+  /// Every grant, revoked ones too, in the order they were given. A test may change one, as
+  /// damage would.
+  final grants = <Grant>[];
 
   /// The codes [auth] mailed, by email.
   final mailed = <String, String>{};
@@ -340,6 +350,66 @@ final class _MemoryStore implements GalleyStore {
     );
     _server.members.add(m);
     return m;
+  }
+
+  /// Refused unless the user is an admin: an owner the operator named, or the holder of a
+  /// standing admin grant to their email, as the server's rules say.
+  void _admin() {
+    final role = Grants.roleOf(
+      session.email,
+      owners: _server.owners,
+      granted: [
+        for (final g in _server.grants)
+          if (!g.revoked && Grants.covering(session.email).contains(g.who)) g.role,
+      ],
+    );
+    if (role != GrantRole.admin) {
+      throw Refused.missing('${session.email} is not an admin of this server');
+    }
+  }
+
+  @override
+  Future<List<Grant>> grants() async {
+    await _enter('grants');
+    _admin();
+    return [..._server.grants];
+  }
+
+  @override
+  Future<Grant> grant(String who, GrantRole role) async {
+    await _enter('grant');
+    _admin();
+    if (_server.grants.any((g) => g.who == who && !g.revoked)) {
+      throw Refused.conflict('$who holds a grant already');
+    }
+    final g = Grant(
+      id: _server._id('gr'),
+      who: who,
+      role: role,
+      by: session.email,
+      revoked: false,
+      created: _server._clock().toUtc(),
+    );
+    _server.grants.add(g);
+    return g;
+  }
+
+  @override
+  Future<Grant> revokeGrant(String id) async {
+    await _enter('revokeGrant');
+    _admin();
+    final i = _server.grants.indexWhere((g) => g.id == id);
+    if (i < 0) throw Refused.missing('no grant $id');
+    final g = _server.grants[i];
+    if (g.revoked) throw Refused.conflict('grant $id is revoked already');
+    return _server.grants[i] = Grant(
+      id: g.id,
+      who: g.who,
+      role: g.role,
+      by: g.by,
+      revoked: true,
+      created: g.created,
+    );
   }
 
   @override

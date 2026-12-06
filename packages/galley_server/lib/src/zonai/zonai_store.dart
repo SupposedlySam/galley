@@ -5,6 +5,7 @@ import 'package:zonai_client/gen/interfaces.dart' show DbDataSource;
 import 'package:zonai_client/zonai_client.dart';
 import 'package:zonai_schema/zonai_schema.dart' as z show Id;
 
+import '../grants.dart';
 import '../membership.dart';
 import '../sign_in.dart';
 import '../store.dart';
@@ -123,6 +124,34 @@ final class ZonaiStore implements GalleyStore {
     'alias': alias,
     'revoked': false,
   };
+
+  // --- Grants -------------------------------------------------------------------------------
+
+  /// Every row is asked for as those whose `who` is not empty, which is every row (the server's
+  /// hook refuses a grant to nothing): zonai_client has no filter for all.
+  @override
+  Future<List<Grant>> grants() async => [
+    for (final row in await _tables.list('grants', const NotIn('who', ['']))) Grant.fromRow(row),
+  ];
+
+  /// `by` is the user's email, which the server's rule checks against their row: an admin
+  /// reads the list, and cannot read another user's row to name who gave a grant.
+  @override
+  Future<Grant> grant(String who, GrantRole role) async => Grant.fromRow(
+    await _tables.create('grants', {
+      'who': who,
+      'role': role.name,
+      'by': session.email,
+      'revoked': false,
+    }, 'granting $who'),
+  );
+
+  @override
+  Future<Grant> revokeGrant(String id) async => Grant.fromRow(
+    await _tables.update('grants', Eq('id', id), [
+      Update.column('revoked', UpdateValue.literal(true)),
+    ], 'revoking grant $id'),
+  );
 
   // --- Rounds -------------------------------------------------------------------------------
 

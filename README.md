@@ -196,7 +196,18 @@ dart run galley_cli:galley link <url> --create 'My app' --alias Sam
 dart run galley_cli:galley push                    # renders a round and pushes it
 dart run galley_cli:galley invite reviewer@example.com
 dart run galley_cli:galley members                 # or: revoke <alias> [--restore]
+dart run galley_cli:galley grant maker@example.com  # an admin: who else may make galleys
 ```
+
+Who may make galleys on a server is granted there, with no restart (DESIGN D38). The emails in
+the server's `GALLEY_OWNERS` are its root admins. An admin runs `galley grant <email|@domain>`
+to let an email, or everyone at an organisation's domain, sign up uninvited and make galleys
+(`--admin` lets one person grant too), `galley ungrant <email|@domain>` to take it back from
+the next request, and `galley grants` to list every grant, revoked ones too, with who gave each
+and when. Each acts on `--server <url>`, or the linked galley's server. A public mail domain,
+such as `@gmail.com`, is refused as a domain: grant the person by their email. The galleys a
+maker made stay theirs when their grant is revoked, and a reviewer needs no grant, only an
+invite.
 
 `link` and `invite` print the galley's canvas, `<url>/?galley=<id>`. A reviewer opens it, signs
 in with the email they were invited by and the code mailed to it, and says the alias to sign

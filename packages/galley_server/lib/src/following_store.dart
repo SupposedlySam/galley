@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:galley_core/galley_core.dart';
 
+import 'grants.dart';
 import 'membership.dart';
 import 'sign_in.dart';
 import 'store.dart';
@@ -60,6 +61,15 @@ final class FollowingStore implements GalleyStore {
 
   @override
   Future<Member> join(String galley, {required String alias}) => _now.join(galley, alias: alias);
+
+  @override
+  Future<List<Grant>> grants() => _now.grants();
+
+  @override
+  Future<Grant> grant(String who, GrantRole role) => _now.grant(who, role);
+
+  @override
+  Future<Grant> revokeGrant(String id) => _now.revokeGrant(id);
 
   @override
   Future<List<RoundRow>> rounds(String galley, {bool unfinished = false}) =>

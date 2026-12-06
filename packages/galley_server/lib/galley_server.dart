@@ -5,6 +5,7 @@ library;
 export 'src/canvas_link.dart';
 export 'src/file_cache.dart';
 export 'src/following_store.dart';
+export 'src/grants.dart';
 export 'src/membership.dart';
 export 'src/operator.dart';
 export 'src/round_push.dart';

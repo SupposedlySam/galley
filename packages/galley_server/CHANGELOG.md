@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- New: `Grant`, `GrantRole`, `Grants` and `ServerGrants`, and `GalleyStore.grants`, `grant`
+  and `revokeGrant` (DESIGN D38). `Grants.whoOf` is a grant's holder in its one form, refusing
+  a public mail domain as a domain; `covering` and `roleOf` say what an email may do, an owner
+  in `GALLEY_OWNERS` being an admin whatever is granted. `MemoryServer.owners` and `grants`
+  model them.
+
 ## 0.6.8
 
 - New: `FileCache`, and `ServerGalley(cache:)`. A galley given one asks it for a round's files

@@ -4,6 +4,16 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- New: the `grants` table and migration `0004_grants` (DESIGN D38). A standing grant lets its
+  holder, an email or everyone at a domain, sign up uninvited and make galleys, as maker or
+  admin, read on each sign-up and each galley made, so a grant or revoke takes effect at once,
+  with no restart. Only an admin, or an owner in `GALLEY_OWNERS`, reads, gives and revokes
+  them; a grant is never changed but to revoke it, never deleted, and one holder has one
+  standing grant. A public mail domain, an admin by domain, a holder not in its one form and a
+  grant to an owner are refused.
+
 ## 0.6.8
 
 - No change; released with 0.6.8.

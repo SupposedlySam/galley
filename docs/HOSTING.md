@@ -97,7 +97,7 @@ What each setting does:
 | Variable | What it is |
 |---|---|
 | `GALLEY_URL` | The address reviewers open. It is in every mail and link. |
-| `GALLEY_OWNERS` | Emails, comma-separated, that may sign in without an invite. Only they make galleys. |
+| `GALLEY_OWNERS` | Emails, comma-separated: the root admins. They sign in without an invite, make galleys, and grant others that (step 4), with no restart. No grant revokes them. |
 | `GALLEY_SMTP_HOST`, `_PORT` | The relay. The port is 587 by default. |
 | `GALLEY_SMTP_TLS` | `true` for TLS from the first byte (port 465). Otherwise the relay must offer STARTTLS, or the password is not sent. |
 | `GALLEY_SMTP_USERNAME`, `_PASSWORD` | Set together, or neither. |
@@ -146,6 +146,22 @@ dart run galley_cli:galley link https://my-galley.fly.dev --create 'My app' --al
 dart run galley_cli:galley push
 dart run galley_cli:galley invite reviewer@example.com
 ```
+
+Then give whoever else makes galleys a grant, from your machine, with no restart or deploy:
+
+```sh
+dart run galley_cli:galley grant maker@example.com --server https://my-galley.fly.dev
+dart run galley_cli:galley grant @your-company.example --server https://my-galley.fly.dev
+dart run galley_cli:galley grants --server https://my-galley.fly.dev
+dart run galley_cli:galley ungrant maker@example.com --server https://my-galley.fly.dev
+```
+
+A grant lets an email, or everyone at a domain, sign up uninvited and make galleys; `--admin`
+lets one person grant and revoke too. A revoke stops their next galley and sign-up at once, and
+leaves the galleys they made theirs. A public mail domain is refused as a domain, since anyone
+can have an address there: grant those people by their email. `GALLEY_OWNERS` stays the root,
+so editing it, and restarting, is only for the operator's own admins (DESIGN D38). In a galley
+linked to the server, `--server` may be left out.
 
 `/version` says which release of Galley is running (`{"galley": "0.5.2"}`), and the bundle's
 `bundle.json` says the same of the bundle. `/status` names each part a sign-in needs, zonai and
@@ -210,5 +226,5 @@ Galley's clients make, and never a superuser's sign-in, whose token would pass e
   of 467 files from a pinned `v0.5.2` finished in one go, with no `--resume` and no limit
   met, where 0.5.1's push of the same files had needed three tries a minute apart.
 - Backups are Fly's daily snapshots of the volume, and nothing else.
-- Only an owner in `GALLEY_OWNERS` makes a galley. An owner can still fill the disk: there
-  is no quota on rounds (DESIGN D15).
+- Only an owner in `GALLEY_OWNERS`, or someone an admin granted, makes a galley (DESIGN
+  D38). A maker can still fill the disk: there is no quota on rounds (DESIGN D15).

@@ -137,7 +137,10 @@ Future<int> runGalley(List<String> args, [GalleyContext? context]) async {
     ..addCommand(_Push(c))
     ..addCommand(_Invite(c))
     ..addCommand(_Members(c))
-    ..addCommand(_Revoke(c));
+    ..addCommand(_Revoke(c))
+    ..addCommand(_Grant(c))
+    ..addCommand(_Ungrant(c))
+    ..addCommand(_GrantsList(c));
   try {
     return await runner.run(args) ?? 0;
   } on UsageException catch (e) {

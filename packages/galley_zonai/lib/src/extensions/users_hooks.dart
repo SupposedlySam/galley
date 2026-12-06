@@ -1,16 +1,16 @@
-import 'dart:io';
-
-import 'package:galley_server/galley_server.dart' show OperatorSettings, SignIn;
+import 'package:galley_server/galley_server.dart' show SignIn;
+import 'package:galley_zonai/src/galley/access.dart';
 import 'package:galley_zonai/src/galley/server_reads.dart';
 import 'package:galley_zonai/src/schemas/users.dart';
 import 'package:zonai_schema/zonai_schema.dart';
 
 UsersHooks main() => UsersHooks();
 
-/// Who may become a user: an email an owner invited, or one the operator named an owner in
-/// `GALLEY_OWNERS` ([OperatorSettings.owners]), read on each sign-up so an owner added to the
-/// environment needs only a restart. Nobody else signs up, so a stranger's code is never
-/// mailed.
+/// Who may become a user: an email an owner invited, or one that may make galleys
+/// ([Access.of]): an owner the operator named in `GALLEY_OWNERS`, or one a standing grant
+/// covers, by its email or its domain (DESIGN D38). Both are read on each sign-up, so a grant
+/// given lets its holder sign up at once, with no restart. Nobody else signs up, so a
+/// stranger's code is never mailed.
 ///
 /// zonai declines a sign-up with a 403 and the reason (`SignUpDeclinedException`), where an
 /// invited email is mailed a code: the answer says who is invited. The front door answers
@@ -25,7 +25,7 @@ final class UsersHooks extends Extension<User> with AuthExtension<User> {
   @override
   Future<void> beforeSignUp(SignUpCandidate candidate, Jwt? jwt) async {
     final email = SignIn.emailOf(candidate.email);
-    if (OperatorSettings.from(Platform.environment).isOwner(email)) return;
+    if (await Access.of(email) != null) return;
     if ((await ServerReads.all('invites', Eq('email', email))).isNotEmpty) return;
     throw const SignUpDeclinedException(SignIn.declined);
   }

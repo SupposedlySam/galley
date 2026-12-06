@@ -92,3 +92,9 @@ final class VerdictsId extends Id {
   const VerdictsId(super.value);
   factory VerdictsId.generate() => VerdictsId(z.Id.generate('vd'));
 }
+
+/// A grant's id.
+final class GrantsId extends Id {
+  const GrantsId(super.value);
+  factory GrantsId.generate() => GrantsId(z.Id.generate('gr'));
+}

@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- New: `galley grant <email|@domain> [--admin]`, `galley ungrant <email|@domain>` and
+  `galley grants`, an admin's grants on a server (DESIGN D38): who may sign up uninvited and
+  make galleys, given and revoked with no restart. Each acts on `--server <url>`, or the linked
+  galley's server, and is refused with its usage when there is neither. A public mail domain,
+  an admin by domain and what is not an email are refused before the server is asked.
+
 ## 0.6.8
 
 - Fixed: a linked galley's commands keep the round files they read in the user cache

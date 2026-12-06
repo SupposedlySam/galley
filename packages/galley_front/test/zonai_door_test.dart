@@ -62,6 +62,10 @@ void main() {
         ('POST', '/db/batch', {'operations': <Object?>[]}),
         ('POST', '/db/many', _fileRows(ZonaiTables.manyAtOnce)),
         ('PATCH', '/db', {'table': 'marks'}),
+        // A server's grants (DESIGN D38) are given and revoked through the door, with no
+        // change to it: the door passes these routes for every table, and zonai's rules decide.
+        ('POST', '/db', {'table': 'grants'}),
+        ('PATCH', '/db', {'table': 'grants'}),
       ];
       for (final (method, path, body) in galleys) {
         final (status, _, _) = await ask(method, path, body: body);

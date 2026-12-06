@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:galley_core/galley_core.dart';
 
+import 'grants.dart';
 import 'membership.dart';
 import 'rows.dart';
 import 'sign_in.dart';
@@ -9,7 +10,7 @@ import 'sign_in.dart';
 /// What a Galley server keeps, as one signed-in user reads and writes it (docs/DESIGN.md D19).
 ///
 /// The port between what Galley makes of its rows ([ServerGalley], [RoundPush],
-/// [GalleyMembers], [ServerAccount]) and the server that keeps them. The zonai client is one
+/// [GalleyMembers], [ServerAccount], [ServerGrants]) and the server that keeps them. The zonai client is one
 /// implementation; the tests' store in memory is the other. Who may read or write what is the
 /// server's rule, not this interface's: an implementation passes each refusal on as a
 /// [Refused] of the kind it is, and never answers a refusal with nothing.
@@ -57,6 +58,20 @@ abstract interface class GalleyStore {
 
   /// Joins [galley] as a reviewer signing as [alias], by the open invite to the user's email.
   Future<Member> join(String galley, {required String alias});
+
+  // --- Grants -------------------------------------------------------------------------------
+
+  /// Every grant of the server, revoked ones too, in the order they were given (DESIGN D38).
+  /// Refused, never answered with none, for a user who is not an admin.
+  Future<List<Grant>> grants();
+
+  /// Grants [who], in the form [Grants.whoOf] makes, [role], given by the user. Refused unless
+  /// the user is an admin, and as a conflict when [who] holds a standing grant already.
+  Future<Grant> grant(String who, GrantRole role);
+
+  /// Revokes grant [id], and returns it as it is now. Only an admin does this, and a revoked
+  /// grant is never given back: a grant given again is a new one.
+  Future<Grant> revokeGrant(String id);
 
   // --- Rounds -------------------------------------------------------------------------------
 

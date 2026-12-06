@@ -2769,3 +2769,89 @@ lead, a labelled tap of several, one and two more taps differing, a tap more and
 and the semantics. Mutations caught (9): the label dropped, the label not cut to its first line,
 the last tap named for the first, the rest not counted, the count's grammar, the rounds swapped,
 the how replaced, the taps counted wrong, and the semantics' words cut.
+
+## D38 · Who may make galleys is granted on the server, with no restart (2026-12-05)
+
+Who could sign up uninvited and make a galley was `GALLEY_OWNERS` (D15, D19): an environment
+variable, read on each start. Giving one more person access meant editing the server's
+environment and restarting it, which on a host is a deploy. An operator of a public server
+would do that for every new maker, and the server's only other way in is an invite to a
+galley, which makes a reviewer, not a maker.
+
+- **A `grants` table, kept by the server** (`GrantTable` in galley_zonai, `Grant` and
+  `ServerGrants` in galley_server). A grant is to `who`, an email or `@` and a domain, as
+  `maker` or `admin`, given `by` an email, with `revoked` and `created`. A maker signs up
+  uninvited and makes galleys; an admin also grants, revokes and reads the grants. Nobody else
+  reads them, as the list names everyone with access.
+  - **`GALLEY_OWNERS` stays, as the root admins.** An owner the operator named is an admin
+    whatever the grants say, holds no grant, and is refused one (409), so no revoke locks the
+    server's last admin out: the environment is the root, and only the operator edits it.
+    Rejected: moving the owners into the table on the first start, which leaves a server whose
+    every admin was revoked with no way back in but its database.
+  - **Nothing is erased.** A grant changes once, `revoked` from false to true; nothing else of
+    it changes and it is never deleted. Given again, it is a new row beside the revoked one, so
+    the list says who had access, from whom, and since when. A holder has one standing grant at
+    most: another is refused (409) until it is revoked. Rejected: several standing grants to
+    one holder, where revoking one would leave the holder's access to the others, and
+    `ungrant` would have to say which.
+  - **`by` is the giver's email, checked to be the writer's.** Rejected: the giver's user id,
+    which another admin cannot read, as a user reads only their own `users` row; the list
+    would show ids nobody could name.
+- **A revoke takes effect on the next request.** The sign-up hook and the galleys row rule
+  read the grants on every sign-up and every galley made (`Access` in galley_zonai), so a maker
+  revoked makes no galley from then on, and an uninvited sign-up stops. The galleys a maker made
+  stay theirs, as membership, not the grant, is what reads a galley. Observed on zonai 0.16.1: a
+  reader's table access and row scope are cached for 5 seconds, and a write does not clear
+  them, so an admin revoked may still list the grants for up to 5 seconds. Making a galley is a
+  row rule's `canCreate`, which is not cached. Rejected: caching a role in Galley, which would
+  stretch a revoke's delay for every check, for reads that are one indexed query.
+- **A domain grant covers that domain's own addresses.** `@corp.example` covers
+  `ann@corp.example`, not `sub@mail.corp.example`, which may be another organisation's.
+  Rejected: covering subdomains. An admin is one person, so a domain is granted only as maker
+  (400).
+- **A public mail domain is refused as a domain** (`Grants.publicDomains`, 400): a grant of
+  `@gmail.com` would let anyone make galleys on a disk the operator pays for. The list is the
+  20 largest providers, not every free one: it stops the mistake an operator is likely to make
+  (granting a domain to reach one person), and a person there is granted by their email.
+  Rejected: refusing every domain not proven an organisation's, which nothing on the server can
+  prove; and a list fetched from elsewhere, which puts a network call and its failure in every
+  grant.
+- **One rule, once.** `Grants.whoOf`, `covering` and `roleOf` are in galley_server, used by the
+  zonai hooks and rules and by every client, so the CLI refuses what the server would, in the
+  same words, before asking. A `who` is stored as `whoOf` makes it, trimmed and in lower case;
+  any other form is refused (400) rather than stored beside its twin.
+- **The CLI acts on `--server <url>`, or the linked galley's server** (`galley grant <email|@domain>
+  [--admin]`, `galley ungrant <email|@domain>`, `galley grants`). Grants are the server's, not a
+  galley's, so `--server` names one from anywhere; in a linked galley it may be left out. With
+  neither, the command is refused with its usage before anything is asked. `ungrant` revokes the
+  holder's standing grant, and says so when there is none. Rejected: `--server` alone, which an
+  operator in a linked galley types for nothing; and the server last signed in to, which acts on
+  whichever that was, not the one meant.
+- **The front door needs no change.** It passes `/db` reads and writes for every table, and
+  zonai's rules decide (D19); its test now names a grant's create and revoke among the requests
+  that pass.
+
+Tested: served by zonai in `grants_served_test.dart` (an email declined, then granted, signing
+up and making a galley; a maker refused the list, a read, a grant and a revoke; a domain's
+addresses and not a subdomain's; a public domain, an admin by domain, a form not normalized, a
+non-email and an unknown role refused; a grant not by its writer or created revoked refused; a
+second standing grant and a grant to an owner refused; an admin reading every grant and giving
+one only as themselves; a revoke changing nothing else, never undone or deleted; a revoked maker
+refused the next galley and still reading theirs; a domain revoked stopping its makers and
+sign-ups; a grant given again beside the revoked one; and the root still an admin with every
+admin grant revoked), and in `store_served_test.dart` through `ServerGrants`; `Grants` and
+`ServerGrants` in galley_server's `grants_test.dart`; the commands in `linked_test.dart`.
+Mutations caught (21): served, the revoked filter on access, the domain's coverage, the
+root owners, the giver checked, a write that revokes nothing, a grant created revoked, a second
+standing grant, a grant to an owner, the sign-up hook, the galleys rule, an admin by domain, the
+one form, and the list for an admin alone; in galley_server, the public domains, the root
+owner, ungrant's standing filter, an admin by domain refused before asking, and a parent
+domain's coverage; in the CLI, `--server` over the link, the revoked word, and `--admin`. A
+write that revokes nothing first survived, and the test asking it was added.
+
+### Not done
+- **No grant expires.** A grant stands until revoked.
+- **A grant says nothing to its holder.** The operator tells them; they then sign in as any
+  invited reviewer does.
+- **An invited reviewer may still sign in** without a grant, as before: an invite makes a
+  reviewer of one galley, and no maker.

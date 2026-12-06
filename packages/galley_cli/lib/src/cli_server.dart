@@ -505,6 +505,128 @@ final class _Revoke extends _LinkedCommand {
   }
 }
 
+/// A command on a server's grants (docs/DESIGN.md D38), which are the server's, not a
+/// galley's: it acts on `--server`, or else on the server this galley is linked to.
+///
+/// Rejected: `--server` alone, which an operator in a linked galley types for nothing; and the
+/// server of the last sign-in, which acts on whichever server was signed in to last, not the one
+/// the operator has in mind.
+abstract class _GrantsCommand extends _GalleyCommand {
+  _GrantsCommand(super.c) {
+    argParser.addOption(
+      'server',
+      help: 'The server\'s URL. By default, the server this galley is linked to.',
+      valueHelp: 'url',
+    );
+  }
+
+  /// The server named, refused with usage when there is none.
+  Uri get server => switch ((_args.option('server'), link)) {
+    (final named?, _) => serverUrl(named),
+    (null, final l?) => l.url,
+    (null, null) => throw UsageException(
+      'give --server <url>: this galley is not linked to a server',
+      usage,
+    ),
+  };
+
+  /// The server's grants, as the user signed in to it.
+  Future<ServerGrants> grants() async {
+    final url = server;
+    final session = await _signedIn(c, url);
+    return ServerGrants(c.connection(url).as(session));
+  }
+
+  /// [g] on one line: who, their role, who gave it and when, and whether it was revoked.
+  static String line(Grant g) =>
+      '${g.who}  ${g.role.name}  by ${g.by}  ${g.created.toUtc().toIso8601String()}'
+      '${g.revoked ? '  revoked' : ''}';
+}
+
+final class _Grant extends _GrantsCommand {
+  _Grant(super.c) {
+    argParser.addFlag(
+      'admin',
+      negatable: false,
+      help: 'Let them grant and revoke too. Only for one person, by their email.',
+    );
+  }
+
+  @override
+  String get name => 'grant';
+
+  @override
+  String get invocation => 'galley grant <email|@domain> [--admin] [--server <url>]';
+
+  @override
+  String get description =>
+      'Let an email, or everyone at a domain, sign up uninvited and make galleys on the '
+      'server, with no restart. Only an admin grants.';
+
+  @override
+  Future<int> run() async {
+    final rest = _args.rest;
+    if (rest.length != 1) throw UsageException('give an email, or @ and a domain', usage);
+    final role = _args.flag('admin') ? GrantRole.admin : GrantRole.maker;
+    // Refused before anything is asked of the server, in the words the server would use.
+    Grants.whoOf(rest.single);
+    final g = await (await grants()).grant(rest.single, role: role);
+    c.out.writeln('Granted ${g.who} ${g.role.name} on $server.');
+    return 0;
+  }
+}
+
+final class _Ungrant extends _GrantsCommand {
+  _Ungrant(super.c);
+
+  @override
+  String get name => 'ungrant';
+
+  @override
+  String get invocation => 'galley ungrant <email|@domain> [--server <url>]';
+
+  @override
+  String get description =>
+      'Revoke a grant: from the next request, its holder makes no galley and an uninvited one '
+      'no longer signs up. The galleys they made stay theirs, and the grant stays listed.';
+
+  @override
+  Future<int> run() async {
+    final rest = _args.rest;
+    if (rest.length != 1) throw UsageException('give an email, or @ and a domain', usage);
+    Grants.whoOf(rest.single);
+    final revoked = await (await grants()).ungrant(rest.single);
+    c.out.writeln('Revoked ${revoked.first.who}\'s grant on $server.');
+    return 0;
+  }
+}
+
+final class _GrantsList extends _GrantsCommand {
+  _GrantsList(super.c);
+
+  @override
+  String get name => 'grants';
+
+  @override
+  String get invocation => 'galley grants [--server <url>]';
+
+  @override
+  String get description =>
+      'Every grant on the server, revoked ones too: who, their role, who gave it, and when. '
+      'Only an admin reads them.';
+
+  @override
+  Future<int> run() async {
+    if (_args.rest.isNotEmpty) throw UsageException('grants takes no arguments', usage);
+    final all = await (await grants()).list();
+    if (all.isEmpty) c.out.writeln('No grants on $server.');
+    for (final g in all) {
+      c.out.writeln(_GrantsCommand.line(g));
+    }
+    return 0;
+  }
+}
+
 Future<String> _joined(ServerAccount account, String galleyId, String alias) async {
   await account.join(galleyId, alias: alias);
   return 'Joined galley $galleyId as $alias.';
