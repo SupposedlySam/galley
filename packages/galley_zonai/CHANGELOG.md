@@ -4,7 +4,7 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
-## Unreleased
+## 0.6.9
 
 - New: the `grants` table and migration `0004_grants` (DESIGN D38). A standing grant lets its
   holder, an email or everyone at a domain, sign up uninvited and make galleys, as maker or

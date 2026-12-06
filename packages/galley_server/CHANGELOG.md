@@ -4,7 +4,7 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
-## Unreleased
+## 0.6.9
 
 - New: `Grant`, `GrantRole`, `Grants` and `ServerGrants`, and `GalleyStore.grants`, `grant`
   and `revokeGrant` (DESIGN D38). `Grants.whoOf` is a grant's holder in its one form, refusing
