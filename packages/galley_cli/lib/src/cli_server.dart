@@ -139,16 +139,38 @@ abstract class _LinkedCommand extends _GalleyCommand {
   Future<_Linked> open() => _linked ??= _Linked.open(c, requireLink);
 }
 
+/// Signs in by the code the server mails, in one step where a person can type it, and in two
+/// where nobody can: `--send` mails the code and stops, and `--code` signs in with it, asking
+/// for no other. Where input is not a terminal ([GalleyContext.typed]), a login with neither is
+/// a `--send`, and says how to finish.
+///
+/// Rejected: reading the code from input that is not a terminal, as a pipe would give it. The
+/// code exists only once the server has mailed it, after the command started, so nothing piped
+/// can hold it; and an input nobody types into may never end, so the prompt waited for good.
+/// Also rejected: a code given by a variable in the environment, which a pane or an agent sets
+/// no more easily than an argument. The code is good for minutes and for one sign-in, so its
+/// being in a shell's history gives nothing a reader can use.
 final class _Login extends _GalleyCommand {
   _Login(super.c) {
-    argParser.addOption('email', help: 'The email you were invited with.', valueHelp: 'email');
+    argParser
+      ..addOption('email', help: 'The email you were invited with.', valueHelp: 'email')
+      ..addFlag(
+        'send',
+        negatable: false,
+        help: 'Mail the code and stop. Finish with --code. Where nobody can type, the default.',
+      )
+      ..addOption(
+        'code',
+        help: 'Sign in with the code mailed by an earlier login, asking for no other.',
+        valueHelp: 'code',
+      );
   }
 
   @override
   String get name => 'login';
 
   @override
-  String get invocation => 'galley login <url> --email <email>';
+  String get invocation => 'galley login <url> --email <email> [--send | --code <code>]';
 
   @override
   String get description =>
@@ -164,12 +186,28 @@ final class _Login extends _GalleyCommand {
     if (email == null || email.trim().isEmpty) {
       throw UsageException('--email is required', usage);
     }
+    final given = _args.option('code');
+    final send = _args.flag('send');
+    if (given != null && send) throw UsageException('give --send or --code, not both', usage);
     final sign = SignIn(c.connection(url).auth);
-    await sign.requestCode(email);
-    // To err, so `out` stays what the command did. A code that never arrives is an email the
-    // server has no user for: it answers the same, so as not to say who is invited.
-    c.err.write('If $email is invited to a galley on $url, a code was sent to it. Type the code: ');
-    final code = c.readLine();
+    final String? code;
+    if (given != null) {
+      code = given;
+    } else {
+      await sign.requestCode(email);
+      // To err, so `out` stays what the command did. A code that never arrives is an email the
+      // server has no user for: it answers the same, so as not to say who is invited.
+      final sent = 'If $email is invited to a galley on $url, a code was sent to it.';
+      if (send || !c.typed()) {
+        c.err.writeln(sent);
+        c.out.writeln(
+          'Finish signing in with `galley login $url --email ${email.trim()} --code <code>`.',
+        );
+        return 0;
+      }
+      c.err.write('$sent Type the code: ');
+      code = c.readLine();
+    }
     if (code == null || code.trim().isEmpty) {
       throw const Refused.invalid('no code was given');
     }

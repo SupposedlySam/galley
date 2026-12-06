@@ -209,6 +209,11 @@ such as `@gmail.com`, is refused as a domain: grant the person by their email. T
 maker made stay theirs when their grant is revoked, and a reviewer needs no grant, only an
 invite.
 
+`login` asks for the code in a terminal. Where nobody can type, as when an agent or a pane with
+no keyboard runs it, it mails the code and stops, as `--send` does, and says to finish with
+`galley login <url> --email you@example.com --code <code>`, which asks for no other code. The
+CLI needs Dart 3.14 or later: an older `dart` on the PATH refuses to resolve it.
+
 `link` and `invite` print the galley's canvas, `<url>/?galley=<id>`. A reviewer opens it, signs
 in with the email they were invited by and the code mailed to it, and says the alias to sign
 their marks with; the browser keeps the sign-in. The server's bare address, `<url>/`, signs in

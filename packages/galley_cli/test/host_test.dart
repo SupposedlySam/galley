@@ -87,6 +87,7 @@ void main() {
               renderer: ({required app, required test, required flutter, required testArgs}) =>
                   _Rendering(),
               readLine: () => code,
+              typed: () => true,
             ),
           );
         },

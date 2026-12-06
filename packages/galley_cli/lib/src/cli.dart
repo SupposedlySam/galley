@@ -37,6 +37,7 @@ final class GalleyContext {
     PinnedCanvas? canvas,
     GalleyConnection Function(Uri url)? connect,
     String? Function()? readLine,
+    bool Function()? typed,
   }) : out = out ?? stdout,
        err = err ?? stderr,
        now = now ?? DateTime.now,
@@ -47,7 +48,8 @@ final class GalleyContext {
        fetch = fetch ?? httpFetch,
        canvas = canvas ?? pinnedCanvas,
        _connect = connect ?? ZonaiConnection.new,
-       readLine = readLine ?? stdin.readLineSync;
+       readLine = readLine ?? stdin.readLineSync,
+       typed = typed ?? (() => stdin.hasTerminal);
 
   /// Where results go.
   final StringSink out;
@@ -99,6 +101,13 @@ final class GalleyContext {
 
   /// A line the user types: the sign-in code `login` asks for. Null at the end of input.
   final String? Function() readLine;
+
+  /// Whether a person can type into [readLine]: whether input is a terminal. Not where a
+  /// command is run for someone, by an agent or a pane with no keyboard, whose input never
+  /// ends and is never typed in, so a prompt would wait for good. Observed (2026-12-05): a
+  /// `login` run from such a pane mailed its code and sat at the prompt, while the person held
+  /// the code and could not give it.
+  final bool Function() typed;
 
   static Future<void> _untilSignalled() => Future.any([
     ProcessSignal.sigint.watch().first,

@@ -11,6 +11,10 @@ patch (DESIGN D8).
   make galleys, given and revoked with no restart. Each acts on `--server <url>`, or the linked
   galley's server, and is refused with its usage when there is neither. A public mail domain,
   an admin by domain and what is not an email are refused before the server is asked.
+- Added: `login` in two steps. `--send` mails the code and stops, and `--code <code>` signs in
+  with it, asking for no other. Where input is not a terminal, a login with neither is a
+  `--send` and says how to finish: run by an agent or a pane with no keyboard, it had mailed
+  the code and waited at the prompt for good.
 
 ## 0.6.8
 

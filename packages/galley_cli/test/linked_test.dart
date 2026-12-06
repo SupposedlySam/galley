@@ -41,7 +41,7 @@ void main() {
     String app,
     List<Uri> connected,
   })
-  machine(String name, {RoundRenderer? renderer, DateTime Function()? now}) {
+  machine(String name, {RoundRenderer? renderer, DateTime Function()? now, bool typed = true}) {
     final app = Directory('${tmp.path}/$name')..createSync();
     final out = StringBuffer(), err = StringBuffer();
     final connected = <Uri>[];
@@ -68,6 +68,7 @@ void main() {
                 renderer ?? (throw StateError('$name renders nothing')),
             // The code the server mailed, as the person types it.
             readLine: () => server.mailed[email],
+            typed: () => typed,
           ),
         );
         // Every connection a command made is closed when it is done, however it ended.
@@ -113,6 +114,60 @@ void main() {
     expect('${stranger.err}', contains('If nobody@example.com is invited'));
     expect('${stranger.err}', contains('no code was given'));
     expect(Directory('${stranger.app}/cache/sessions').existsSync(), isFalse);
+  });
+
+  group('login in two steps', () {
+    test('--send mails the code and stops; --code signs in with it, asking for no other', () async {
+      server.user('two@example.com');
+      final owner = machine('two');
+      expect(await owner.run(['login', url, '--email', 'Two@example.com', '--send']), 0);
+      expect('${owner.err}', contains('a code was sent'));
+      expect('${owner.err}', isNot(contains('Type the code')));
+      expect(
+        '${owner.out}',
+        'Finish signing in with `galley login $connectedTo --email Two@example.com --code '
+            '<code>`.\n',
+      );
+      expect(Directory('${owner.app}/cache/sessions').existsSync(), isFalse);
+      final code = server.mailed['two@example.com'];
+      expect(code, isNotNull);
+
+      // Had --code asked for a code, the server would have replaced this one, and refused it.
+      expect(
+        await owner.run(['login', url, '--email', 'two@example.com', '--code', ' $code ']),
+        0,
+        reason: '${owner.err}',
+      );
+      expect('${owner.out}', 'Signed in to $connectedTo as two@example.com.\n');
+      expect('${owner.err}', isEmpty);
+      expect(server.mailed, isEmpty, reason: 'the code mailed was the one used');
+      expect(Directory('${owner.app}/cache/sessions').listSync(), hasLength(1));
+    });
+
+    test('where nobody can type, a login mails the code and says how to finish, never '
+        'waiting at a prompt', () async {
+      server.user('pane@example.com');
+      final pane = machine('pane', typed: false);
+      expect(await pane.run(['login', url, '--email', 'pane@example.com']), 0);
+      expect('${pane.out}', contains('--code <code>'));
+      expect('${pane.err}', isNot(contains('Type the code')));
+      expect(server.mailed['pane@example.com'], isNotNull, reason: 'not read from input');
+      expect(Directory('${pane.app}/cache/sessions').existsSync(), isFalse);
+    });
+
+    test('a wrong --code is refused and keeps no session; --send with --code is refused', () async {
+      server.user('wrong@example.com');
+      final m = machine('wrong');
+      expect(await m.run(['login', url, '--email', 'wrong@example.com', '--send']), 0);
+      expect(await m.run(['login', url, '--email', 'wrong@example.com', '--code', '1']), 1);
+      expect('${m.err}', contains('the code is not right'));
+      expect(Directory('${m.app}/cache/sessions').existsSync(), isFalse);
+      expect(
+        await m.run(['login', url, '--email', 'wrong@example.com', '--send', '--code', '1']),
+        64,
+      );
+      expect('${m.err}', contains('not both'));
+    });
   });
 
   test('an owner links, pushes and answers; a reviewer joins, marks and verifies; each as '
