@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- Changed: Dart 3.13.3 and later, down from 3.14. Its build still needs the Dart the pinned
+  zonai was built with.
+
 ## 0.6.9
 
 - New: the `grants` table and migration `0004_grants` (DESIGN D38). A standing grant lets its

@@ -4,17 +4,29 @@ Every assumption here has a citation and the date it was checked. A design decis
 [DESIGN.md](DESIGN.md) that rests on one of these says which. When a citation stops being
 true, fix this file and every decision that cites it in the same change.
 
-## Flutter (3.50.0; checked 2026-11-25)
+## Flutter (3.50.0; checked 2026-11-25. 3.47.4 where it says so; checked 2026-12-07)
 
-Paths are under the SDK's `packages/`.
+Paths are under the SDK's `packages/`. Galley supports Flutter 3.47.4 (Dart 3.13.3) and later.
 
 ### Creation locations
 - `flutter test` tracks widget creation by default. `track-widget-creation` has
   `defaultsTo: true` (`flutter_tools/lib/src/runner/options/common_options.dart:144-146`), and
   the test command registers it (`flutter_tools/lib/src/commands/test.dart:84`).
-- The public accessor is `dart:developer`'s `CreationLocation.of(widget)`, with fields `file`
-  (a `file:///` URI), `line` and `column` (`bin/cache/dart-sdk/lib/developer/creation_tracking.dart:45-70`).
-  The framework's private `_getCreationLocation` uses it (`flutter/lib/src/widgets/widget_inspector.dart:4358`).
+- In 3.50 the framework reads a location with `dart:developer`'s `CreationLocation.of(widget)`,
+  with fields `file` (a `file:///` URI), `line` and `column`
+  (`bin/cache/dart-sdk/lib/developer/creation_tracking.dart:45-70`;
+  `flutter/lib/src/widgets/widget_inspector.dart:4336, 4360`).
+- **In 3.47.4, `CreationLocation.of` answers null for every widget.** The transform there
+  gives widgets the framework's private `_HasCreationLocation` (`widget_inspector.dart:4179,
+  4412`), and `isWidgetCreationTracked()` asks for that type (`:2521-2522`), so it says true
+  while `CreationLocation.of` finds nothing. Measured: 0 of 32 frames had a widget below the
+  root when the recorder read `CreationLocation.of` on 3.47.4.
+- **The route that answers on both** is public: `InspectorSerializationDelegate(service:
+  WidgetInspectorService.instance).additionalNodeProperties(widget.toDiagnosticsNode())`, whose
+  `creationLocation` is a map with `file`, `line`, `column` and `name` (3.47.4
+  `widget_inspector.dart:4467, 4521-4534`; 3.50 `:4413, 4467-4480`). The recorder reads it, and
+  checks that it can before recording, rather than asking `isWidgetCreationTracked()`. On
+  3.47.4 it gives the same 32 trees as on 3.50.
   Galley records the file relative to the package `flutter test` runs in (DESIGN D6), so the
   absolute URI is read once, by the recorder.
 - **The transform skips constructors with optional positional parameters**, so `of` returns

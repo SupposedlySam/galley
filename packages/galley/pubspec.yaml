@@ -9,8 +9,8 @@ publish_to: none
 resolution: workspace
 
 environment:
-  sdk: ^3.14.0
-  flutter: ">=3.50.0"
+  sdk: ^3.13.3
+  flutter: ">=3.47.4"
 
 dependencies:
   # The digest of a frame's pixels, which says whether it changed between rounds (D17).

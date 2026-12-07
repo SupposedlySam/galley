@@ -212,7 +212,9 @@ invite.
 `login` asks for the code in a terminal. Where nobody can type, as when an agent or a pane with
 no keyboard runs it, it mails the code and stops, as `--send` does, and says to finish with
 `galley login <url> --email you@example.com --code <code>`, which asks for no other code. The
-CLI needs Dart 3.14 or later: an older `dart` on the PATH refuses to resolve it.
+CLI needs Dart 3.13.3 or later: an older `dart` on the PATH refuses to resolve it. `serve` and
+`bundle` build a server with the pinned zonai, which needs the Dart it was built with (3.14.0
+for zonai 0.16.1), and they say so when the `dart` running them is another.
 
 `link` and `invite` print the galley's canvas, `<url>/?galley=<id>`. A reviewer opens it, signs
 in with the email they were invited by and the code mailed to it, and says the alias to sign
@@ -290,7 +292,8 @@ the app never painted, a word broken across lines, inside the picture or out of 
 
 ## Developing
 
-Flutter 3.50.0 (`.fvmrc`). The packages are a pub workspace.
+Flutter 3.50.0 (`.fvmrc`). The packages are a pub workspace. Galley supports Flutter 3.47.4
+(Dart 3.13.3) and later, so `galley` and the CLI's end-to-end test are also run on 3.47.4.
 
 ```sh
 flutter pub get
@@ -303,7 +306,15 @@ dart format -l 100 packages
 (cd packages/galley_zonai && dart analyze && dart test)
 (cd packages/galley_front && dart analyze && dart test)
 (cd packages/galley_web && flutter analyze && flutter test)
+# Again on the oldest Flutter supported: the recorder, and a pack end to end.
+export PATH=~/fvm/versions/3.47.4/bin:$PATH FLUTTER_ROOT=~/fvm/versions/3.47.4
+flutter pub get
+(cd packages/galley && flutter test)
+(cd packages/galley_cli && dart test test/e2e_test.dart)
 ```
+
+Then `flutter pub get` on 3.50.0 again: each Flutter pins its own test packages, so the
+lockfile 3.47.4 writes is not the one committed.
 
 ## License
 

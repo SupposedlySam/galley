@@ -2,7 +2,7 @@ name: galley_workspace
 publish_to: none
 
 environment:
-  sdk: ^3.14.0
+  sdk: ^3.13.3
 
 workspace:
   - packages/galley_core

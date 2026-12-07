@@ -9,7 +9,7 @@ publish_to: none
 resolution: workspace
 
 environment:
-  sdk: ^3.14.0
+  sdk: ^3.13.3
 
 dependencies:
   # Never Flutter (docs/DESIGN.md D1): the canvas uses this client, and so does the CLI.

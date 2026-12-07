@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- Changed: supports Flutter 3.47.4 (Dart 3.13.3) and later, down from 3.50.
+- Fixed: the recorder reads a widget's creation location through the widget inspector's
+  serialization, which answers on every supported Flutter. `dart:developer`'s
+  `CreationLocation.of` answers null for every widget on Flutter 3.47, so every tree there was
+  the root alone. A recorder that can read no location still refuses, as before.
+
 ## 0.6.9
 
 - No change.

@@ -48,7 +48,7 @@ reported as nothing.
 
 - [README](README.md): adopting Galley, the host, running a round, what a round contains
 - [Design decisions](docs/DESIGN.md): principles and decisions D1–D20, with what each rejected
-- [Boundary](docs/BOUNDARY.md): what Galley assumes about Flutter 3.50, with citations
+- [Boundary](docs/BOUNDARY.md): what Galley assumes about Flutter 3.50 and 3.47.4, with citations
 - [Hosting](docs/HOSTING.md): a Galley server for reviewers, on Fly.io, set by its environment
 - [Releasing](docs/RELEASING.md): cutting a release, and building and pinning the canvas
 

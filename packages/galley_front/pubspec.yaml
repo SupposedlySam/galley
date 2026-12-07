@@ -10,7 +10,7 @@ publish_to: none
 # `.dart_tool/package_config.json`, which a workspace member has none of.
 
 environment:
-  sdk: ^3.14.0
+  sdk: ^3.13.3
 
 dependencies:
   crypto: ^3.0.6

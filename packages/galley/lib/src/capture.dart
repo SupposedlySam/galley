@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:developer' as developer;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -42,13 +41,19 @@ final class TreeRecorder {
 
   /// The tree of [tester]'s current frame.
   ///
-  /// Throws a [StateError] when widget-creation tracking is off. Without it no widget has a
-  /// location, the tree would be the root alone, and an empty tree must never read as a screen
-  /// with nothing on it.
+  /// Throws a [StateError] when no widget's location can be read, as when widget-creation
+  /// tracking is off. The tree would be the root alone, and an empty tree must never read as a
+  /// screen with nothing on it.
+  ///
+  /// The check reads a location the way [locationOf] does, from a widget constructed here, rather
+  /// than asking `isWidgetCreationTracked`. Observed on Flutter 3.47: tracking reported on while
+  /// `CreationLocation.of` answered null for every widget, and every tree came back as the root
+  /// alone, 0 of 32 frames with a widget in them. A check about tracking passed while the route
+  /// actually used to read locations failed; this one tests the route itself.
   FrameTree record(WidgetTester tester) {
-    if (!WidgetInspectorService.instance.isWidgetCreationTracked()) {
+    if (_creationLocation(const _Probe()) == null) {
       throw StateError(
-        'widget creation tracking is off, so Galley cannot tell which widgets are the app\'s. '
+        'no widget has a creation location, so Galley cannot tell which widgets are the app\'s. '
         'Run under `flutter test` without --no-track-widget-creation.',
       );
     }
@@ -81,9 +86,28 @@ final class TreeRecorder {
   /// Where [widget] is constructed in the app's own source, or null when it is not one of the
   /// app's widgets (a framework widget, or one from a package outside [roots]).
   SourceLocation? locationOf(Widget widget) {
-    final location = developer.CreationLocation.of(widget);
+    final location = _creationLocation(widget);
     if (location == null || !_isAppSource(location.file)) return null;
     return SourceLocation(_relative(location.file), location.line, location.column);
+  }
+
+  /// Where [widget] was constructed, from any source, or null when nothing recorded it.
+  ///
+  /// Read through the widget inspector's serialization, the location DevTools shows, because it
+  /// is public and the same on every Flutter Galley supports (3.47.4 and later). Rejected:
+  /// `dart:developer`'s `CreationLocation.of`. It compiles on Dart 3.13 but answers null for
+  /// every widget on Flutter 3.47, which keeps the location in a private field of its own;
+  /// Flutter 3.50 moved it to `dart:developer`. Rejected too: both routes, one per version. The
+  /// second would run only on the Flutter the suite was not run on.
+  ///
+  /// A delegate per call, since each one remembers every node of the app's that it served.
+  static SourceLocation? _creationLocation(Widget widget) {
+    final delegate = InspectorSerializationDelegate(service: WidgetInspectorService.instance);
+    final json = delegate.additionalNodeProperties(widget.toDiagnosticsNode())['creationLocation'];
+    if (json is! Map<String, Object?>) return null;
+    final (file, line, column) = (json['file'], json['line'], json['column']);
+    if (file is! String || line is! int || column is! int) return null;
+    return SourceLocation(file, line, column);
   }
 
   WidgetNode? _nodeFor(
@@ -364,4 +388,13 @@ class _Clips {
     }
     return _clipOf[object] = clip;
   }
+}
+
+/// A widget constructed in Galley's own source, so it has a creation location whenever tracking
+/// is on: what [TreeRecorder.record] reads to check that locations can be read at all.
+final class _Probe extends StatelessWidget {
+  const _Probe();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

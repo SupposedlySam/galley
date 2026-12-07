@@ -12,7 +12,7 @@ publish_to: none
 # member, depends on it too.
 
 environment:
-  sdk: ^3.14.0
+  sdk: ^3.13.3
 
 dependencies:
   # The release zonai.yaml's `version` pins (zonai 0.16.1 is built against 0.10.0).

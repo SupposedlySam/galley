@@ -7,7 +7,7 @@ topics: [design, review]
 resolution: workspace
 
 environment:
-  sdk: ^3.14.0
+  sdk: ^3.13.3
 
 dev_dependencies:
   lints: ^6.0.0

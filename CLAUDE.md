@@ -40,4 +40,6 @@ dart format -l 100 packages
 (cd packages/galley_web && flutter analyze && flutter test)
 # Pure Dart: under `flutter test` its served suites hang, as flutter_tester cannot run revali.
 (cd packages/galley_front && dart analyze && dart test)
+# Again on the oldest Flutter supported (3.47.4, Dart 3.13.3), then `flutter pub get` on 3.50.0:
+# see README § Developing.
 ```

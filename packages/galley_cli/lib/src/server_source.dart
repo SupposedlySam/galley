@@ -249,12 +249,16 @@ final class GalleySource {
       }
       // zonai compiles the rules and hooks with the Dart in DART_SDK, and refuses a worker
       // built by another (zonai 0.16.1, `mailman.dart`): this CLI's, which pub get resolved.
-      await _run(
-        zonai,
-        ['build', '--release'],
-        in_: '$src/galley_zonai',
-        environment: {'DART_SDK': sdk},
-      );
+      try {
+        await _run(
+          zonai,
+          ['build', '--release'],
+          in_: '$src/galley_zonai',
+          environment: {'DART_SDK': sdk},
+        );
+      } on Refused catch (e) {
+        throw explainedZonaiBuild(e);
+      }
       _check('$src/galley_zonai/build', expected.program, expected.libs);
       Directory('$src/galley_zonai/build').renameSync('${out.path}/zonai');
 
@@ -336,4 +340,21 @@ final class GalleySource {
       );
     }
   }
+}
+
+/// [refused], from `zonai build`, said so that a user of this CLI can act on it.
+///
+/// Observed on Dart 3.13.3: "zonai was built with Dart 3.14.0; you are on 3.13.3 ... Switch SDKs,
+/// or set dartSdkPath in zonai.yaml." That zonai.yaml is in a staging directory the user never
+/// sees, so the refusal also says what they can change: the Dart that runs this CLI. Matched on
+/// zonai's words, not on a Dart version kept here, which would go stale on the next zonai pin.
+/// Rejected: building with `--no-dart-sdk-check`, whose workers zonai would then refuse to load.
+Refused explainedZonaiBuild(Refused refused) {
+  if (!refused.message.contains('was built with Dart')) return refused;
+  return Refused.environment(
+    '${refused.message}\n'
+    'Only `galley serve` and `galley bundle` build a server, and they build it with the Dart '
+    'running this CLI. Run them with the Dart named above; every other command, and a hosted '
+    'server, works with this one.',
+  );
 }

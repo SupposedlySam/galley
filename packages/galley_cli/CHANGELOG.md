@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- Changed: runs on Dart 3.13.3 and later, down from 3.14.
+- Changed: `serve` and `bundle`, which build a server with the pinned zonai, say when the Dart
+  running them is not the one zonai was built with, and that every other command works on it.
+
 ## 0.6.9
 
 - New: `galley grant <email|@domain> [--admin]`, `galley ungrant <email|@domain>` and
