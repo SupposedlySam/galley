@@ -4,7 +4,7 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
-## Unreleased
+## 0.6.10
 
 - Changed: supports Flutter 3.47.4 (Dart 3.13.3) and later, down from 3.50.
 - Fixed: the recorder reads a widget's creation location through the widget inspector's
