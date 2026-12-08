@@ -19,6 +19,12 @@ patch (DESIGN D8).
 - Added: `galley --version`, and `galley --version --json` for a producer to check before it
   plans: `{"galley": "<release>", "format": {"read": [1], "write": "1.0"}}`. `read` lists the
   majors read, at any minor.
+- Fixed: commands running at once against one galley no longer lose or damage each other's
+  writes. Before, two processes raising marks at once could leave a mark that no round placed,
+  or a galley refused as not holding together, and two `pack`s could take the same round number.
+  Writes now hold `.galley/.lock`, and `pack` holds `.galley/.pack.lock` until its marks are
+  carried. A second `pack` waits, and a mark raised during a carry waits for it. So agents in
+  several worktrees can share one galley with `--galley`.
 
 ## 0.6.10
 

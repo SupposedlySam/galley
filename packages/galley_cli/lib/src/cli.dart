@@ -464,6 +464,12 @@ final class _Pack extends _GalleyCommand {
     final g = galley;
     if (_args.option('check') case final dir?) return _adopt(g, dir, named);
     if (_args.flag('dry-run')) throw UsageException('--dry-run goes with --check', usage);
+    // From the number taken to the marks carried, under the pack lock: two packs at once would
+    // take the same number (see GalleyDirectory.packing).
+    return g.packing(() => _render(g, named));
+  }
+
+  Future<int> _render(GalleyDirectory g, RoundFeature? named) async {
     final n = g.nextRound();
     final exit = await c
         .renderer(
@@ -524,20 +530,28 @@ final class _Pack extends _GalleyCommand {
       c.out.writeln('$dir passes the check. Nothing was adopted (--dry-run).');
       return 0;
     }
-    final n = g.adopt(dir);
-    if (named != null) GalleyDirectory.writeFeature(g.roundPath(n), named);
-    return _carry(g, n, 0);
+    return g.packing(() async {
+      final n = g.adopt(dir);
+      if (named != null) GalleyDirectory.writeFeature(g.roundPath(n), named);
+      return _carry(g, n, 0);
+    });
   }
 
   /// Carries every mark into round [n], just written, and says how the round and its marks came
   /// out. [exit] is what rendered it exited with.
+  ///
+  /// Under the write lock, so a mark raised while the round rendered is carried, and one raised
+  /// after waits for the carry (LocalGalley.raise) rather than being written over by it.
   Future<int> _carry(GalleyDirectory g, int n, int exit) async {
     final stored = await g.readRound(n);
-    final last = g.lastPlaced();
-    final carried = stored.round.carryAll([
-      for (final p in last) p.carried,
-    ], tapOf: await tapsOf(last, g.readRound));
-    g.savePlacements(n, Placements(carried));
+    final carried = await g.locked(() async {
+      final last = g.lastPlaced();
+      final carried = stored.round.carryAll([
+        for (final p in last) p.carried,
+      ], tapOf: await tapsOf(last, g.readRound));
+      g.savePlacements(n, Placements(carried));
+      return carried;
+    });
 
     final errors = stored.frames.where((f) => f.record.status == FrameStatus.error).length;
     c.out.writeln(

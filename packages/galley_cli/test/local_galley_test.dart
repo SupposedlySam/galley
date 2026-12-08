@@ -71,6 +71,28 @@ void main() {
     expect([for (final m in g.marks()) m.id], ['m1', 'm2']);
   });
 
+  test('a mark raised while a pack carries waits for the carry, and goes into the round', () async {
+    // Round 1 is carried. Round 2 has finished rendering and is being carried, under the pack
+    // lock, as `galley pack` does between its render and its placements.
+    await local().raise(frame: drawn, target: const AtNode([0]), note: 'before', by: 'r');
+    writeRoundAt(g.roundPath(2));
+    late Future<({Mark mark, WidgetNode node, int round})> raised;
+    await g.packing(() async {
+      raised = local().raise(frame: drawn, target: const AtNode([0]), note: 'now', by: 'r');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(g.mark('m2'), isNull, reason: 'raised into a round still being carried');
+      await g.locked(() async {
+        final last = g.lastPlaced();
+        g.savePlacements(2, Placements([for (final p in last) p.carried]));
+      });
+    });
+    expect((await raised).round, 2);
+    // Both are in round 2: the one carried, and the one raised after the carry, not over it.
+    expect([for (final c in g.placements(2)!.carried) c.mark.id], ['m1', 'm2']);
+    expect(g.placements(2)!.of('m2')!.placement, isA<Raised>());
+    expect([for (final c in g.placements(1)!.carried) c.mark.id], ['m1']);
+  });
+
   test('a blank author is refused here too, and takes no id', () async {
     for (final by in ['', '  ']) {
       await expectLater(

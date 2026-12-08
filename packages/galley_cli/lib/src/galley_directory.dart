@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,6 +13,7 @@ import 'package:galley_core/galley_core.dart';
 ///                                records/, frames/, trees/
 ///   rounds/<n>/placements.json   where every mark is in that round
 ///   visits.json                  each reviewer's last two rounds opened, by name (D17)
+///   .lock, .pack.lock            held while writing, and while packing ([locked], [packing])
 /// ```
 ///
 /// A mark is one file so that two people answering two marks never write the same file.
@@ -33,6 +35,77 @@ final class GalleyDirectory {
 
   /// The directory of round [n].
   String roundPath(int n) => '$_rounds/$n';
+
+  // ---- locks ----
+
+  /// Runs [body] holding this galley's write lock: every read-modify-write of its files goes
+  /// through here, so two writers never lose each other's change.
+  ///
+  /// Observed before it: a raise reads a round's placements, adds its mark and writes them
+  /// back, so two agents marking at once kept one mark of the two, and the other mark's file
+  /// named a placement no round held. The lock is a file lock, `.galley/.lock`, for writers in
+  /// other processes (an agent's `galley mark` beside `galley serve`), and a queue in this one,
+  /// because a file lock is held per process and `galley serve` handles requests concurrently.
+  /// Rejected: a lock-free merge on write. Placements are rewritten whole by a carry, and a
+  /// merge that guessed which side won would erase a mark, which nothing may (DESIGN.md).
+  Future<T> locked<T>(Future<T> Function() body) => _hold('.lock', body);
+
+  /// Runs [body] holding this galley's pack lock: from taking the next round's number to
+  /// carrying every mark into it. A second pack waits for the first, so two never take the
+  /// same number. Held for the whole render, apart from [locked], so marking goes on meanwhile.
+  Future<T> packing<T>(Future<T> Function() body) => _hold('.pack.lock', body);
+
+  /// Whether a pack holds the pack lock now, in this process or another.
+  bool get isPacking {
+    if (_held.containsKey(_lockKey('.pack.lock'))) return true;
+    final f = _openLock('.pack.lock');
+    try {
+      f.lockSync(FileLock.exclusive);
+      f.unlockSync();
+      return false;
+    } on FileSystemException {
+      return true;
+    } finally {
+      f.closeSync();
+    }
+  }
+
+  /// Waits until no pack holds the pack lock, without taking it for longer than a moment.
+  Future<void> packDone() => packing(() async {});
+
+  /// The tail of each lock's queue in this process, by the lock file's absolute path.
+  static final _held = <String, Future<void>>{};
+
+  String _lockKey(String name) => File('$path/$name').absolute.uri.normalizePath().toFilePath();
+
+  RandomAccessFile _openLock(String name) {
+    Directory(path).createSync(recursive: true);
+    return File('$path/$name').openSync(mode: FileMode.append);
+  }
+
+  Future<T> _hold<T>(String name, Future<T> Function() body) async {
+    final key = _lockKey(name);
+    final before = _held[key];
+    final done = Completer<void>();
+    _held[key] = done.future;
+    try {
+      if (before != null) await before;
+      final f = _openLock(name);
+      try {
+        await f.lock(FileLock.blockingExclusive);
+        return await body();
+      } finally {
+        // Closing the file releases its lock too; unlocking first says so.
+        f
+          ..unlockSync()
+          ..closeSync();
+      }
+    } finally {
+      done.complete();
+      // The removed tail is the one just completed: nothing is left to wait for.
+      if (identical(_held[key], done.future)) unawaited(_held.remove(key));
+    }
+  }
 
   // ---- marks ----
 
@@ -247,7 +320,7 @@ final class GalleyDirectory {
   /// Each reviewer's [Visit], by the name they review as; empty before the first.
   ///
   /// One file, not one per reviewer: a name is what the reviewer typed, and is not a file
-  /// name. Only `galley serve` writes it, one request at a time, so no two writers race.
+  /// name. Written under [locked], as every file read, changed and written back is.
   Map<String, Visit> visits() {
     final f = File(_visitsFile);
     if (!f.existsSync()) return const {};

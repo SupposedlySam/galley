@@ -57,7 +57,27 @@ final class LocalGalley implements Galley {
     required String note,
     required String by,
   }) async {
-    final n = latestRound();
+    while (true) {
+      final raised = await directory.locked(() async {
+        final n = latestRound();
+        // A round with no placements yet is one a pack is carrying marks into, or one whose
+        // carry died. Into the first, a mark would be written over when the carry lands, so it
+        // waits for the carry and goes into the round carried. Into the second, as before.
+        if (directory.placements(n) == null && directory.isPacking) return null;
+        return _raise(n, frame: frame, target: target, note: note, by: by);
+      });
+      if (raised != null) return raised;
+      await directory.packDone();
+    }
+  }
+
+  Future<({Mark mark, WidgetNode node, int round})> _raise(
+    int n, {
+    required FrameKey frame,
+    required PinTarget target,
+    required String note,
+    required String by,
+  }) async {
     final (:node, :pin) = raiseTarget(
       (await directory.readRound(n)).round,
       n,
@@ -85,7 +105,10 @@ final class LocalGalley implements Galley {
   /// Refused when there is no such mark, or when its status does not allow the event; and a
   /// [Repinned] as [_judgeRepin] says.
   @override
-  Future<Mark> record(String id, MarkEvent Function(DateTime at) event) async {
+  Future<Mark> record(String id, MarkEvent Function(DateTime at) event) =>
+      directory.locked(() => _record(id, event));
+
+  Future<Mark> _record(String id, MarkEvent Function(DateTime at) event) async {
     final mark = directory.mark(id);
     if (mark == null) throw Refused.missing('no mark "$id" in ${directory.path}');
     final e = event(now().toUtc());
@@ -120,7 +143,7 @@ final class LocalGalley implements Galley {
   /// Nothing is written when the visit does not change (a reload), so reading the canvas does
   /// not rewrite the file.
   @override
-  Future<int?> opened(int n, {required String by}) async {
+  Future<int?> opened(int n, {required String by}) => directory.locked(() async {
     final name = by.trim();
     if (name.isEmpty) throw const Refused.invalid('a visit says who opened the round');
     if (!directory.rounds().contains(n)) {
@@ -131,12 +154,12 @@ final class LocalGalley implements Galley {
     final next = visitTo(n, kept);
     if (next != kept) directory.saveVisits({...visits, name: next});
     return next.before;
-  }
+  });
 
   /// Refused for a round that has not finished, and as [triedRefusal] says. Nothing is
   /// written for a place kept already, so a reviewer tapping it again does not rewrite the file.
   @override
-  Future<void> tried(Tried tried) async {
+  Future<void> tried(Tried tried) => directory.locked(() async {
     final n = tried.round;
     if (!directory.rounds().contains(n)) {
       throw Refused.missing('${directory.path} has no finished round $n');
@@ -146,7 +169,7 @@ final class LocalGalley implements Galley {
     final kept = directory.tries();
     final next = withTried(kept, tried);
     if (!identical(next, kept)) directory.saveTries(next);
-  }
+  });
 
   @override
   Future<List<Tried>> tries() async => directory.tries();
@@ -167,12 +190,14 @@ final class LocalGalley implements Galley {
     } on ArgumentError catch (e) {
       throw Refused.invalid('a verdict ${e.message}');
     }
-    final newest = directory.rounds().lastOrNull;
-    if (verdictRefusal(verdict, newest: newest) case final why?) {
-      throw round < (newest ?? 0) ? Refused.conflict(why) : Refused.invalid(why);
-    }
-    directory.saveVerdicts([...directory.verdicts(), verdict]);
-    return verdict;
+    return directory.locked(() async {
+      final newest = directory.rounds().lastOrNull;
+      if (verdictRefusal(verdict, newest: newest) case final why?) {
+        throw round < (newest ?? 0) ? Refused.conflict(why) : Refused.invalid(why);
+      }
+      directory.saveVerdicts([...directory.verdicts(), verdict]);
+      return verdict;
+    });
   }
 
   @override

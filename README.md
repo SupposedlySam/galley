@@ -143,6 +143,13 @@ app's owner and for tests. A mark is never deleted: whoever raised one takes it 
 `withdraw`, and it is kept, with its history, waiting on no one. Do not delete files under
 `.galley/`; a galley that does not hold together is refused, naming the file.
 
+Commands may run at once against one galley, from several processes and from beside `galley
+serve`: several agents, each in its own git worktree, can share the main checkout's galley with
+`--galley <checkout>/.galley`. Every write that reads a file, changes it and writes it back holds
+`.galley/.lock`. A `pack` holds `.galley/.pack.lock` from taking its round's number until its
+marks are carried, so a second `pack` waits for it, and a mark raised while a round is being
+carried waits for the carry and goes into that round.
+
 `galley serve` serves the galley on `http://localhost:7340/` (`--port` to change it) until
 Ctrl-C: the rounds' files, every mark, and new marks and events through the same checks as the
 commands (DESIGN D13). It listens on loopback only. At `/` is the canvas: open
