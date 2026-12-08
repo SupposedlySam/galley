@@ -4,7 +4,7 @@ A design-review canvas for Flutter apps. Every screen × state × device of an a
 a **frame**. Reviewers pin marks to widgets, the marks are answered, and the reviewers verify
 the answers. Rounds stack, and nothing is erased.
 
-**Status: 0.7.1, the local loop, its canvas, and a server on zonai.** Galley renders and records a round of
+**Status: 0.7.2, the local loop, its canvas, and a server on zonai.** Galley renders and records a round of
 frames from inside an app's own `flutter test`, and `galley_cli` keeps rounds and marks in a local
 galley: pack, mark, pull, answer, verify, with every mark carried into the next round. `galley
 serve` serves that galley on this machine, with the canvas, where its owner marks the round in a
@@ -32,7 +32,7 @@ dev_dependencies:
     git:
       url: https://github.com/SupposedlySam/galley
       path: packages/galley
-      ref: v0.7.1
+      ref: v0.7.2
 ```
 
 Write one host in `test/`. It is the app's only Galley code:
@@ -110,7 +110,7 @@ dev_dependencies:
     git:
       url: https://github.com/SupposedlySam/galley
       path: packages/galley_cli
-      ref: v0.7.1
+      ref: v0.7.2
 ```
 
 Add `.galley/` to `.gitignore`. Otherwise the earlier rounds make every later round look as if
@@ -133,7 +133,7 @@ dart run galley_cli:galley status --feature cart --json   # is cart's newest rou
 dart run galley_cli:galley changes --since <token> --json   # what happened since; and the next token
 ```
 
-Each release from 0.7.1 also attaches the CLI compiled for macOS on Apple silicon,
+Each release from 0.7.1 on also attaches the CLI compiled for macOS on Apple silicon,
 `galley-<version>-macos-arm64`, with its SHA-256 in the release notes. It runs every command
 above with no Dart SDK; `bundle` and `host` build a server from Galley's source, so they need
 `dart run` (DESIGN D43). Download it, check the SHA-256, then `chmod +x` it.

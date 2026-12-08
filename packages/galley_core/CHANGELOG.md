@@ -4,7 +4,7 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
-## Unreleased
+## 0.7.2
 
 - Fixed: every mark entry `galleyChanges` reports says `raised_in`, an event as well as the mark
   raised (DESIGN D41). Only the raising said it, so a reader filtering by feature dropped every
