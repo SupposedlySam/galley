@@ -299,8 +299,8 @@ variants: `{"format": "1.0", "scenarios": [{"name": "visitor", "screens": ["/", 
 "axes": [{"id": "device", "values": ["desktop-1440", "phone-390"]}]}`. The plan is the same one
 `pack` derives for a Flutter app, so its frame keys are too. `round.json` must say the format,
 the producer, its settle rule and the capabilities it supplied; a frame holding what a
-capability it does not claim would supply is refused, and every problem is printed before the
-refusal. A planned frame not written is counted as missing and refuses nothing. Marks carry
+capability it does not claim would supply is refused, as is a field Galley does not read (a
+misspelt name), and every problem is printed before the refusal. A planned frame not written is counted as missing and refuses nothing. Marks carry
 into an adopted round as into a packed one. A linked galley cannot adopt one yet.
 [`packages/galley_core/test/fixtures/rounds/web`](packages/galley_core/test/fixtures/rounds/web)
 is such a round, with an error frame.

@@ -72,6 +72,16 @@ in 3.3.
   --check <dir>` validates a producer's output against them. The fixtures are rounds the Flutter
   producer writes today, mapped to the format.
 
+  *Amended when built (2026-12-07):* the conformance check is the core's readers, not a JSON
+  Schema beside them. `galley pack --check <dir> --dry-run` reads the round as Galley will, and
+  names every field no reader read (`JsonReads`): refused in a round of a format this Galley
+  writes, a note in one of a newer minor. A schema written by hand would be a second definition
+  of the format, and the first of the two to drift is the one nothing runs; the readers are run
+  on every round. The fixtures are a round written as a web producer would
+  (`packages/galley_core/test/fixtures/rounds/web`) and the Flutter producer's own, checked in
+  `packer_test.dart`. Schemas generated from the readers, for a producer's editor or types,
+  are left until a producer asks for them.
+
 ## 3. The producer contract
 
 Normative words (MUST, SHOULD, MAY) are used as in RFC 2119.
@@ -84,7 +94,7 @@ A producer is whatever runs the app and writes a round. Galley never runs inside
 
    *Amended when built (2026-12-07):* the file does not carry capabilities, since no v1 capability changes the plan (`after` and `scroll` frames are added while rendering, D23 and D25). It refuses a field it does not read, unlike a round: it is written for this one call, so an unread field is a typo, and a misspelt `variants` read as "none" would plan a round that silently leaves them out. A producer may not declare the axes `scenario`, `screen`, `after`, `scroll` or `variant`.
 3. **Render.** Into a staging directory, the producer writes one entry per planned key: a frame, or an error frame naming why. This step is the producer's alone.
-4. **Pack.** `galley pack --check <dir>` validates against the JSON Schema and the obligations in 3.3. It then swaps the round in atomically, so a failed run never replaces a good round.
+4. **Pack.** `galley pack --check <dir>` checks the round as § 2 says (amended) and against the obligations in 3.3. It then swaps the round in atomically, so a failed run never replaces a good round.
 5. **Push.** `galley push`, as today.
 
 ### 3.2 What a producer declares

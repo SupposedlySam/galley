@@ -20,6 +20,12 @@ import 'stored_round.dart';
 /// A round that claims `hotspots` and has a rendered frame without them is refused too, because
 /// that frame would read as "nothing to tap", which is a claim, where the truth is "not looked".
 ///
+/// A field no reader read is refused when the round's format is one this Galley writes or older:
+/// a producer writing format 1.0 that writes `semantics_label` meant `semantics`, and a frame
+/// read without it would say it has no labels. In a round of a newer minor of the format, such
+/// a field is what that minor added, and is a note (§ 2: a reader keeps unknown fields and
+/// ignores them).
+///
 /// Not checked here: that a frame renders the same twice (§ 3.3), which only the producer can
 /// see; and the PNG's size against the surface, which needs the image decoded.
 final class RoundCheck {
@@ -31,9 +37,11 @@ final class RoundCheck {
     RoundFiles files, {
     required Future<bool> Function(String path) exists,
   }) async {
+    final kept = _Kept(files);
+    final reads = JsonReads();
     final StoredRound round;
     try {
-      round = await StoredRound.read(files);
+      round = await reads.record(() => StoredRound.read(kept));
     } on FormatException catch (e) {
       return RoundCheck._(null, [e.message], const []);
     } on RoundFileMissing catch (e) {
@@ -46,7 +54,7 @@ final class RoundCheck {
 
     final Object? raw;
     try {
-      raw = await files.json(_roundJson);
+      raw = await kept.json(_roundJson);
     } on RoundFileMissing {
       return RoundCheck._(round, [
         'there is no $_roundJson: a producer says what wrote the round and what it supplied',
@@ -89,6 +97,22 @@ final class RoundCheck {
           'captured is an error frame that says why',
         );
       }
+    }
+
+    final unread = [
+      for (final MapEntry(key: path, value: json) in kept.read.entries) ...reads.unread(json, path),
+    ];
+    if (unread.isNotEmpty) {
+      final format = provenance.format;
+      final newer =
+          format.major == RoundFormat.current.major && format.minor > RoundFormat.current.minor;
+      final what = newer
+          ? 'not read by format ${RoundFormat.current}, and kept: the round is format $format'
+          : 'not in format $format, which the round says it is in';
+      (newer ? notes : problems).add(
+        '${unread.length} field${unread.length == 1 ? '' : 's'} $what: ${unread.take(5).join(', ')}'
+        '${unread.length > 5 ? ', and ${unread.length - 5} more' : ''}',
+      );
     }
 
     final written = round.frames.length;
@@ -171,4 +195,19 @@ final class RoundCheck {
 
   /// Whether it may be adopted.
   bool get passes => problems.isEmpty;
+}
+
+/// [files], keeping each file as first decoded, so that what the readers read is judged on the
+/// very objects they read.
+final class _Kept implements RoundFiles {
+  _Kept(this._files);
+
+  final RoundFiles _files;
+
+  /// Each file read, by path, in the order read.
+  final read = <String, Object?>{};
+
+  @override
+  Future<Object?> json(String path) async =>
+      read.containsKey(path) ? read[path] : read[path] = await _files.json(path);
 }

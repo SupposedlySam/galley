@@ -80,7 +80,56 @@ void main() {
     expect(check.notes.single, contains('2 missing'));
   });
 
+  test('a field no reader reads, in a round of a newer minor, is a note and kept', () async {
+    final check = await _check((json, _) {
+      _round(json)['format'] = '1.1';
+      _rendered(json)['contrast'] = {'ratio': 4.5};
+    });
+    expect(check.problems, isEmpty);
+    expect(check.notes, [
+      contains('1 field not read by format 1.0, and kept: the round is format 1.1: records/'),
+      contains('5 of 5 planned frames written'),
+    ]);
+    expect(check.notes.first, endsWith('.json: contrast'));
+  });
+
   group('refused', () {
+    test('a field no reader reads, in a round of a format this Galley writes', () async {
+      final check = await _check((json, _) {
+        final tree = json[_rendered(json)['tree']]! as JsonMap;
+        final node = (tree['nodes']! as List).last as JsonMap;
+        node['semantics_label'] = node.remove('semantics');
+        _round(json)['producer.settle'] = 'typo';
+        (_rendered(json)['hotspots']! as List).add({
+          ...((_rendered(json)['hotspots']! as List).single as JsonMap),
+          'sight': 'x',
+        });
+      });
+      // The label misspelt reads as a node with no label, so a11y is claimed by a round with
+      // none on that frame: only the unread fields are the problem, and each is named.
+      expect(check.problems, hasLength(1), reason: check.problems.join('\n'));
+      expect(
+        check.problems.single,
+        allOf(
+          startsWith('3 fields not in format 1.0, which the round says it is in: '),
+          contains('round.json: producer.settle'),
+          contains('.json: nodes[2].semantics_label'),
+          contains('.json: hotspots[1].sight'),
+        ),
+      );
+    });
+
+    test('more than five unread fields are counted, not all listed', () async {
+      final check = await _check((json, _) {
+        for (final r in _records(json)) {
+          r['extra'] = 1;
+          r['more'] = 2;
+        }
+      });
+      expect(check.problems.single, startsWith('10 fields not in format 1.0'));
+      expect(check.problems.single, endsWith(', and 5 more'));
+    });
+
     test('a round that does not read, saying why', () async {
       expect(await _check((json, _) => _rendered(json).remove('key')), _problem(contains('key')));
       expect(

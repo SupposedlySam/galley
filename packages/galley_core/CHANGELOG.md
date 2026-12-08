@@ -29,6 +29,9 @@ patch (DESIGN D8).
   no `fake-time`, and hold nothing a capability it does not claim would supply (and, when it
   claims `hotspots`, record them on every rendered frame). A planned frame not written is a
   note, never a refusal (DESIGN D28).
+- Added: `JsonReads` records which fields every `JsonReader` read. `RoundCheck` uses it to name
+  each field no reader read, such as a misspelt `semantics_label`: refused in a round of a
+  format this Galley writes, a note in one of a newer minor.
 
 ## 0.6.10
 
