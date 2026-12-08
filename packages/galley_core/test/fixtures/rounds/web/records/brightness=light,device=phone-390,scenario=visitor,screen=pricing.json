@@ -1,0 +1,55 @@
+{
+  "key": "brightness=light;device=phone-390;scenario=visitor;screen=pricing",
+  "scenario": "visitor",
+  "uri": "/pricing",
+  "landing": {
+    "uri": "/pricing"
+  },
+  "device": {
+    "id": "phone-390",
+    "name": "Phone 390",
+    "width": 1170,
+    "height": 2532,
+    "ratio": 3.0,
+    "padding": {
+      "left": 0.0,
+      "top": 0.0,
+      "right": 0.0,
+      "bottom": 0.0
+    },
+    "gesture_insets": {
+      "left": 0.0,
+      "top": 0.0,
+      "right": 0.0,
+      "bottom": 0.0
+    },
+    "kind": "phone",
+    "input": "touch",
+    "platform": "web",
+    "provenance": "assumed",
+    "source": "a browser viewport the producer was asked for, not a device"
+  },
+  "essential": false,
+  "findings": [],
+  "status": "rendered",
+  "errors": [],
+  "image": "frames/brightness=light,device=phone-390,scenario=visitor,screen=pricing.png",
+  "pixels": "c0da5fb0bcd183bdf741e01a82a328afc315d81e2ee281145d0e4298a4047f56",
+  "tree": "trees/brightness=light,device=phone-390,scenario=visitor,screen=pricing.json",
+  "hotspots": [
+    {
+      "id": "buy-pro",
+      "site": "buy-pro",
+      "rect": {
+        "left": 24.0,
+        "top": 200.0,
+        "width": 160.0,
+        "height": 44.0
+      },
+      "label": "Buy Pro",
+      "leads": {
+        "unknown": "taps are not followed by this producer"
+      }
+    }
+  ]
+}

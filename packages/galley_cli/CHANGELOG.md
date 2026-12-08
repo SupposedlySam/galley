@@ -8,6 +8,14 @@ patch (DESIGN D8).
 
 - Changed: `pack` says what rendered a round as its producer, for example "by flutter 3.50.0
   on dart 3.13.3", in place of "on Flutter 3.50.0".
+- Added: `galley plan --axes <file>` prints, as JSON, the frames a producer that is not Flutter
+  renders: each frame's key, values, scenario, uri and whether it is essential. It plans through
+  the same code as `galley pack`.
+- Added: `galley pack --check <dir>` adopts a round another producer wrote in `<dir>` as the
+  next round, after `RoundCheck` passes it, and carries marks into it as `pack` does. Every
+  problem is printed before it refuses. `--dry-run` checks and adopts nothing. The round is
+  copied, and only renamed into place once whole. Not yet for a linked galley: `push --check`
+  does not exist.
 
 ## 0.6.10
 

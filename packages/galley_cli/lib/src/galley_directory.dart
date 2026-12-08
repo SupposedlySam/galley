@@ -107,6 +107,47 @@ final class GalleyDirectory {
     ]..sort();
   }
 
+  /// Copies the round another producer wrote at [from] in as the next round, and returns its
+  /// number (open round format § 3.1, step 4).
+  ///
+  /// Whole or not at all: the copy is made beside the rounds, under a name [rounds] does not
+  /// read, and renamed into place, which is atomic on one file system. A copy that dies halfway
+  /// leaves no round, and the next adoption clears it. Rejected: moving [from]. The producer's
+  /// staging directory is its own, and a move across file systems is a copy anyway.
+  ///
+  /// Refused when [from] holds a `placements.json`: where marks are in a round is Galley's to
+  /// write, after it carries them, never a producer's.
+  int adopt(String from) {
+    if (File('$from/placements.json').existsSync()) {
+      throw Refused.invalid(
+        '$from has a placements.json: where marks are is written by Galley, not by a producer',
+      );
+    }
+    final n = nextRound();
+    final partial = Directory('$_rounds/.adopting-$n');
+    if (partial.existsSync()) partial.deleteSync(recursive: true);
+    _copy(Directory(from), partial..createSync(recursive: true));
+    partial.renameSync(roundPath(n));
+    return n;
+  }
+
+  static void _copy(Directory from, Directory to) {
+    for (final e in from.listSync(followLinks: false)) {
+      final name = e.uri.pathSegments.where((s) => s.isNotEmpty).last;
+      switch (e) {
+        case Directory():
+          _copy(e, Directory('${to.path}/$name')..createSync());
+        case File():
+          e.copySync('${to.path}/$name');
+        default:
+          throw Refused.invalid('${e.path} is a link: a round is plain files');
+      }
+    }
+  }
+
+  /// The round rendered at [dir], as files to read: for checking one that is not yet a round.
+  static RoundFiles filesAt(String dir) => _DirectoryFiles(dir);
+
   /// Round [n] as stored.
   Future<StoredRound> readRound(int n) => readRendered(roundPath(n), 'round $n');
 

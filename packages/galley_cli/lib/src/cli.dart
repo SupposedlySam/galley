@@ -128,6 +128,7 @@ Future<int> runGalley(List<String> args, [GalleyContext? context]) async {
   final runner = _Runner(c)
     ..argParser.addOption('app', defaultsTo: '.', help: 'The app\'s root.')
     ..argParser.addOption('galley', help: 'The galley directory.', defaultsTo: null)
+    ..addCommand(_Plan(c))
     ..addCommand(_Pack(c))
     ..addCommand(_MarkCommand(c))
     ..addCommand(_Pull(c))
@@ -329,6 +330,55 @@ abstract class _GalleyCommand extends Command<int> {
   }
 }
 
+/// `galley plan --axes <file>`: the frames a producer that is not Dart renders (open round format
+/// § 3.1). It prints them as JSON and nothing else, so a producer reads stdout whole.
+///
+/// It plans through the same [planScreens] the Flutter producer does. Rejected: publishing the
+/// planner's rules for each producer to reimplement. Frame keys are what marks carry forward on
+/// (DESIGN D5), and two implementations of them would disagree on the first unusual uri.
+final class _Plan extends _GalleyCommand {
+  _Plan(super.c) {
+    argParser.addOption(
+      'axes',
+      help: 'The scenarios, screens, axes and variants to plan, as JSON.',
+      valueHelp: 'file',
+    );
+  }
+
+  @override
+  String get name => 'plan';
+
+  @override
+  String get description => 'Print the frames to render, for a producer that is not Flutter.';
+
+  @override
+  Future<int> run() async {
+    // Not `mandatory: true`: args then throws an ArgumentError on reading it, which is a crash,
+    // not the usage line a person needs.
+    final path = _args.option('axes') ?? (throw UsageException('give --axes <file>', usage));
+    final file = File(path);
+    if (!file.existsSync()) throw Refused.invalid('$path does not exist');
+    final Object? json;
+    try {
+      json = jsonDecode(await file.readAsString());
+    } on FormatException catch (e) {
+      throw FormatException('$path is not JSON: ${e.message}');
+    }
+    final request = PlanRequest.fromJson(json, path);
+    final List<ScreenFrame> frames;
+    try {
+      frames = request.plan();
+    } on ArgumentError catch (e) {
+      throw Refused.invalid(
+        '$path: ${e.name == null ? '' : '${e.name} '}${e.message}'
+        '${e.invalidValue == null ? '' : ' (${e.invalidValue})'}',
+      );
+    }
+    c.out.writeln(const JsonEncoder.withIndent('  ').convert(PlanRequest.answer(frames)));
+    return 0;
+  }
+}
+
 final class _Pack extends _GalleyCommand {
   _Pack(super.c) {
     argParser
@@ -337,6 +387,18 @@ final class _Pack extends _GalleyCommand {
         'flutter',
         defaultsTo: 'flutter',
         help: 'The flutter executable (one path, not a command).',
+      )
+      ..addOption(
+        'check',
+        help:
+            'A round another producer wrote, to check and adopt as the next round, in place of '
+            'rendering one with Flutter.',
+        valueHelp: 'dir',
+      )
+      ..addFlag(
+        'dry-run',
+        negatable: false,
+        help: 'With --check: say what the check finds, and adopt nothing.',
       );
     addFeature();
   }
@@ -359,6 +421,8 @@ final class _Pack extends _GalleyCommand {
     }
     final named = feature;
     final g = galley;
+    if (_args.option('check') case final dir?) return _adopt(g, dir, named);
+    if (_args.flag('dry-run')) throw UsageException('--dry-run goes with --check', usage);
     final n = g.nextRound();
     final exit = await c
         .renderer(
@@ -375,6 +439,58 @@ final class _Pack extends _GalleyCommand {
       );
     }
     if (named != null) GalleyDirectory.writeFeature(g.roundPath(n), named);
+    return _carry(g, n, exit);
+  }
+
+  /// `pack --check <dir>`: a round a producer that is not Flutter wrote, checked, then adopted
+  /// as the next round and carried like a rendered one (open round format § 3.1, step 4).
+  ///
+  /// What the check finds is printed before it refuses, and the notes (missing frames) are
+  /// printed when it passes too: a producer's author reads them on every run, not only the one
+  /// that failed.
+  Future<int> _adopt(GalleyDirectory g, String dir, RoundFeature? named) async {
+    for (final option in ['test', 'flutter']) {
+      if (_args.wasParsed(option)) {
+        throw UsageException('--$option renders with Flutter, and --check adopts a round', usage);
+      }
+    }
+    if (_args.rest.isNotEmpty) {
+      throw UsageException(
+        'arguments after -- go to flutter test, which --check does not run',
+        usage,
+      );
+    }
+    if (!File('$dir/index.json').existsSync()) {
+      throw Refused.invalid('$dir has no index.json: give the directory the producer wrote');
+    }
+    final check = await RoundCheck.of(
+      GalleyDirectory.filesAt(dir),
+      exists: (path) async => File('$dir/$path').existsSync(),
+    );
+    for (final note in check.notes) {
+      c.out.writeln('$dir: $note.');
+    }
+    if (!check.passes) {
+      for (final problem in check.problems) {
+        c.err.writeln('$dir: $problem');
+      }
+      throw Refused.invalid(
+        '$dir does not pass the check: ${check.problems.length} '
+        '${check.problems.length == 1 ? 'problem' : 'problems'}, above',
+      );
+    }
+    if (_args.flag('dry-run')) {
+      c.out.writeln('$dir passes the check. Nothing was adopted (--dry-run).');
+      return 0;
+    }
+    final n = g.adopt(dir);
+    if (named != null) GalleyDirectory.writeFeature(g.roundPath(n), named);
+    return _carry(g, n, 0);
+  }
+
+  /// Carries every mark into round [n], just written, and says how the round and its marks came
+  /// out. [exit] is what rendered it exited with.
+  Future<int> _carry(GalleyDirectory g, int n, int exit) async {
     final stored = await g.readRound(n);
     final last = g.lastPlaced();
     final carried = stored.round.carryAll([

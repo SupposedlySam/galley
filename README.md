@@ -282,6 +282,29 @@ What a frame had to fake is listed on it as a **finding**: an unknown landing, a
 frozen after 10 s, a font that was not loaded, a network image drawn as a placeholder, pixels
 the app never painted, a word broken across lines, inside the picture or out of it (DESIGN D10).
 
+### A round written by something other than Flutter
+
+A round is files, so another producer, such as a script driving a browser, can write one
+([the open round format](docs/proposals/open-round-format.md)). It plans its frames through
+Galley, writes them, and hands them to Galley to check and adopt:
+
+```sh
+dart run galley_cli:galley plan --axes axes.json      # the frames to render, as JSON
+dart run galley_cli:galley pack --check out --dry-run # checks out/, adopts nothing
+dart run galley_cli:galley pack --check out           # checks it, adopts it as the next round
+```
+
+`axes.json` names the format, the scenarios with the screens each shows, the axes and the
+variants: `{"format": "1.0", "scenarios": [{"name": "visitor", "screens": ["/", "/pricing"]}],
+"axes": [{"id": "device", "values": ["desktop-1440", "phone-390"]}]}`. The plan is the same one
+`pack` derives for a Flutter app, so its frame keys are too. `round.json` must say the format,
+the producer, its settle rule and the capabilities it supplied; a frame holding what a
+capability it does not claim would supply is refused, and every problem is printed before the
+refusal. A planned frame not written is counted as missing and refuses nothing. Marks carry
+into an adopted round as into a packed one. A linked galley cannot adopt one yet.
+[`packages/galley_core/test/fixtures/rounds/web`](packages/galley_core/test/fixtures/rounds/web)
+is such a round, with an error frame.
+
 ## Docs
 
 - [docs/DESIGN.md](docs/DESIGN.md): the principles, every decision, and what each rejected.

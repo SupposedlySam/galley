@@ -80,7 +80,9 @@ A producer is whatever runs the app and writes a round. Galley never runs inside
 
 ### 3.1 Lifecycle
 1. **Check.** Run `galley --version --json`. The shim refuses if `format.read` does not include the format version the producer writes. This is the Percy-style health check.
-2. **Plan.** Run `galley plan --axes <file>`, giving the surfaces, themes, locales, routes or screens, and the producer's capabilities. The core returns the frame keys to render. This is the only call before rendering, so planning (D9) and frame keys (D5) stay in the core.
+2. **Plan.** Run `galley plan --axes <file>`, giving the scenarios and their screens (as paths), the axes with their values (surfaces, themes, locales…, reference value first) and any variants. The core returns the frame keys to render, each with its values, scenario, uri and whether it is essential. This is the only call before rendering, so planning (D9) and frame keys (D5) stay in the core: Flutter plans through the same `planScreens`.
+
+   *Amended when built (2026-12-07):* the file does not carry capabilities, since no v1 capability changes the plan (`after` and `scroll` frames are added while rendering, D23 and D25). It refuses a field it does not read, unlike a round: it is written for this one call, so an unread field is a typo, and a misspelt `variants` read as "none" would plan a round that silently leaves them out. A producer may not declare the axes `scenario`, `screen`, `after`, `scroll` or `variant`.
 3. **Render.** Into a staging directory, the producer writes one entry per planned key: a frame, or an error frame naming why. This step is the producer's alone.
 4. **Pack.** `galley pack --check <dir>` validates against the JSON Schema and the obligations in 3.3. It then swaps the round in atomically, so a failed run never replaces a good round.
 5. **Push.** `galley push`, as today.

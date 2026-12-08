@@ -7,7 +7,8 @@
 /// ```
 library;
 
-export 'package:galley_core/galley_core.dart' show DeviceProfile, EdgeInsetsPx, Provenance;
+export 'package:galley_core/galley_core.dart'
+    show DeviceProfile, EdgeInsetsPx, Provenance, ScreenScenario;
 
 export 'src/axes.dart' show GalleyAxes;
 export 'src/host.dart';

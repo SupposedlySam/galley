@@ -432,6 +432,19 @@ void main() {
     expect(stdout, matches(RegExp(r'Galley: the frames took \d+\.\d s; \d+\.\d s of it')));
   });
 
+  test(
+    'the round passes the check every producer\'s round must pass (open round format)',
+    () async {
+      // The Flutter producer is the format's first producer: what `galley pack --check` asks of
+      // one that is not Flutter, a round Flutter writes must already give.
+      final check = await RoundCheck.of(_DirectoryFiles(out), exists: _exists(out));
+      expect(check.problems, isEmpty);
+      expect(check.passes, isTrue);
+      expect(check.round!.frames, hasLength(32));
+      expect(check.notes, ['32 of 32 planned frames written, 4 of them errors']);
+    },
+  );
+
   group('a round whose capture throws and whose tests run past flutter_test\'s limit (DESIGN '
       'D28)', () {
     late Directory threw;
@@ -447,6 +460,12 @@ void main() {
     });
 
     tearDownAll(() => threw.deleteSync(recursive: true));
+
+    test('the round, error frames and all, passes the check (open round format)', () async {
+      final check = await RoundCheck.of(_DirectoryFiles(threw), exists: _exists(threw));
+      expect(check.problems, isEmpty);
+      expect(check.round!.frames.where((f) => f.record.status == FrameStatus.error), isNotEmpty);
+    });
 
     List<FrameRecord> records() {
       final index = RoundManifest.fromJson(
@@ -537,3 +556,19 @@ RoundManifest _index(Directory out) => RoundManifest.fromJson(
 );
 
 List<String> _listed(Directory out) => _index(out).frames;
+
+/// A round directory, read as the CLI reads one.
+final class _DirectoryFiles implements RoundFiles {
+  _DirectoryFiles(this.root);
+  final Directory root;
+
+  @override
+  Future<Object?> json(String path) async {
+    final f = File('${root.path}/$path');
+    if (!f.existsSync()) throw RoundFileMissing(path);
+    return jsonDecode(f.readAsStringSync());
+  }
+}
+
+Future<bool> Function(String) _exists(Directory root) =>
+    (path) async => File('${root.path}/$path').existsSync();

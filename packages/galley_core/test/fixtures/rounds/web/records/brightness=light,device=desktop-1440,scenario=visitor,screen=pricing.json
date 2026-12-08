@@ -1,0 +1,55 @@
+{
+  "key": "brightness=light;device=desktop-1440;scenario=visitor;screen=pricing",
+  "scenario": "visitor",
+  "uri": "/pricing",
+  "landing": {
+    "uri": "/pricing"
+  },
+  "device": {
+    "id": "desktop-1440",
+    "name": "Desktop 1440",
+    "width": 1440,
+    "height": 900,
+    "ratio": 1.0,
+    "padding": {
+      "left": 0.0,
+      "top": 0.0,
+      "right": 0.0,
+      "bottom": 0.0
+    },
+    "gesture_insets": {
+      "left": 0.0,
+      "top": 0.0,
+      "right": 0.0,
+      "bottom": 0.0
+    },
+    "kind": "desktop",
+    "input": "pointer",
+    "platform": "web",
+    "provenance": "assumed",
+    "source": "a browser viewport the producer was asked for, not a device"
+  },
+  "essential": true,
+  "findings": [],
+  "status": "rendered",
+  "errors": [],
+  "image": "frames/brightness=light,device=desktop-1440,scenario=visitor,screen=pricing.png",
+  "pixels": "41f27872dc84e11d988ae9b299a85c812b709436d0b11534b223133f98c34196",
+  "tree": "trees/brightness=light,device=desktop-1440,scenario=visitor,screen=pricing.json",
+  "hotspots": [
+    {
+      "id": "buy-pro",
+      "site": "buy-pro",
+      "rect": {
+        "left": 24.0,
+        "top": 200.0,
+        "width": 160.0,
+        "height": 44.0
+      },
+      "label": "Buy Pro",
+      "leads": {
+        "unknown": "taps are not followed by this producer"
+      }
+    }
+  ]
+}

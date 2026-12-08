@@ -1,0 +1,29 @@
+{
+  "format": "1.0",
+  "commit": {
+    "unknown": "a fixture, not rendered from a checkout"
+  },
+  "dirty": {
+    "unknown": "a fixture, not rendered from a checkout"
+  },
+  "producer": {
+    "name": "web",
+    "version": {
+      "unknown": "a fixture"
+    },
+    "runtime": {
+      "unknown": "a fixture"
+    },
+    "settle": "network-idle+2-raf"
+  },
+  "capabilities": {
+    "value": [
+      "a11y",
+      "hotspots",
+      "keys",
+      "tree"
+    ]
+  },
+  "hotspotId": "key",
+  "at": "2026-12-07T12:00:00.000Z"
+}

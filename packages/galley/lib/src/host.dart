@@ -124,31 +124,15 @@ abstract class GalleyHost {
   Future<void> arrive(WidgetTester tester, GalleyFrame frame) async {}
 }
 
-/// One of the app's states, and the screens it is reviewed on.
-final class GalleyScenario {
-  /// A scenario named [name], shown on [screens].
-  ///
-  /// [name] becomes the `scenario` value of every frame key, so it is spelled as a [FrameKey] id:
-  /// letters, digits, `_`, `-` and `.`.
-  GalleyScenario(this.name, {required List<Uri> screens}) : screens = List.unmodifiable(screens) {
-    if (!FrameKey.isValidId(name)) {
-      throw ArgumentError.value(name, 'name', 'must be letters, digits, "_", "-" or "."');
-    }
-    if (screens.isEmpty) {
-      throw ArgumentError.value(screens, 'screens', 'scenario "$name" shows no screen');
-    }
-  }
-
-  /// The scenario's id.
-  final String name;
-
-  /// Where it is reviewed. Each uri is a screen, opened by [GalleyHost.mount] and, when no uri
-  /// reaches it, finished by [GalleyHost.arrive].
-  final List<Uri> screens;
-
-  @override
-  String toString() => name;
-}
+/// One of the app's states, and the screens it is reviewed on: `GalleyScenario('signed-in',
+/// screens: [Uri.parse('/orders')])`.
+///
+/// Its name becomes the `scenario` value of every frame key. Each uri is a screen, opened by
+/// [GalleyHost.mount] and, when no uri reaches it, finished by [GalleyHost.arrive].
+///
+/// It is core's [ScreenScenario], so that a producer that is not Flutter, planning through
+/// `galley plan`, derives the same subjects and the same screen ids (open round format § 4).
+typedef GalleyScenario = ScreenScenario;
 
 /// The frame being rendered: a scenario, a screen, and its value on every axis.
 final class GalleyFrame {

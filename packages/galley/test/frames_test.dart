@@ -62,4 +62,24 @@ void main() {
       }
     });
   });
+
+  test('the frame keys are what they were before planning moved to core', () {
+    // Frame keys are what marks carry forward on (DESIGN D5). Taken from the planner as it was
+    // in galley's own package, before core's planScreens replaced it; printed with --reporter
+    // expanded when a planning change is meant to rekey.
+    final keys = [for (final f in _frames(const {})) '${f.key}${f.essential ? ' *' : ''}'];
+    printOnFailure(keys.join('\n'));
+    expect(keys, _keysBefore);
+  });
 }
+
+const _keysBefore = [
+  'brightness=light;device=pixel-7;locale=en;platform=android;scenario=base;screen=root;text-scale=1.0 *',
+  'brightness=light;device=pixel-7;locale=en;platform=android;scenario=base;screen=bloom;text-scale=1.0 *',
+  'brightness=light;device=pixel-7;locale=en;platform=android;scenario=empty;screen=bloom;text-scale=1.0 *',
+  'brightness=dark;device=small-phone;locale=en;platform=android;scenario=base;screen=root;text-scale=2.0',
+  'brightness=dark;device=small-phone;locale=en;platform=android;scenario=base;screen=bloom;text-scale=1.0',
+  'brightness=light;device=small-phone;locale=en;platform=android;scenario=empty;screen=bloom;text-scale=2.0',
+  'brightness=dark;device=pixel-7;locale=en;platform=android;scenario=base;screen=bloom;text-scale=2.0',
+  'brightness=dark;device=pixel-7;locale=en;platform=android;scenario=empty;screen=bloom;text-scale=1.0',
+];

@@ -1,0 +1,55 @@
+{
+  "key": "brightness=dark;device=phone-390;scenario=visitor;screen=root",
+  "scenario": "visitor",
+  "uri": "/",
+  "landing": {
+    "uri": "/"
+  },
+  "device": {
+    "id": "phone-390",
+    "name": "Phone 390",
+    "width": 1170,
+    "height": 2532,
+    "ratio": 3.0,
+    "padding": {
+      "left": 0.0,
+      "top": 0.0,
+      "right": 0.0,
+      "bottom": 0.0
+    },
+    "gesture_insets": {
+      "left": 0.0,
+      "top": 0.0,
+      "right": 0.0,
+      "bottom": 0.0
+    },
+    "kind": "phone",
+    "input": "touch",
+    "platform": "web",
+    "provenance": "assumed",
+    "source": "a browser viewport the producer was asked for, not a device"
+  },
+  "essential": false,
+  "findings": [],
+  "status": "rendered",
+  "errors": [],
+  "image": "frames/brightness=dark,device=phone-390,scenario=visitor,screen=root.png",
+  "pixels": "9c53039c15f3c68f4d94eb7caa979c3fb965aa4a2d0b483accd0fc30df60b629",
+  "tree": "trees/brightness=dark,device=phone-390,scenario=visitor,screen=root.json",
+  "hotspots": [
+    {
+      "id": "nav-pricing",
+      "site": "nav-pricing",
+      "rect": {
+        "left": 270.0,
+        "top": 16.0,
+        "width": 96.0,
+        "height": 32.0
+      },
+      "label": "Pricing",
+      "leads": {
+        "to": "/pricing"
+      }
+    }
+  ]
+}

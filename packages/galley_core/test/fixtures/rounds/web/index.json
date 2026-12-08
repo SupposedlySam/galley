@@ -1,0 +1,10 @@
+{
+  "frames": [
+    "records/brightness=light,device=desktop-1440,scenario=visitor,screen=root.json",
+    "records/brightness=light,device=desktop-1440,scenario=visitor,screen=pricing.json",
+    "records/brightness=dark,device=phone-390,scenario=visitor,screen=root.json",
+    "records/brightness=light,device=phone-390,scenario=visitor,screen=pricing.json",
+    "records/brightness=dark,device=desktop-1440,scenario=visitor,screen=pricing.json"
+  ],
+  "planned": 5
+}

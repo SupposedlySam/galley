@@ -10,6 +10,8 @@ patch (DESIGN D8).
   its framework version and `dart <version>`), what the round supplied (`after-tap` and
   `scroll-pages` only when the host asks for them) and `hotspotId: source`. Every hotspot
   writes its `site`. No host changes a line.
+- Changed: `GalleyScenario` is core's `ScreenScenario`, and a round's frames are planned by
+  core's `planScreens`. Every frame key is what it was (a test pins them).
 
 ## 0.6.10
 

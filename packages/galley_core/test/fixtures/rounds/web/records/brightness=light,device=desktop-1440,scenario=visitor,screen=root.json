@@ -1,0 +1,55 @@
+{
+  "key": "brightness=light;device=desktop-1440;scenario=visitor;screen=root",
+  "scenario": "visitor",
+  "uri": "/",
+  "landing": {
+    "uri": "/"
+  },
+  "device": {
+    "id": "desktop-1440",
+    "name": "Desktop 1440",
+    "width": 1440,
+    "height": 900,
+    "ratio": 1.0,
+    "padding": {
+      "left": 0.0,
+      "top": 0.0,
+      "right": 0.0,
+      "bottom": 0.0
+    },
+    "gesture_insets": {
+      "left": 0.0,
+      "top": 0.0,
+      "right": 0.0,
+      "bottom": 0.0
+    },
+    "kind": "desktop",
+    "input": "pointer",
+    "platform": "web",
+    "provenance": "assumed",
+    "source": "a browser viewport the producer was asked for, not a device"
+  },
+  "essential": true,
+  "findings": [],
+  "status": "rendered",
+  "errors": [],
+  "image": "frames/brightness=light,device=desktop-1440,scenario=visitor,screen=root.png",
+  "pixels": "41f27872dc84e11d988ae9b299a85c812b709436d0b11534b223133f98c34196",
+  "tree": "trees/brightness=light,device=desktop-1440,scenario=visitor,screen=root.json",
+  "hotspots": [
+    {
+      "id": "nav-pricing",
+      "site": "nav-pricing",
+      "rect": {
+        "left": 1320.0,
+        "top": 16.0,
+        "width": 96.0,
+        "height": 32.0
+      },
+      "label": "Pricing",
+      "leads": {
+        "to": "/pricing"
+      }
+    }
+  ]
+}

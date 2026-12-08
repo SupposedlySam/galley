@@ -19,6 +19,16 @@ patch (DESIGN D8).
 - Added: `DeviceProfile` is the format's surface (`typedef Surface`), with `kind`
   (`SurfaceKind`, derived from the size when not given), `input` (`SurfaceInput`) and an
   optional `platform`. `DeviceProfile.browser` builds a viewport from logical pixels.
+- Added: `planScreens`, `ScreenScenario`, `ScreenFrame`, `screenId` and `PlanRequest`. This is
+  the one derivation of a round's frames from scenarios, screens, axes and variants, moved here
+  from `galley` so that a producer that is not Flutter plans the same frame keys through
+  `galley plan`. A reserved axis id (`scenario`, `screen`, `after`, `scroll`, `variant`) is
+  refused.
+- Added: `RoundCheck` judges a round a producer wrote before it is adopted. It must read as a
+  stored round does, say its format and what it supplied, state a settle rule when it claims
+  no `fake-time`, and hold nothing a capability it does not claim would supply (and, when it
+  claims `hotspots`, record them on every rendered frame). A planned frame not written is a
+  note, never a refusal (DESIGN D28).
 
 ## 0.6.10
 

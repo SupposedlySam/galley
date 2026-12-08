@@ -1,0 +1,48 @@
+{
+  "bounds": {
+    "left": 0.0,
+    "top": 0.0,
+    "width": 1440.0,
+    "height": 900.0
+  },
+  "nodes": [
+    {
+      "path": [],
+      "type": "html",
+      "rect": {
+        "left": 0.0,
+        "top": 0.0,
+        "width": 1440.0,
+        "height": 900.0
+      }
+    },
+    {
+      "path": [
+        0
+      ],
+      "type": "header",
+      "rect": {
+        "left": 0.0,
+        "top": 0.0,
+        "width": 1440.0,
+        "height": 64.0
+      },
+      "key": "site-header"
+    },
+    {
+      "path": [
+        0,
+        0
+      ],
+      "type": "a",
+      "rect": {
+        "left": 1320.0,
+        "top": 16.0,
+        "width": 96.0,
+        "height": 32.0
+      },
+      "key": "nav-pricing",
+      "semantics": "Pricing"
+    }
+  ]
+}

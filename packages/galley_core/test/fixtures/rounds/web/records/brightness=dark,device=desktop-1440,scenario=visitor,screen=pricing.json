@@ -1,0 +1,43 @@
+{
+  "key": "brightness=dark;device=desktop-1440;scenario=visitor;screen=pricing",
+  "scenario": "visitor",
+  "uri": "/pricing",
+  "landing": {
+    "uri": "/pricing"
+  },
+  "device": {
+    "id": "desktop-1440",
+    "name": "Desktop 1440",
+    "width": 1440,
+    "height": 900,
+    "ratio": 1.0,
+    "padding": {
+      "left": 0.0,
+      "top": 0.0,
+      "right": 0.0,
+      "bottom": 0.0
+    },
+    "gesture_insets": {
+      "left": 0.0,
+      "top": 0.0,
+      "right": 0.0,
+      "bottom": 0.0
+    },
+    "kind": "desktop",
+    "input": "pointer",
+    "platform": "web",
+    "provenance": "assumed",
+    "source": "a browser viewport the producer was asked for, not a device"
+  },
+  "essential": false,
+  "findings": [
+    {
+      "kind": "web.console-error",
+      "message": "Uncaught TypeError in PriceCard"
+    }
+  ],
+  "status": "error",
+  "errors": [
+    "TypeError: Cannot read properties of undefined (reading 'price')\n    at PriceCard (src/pricing.tsx:41:23)"
+  ]
+}
