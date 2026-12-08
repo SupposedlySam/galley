@@ -735,6 +735,66 @@ void main() {
     );
   });
 
+  test('changes reports what was written since a token, once, and every write moves '
+      '.galley/changed (DESIGN D41)', () async {
+    await galley(['pack']);
+    final changed = File(store().changedPath);
+    expect(changed.existsSync(), isTrue, reason: 'a finished round is a change');
+    String signal() => changed.readAsStringSync();
+
+    expect(await galley(['changes', '--json']), 0, reason: '$err');
+    final start = jsonDecode('$out') as JsonMap;
+    expect(start.keys, ['token'], reason: 'without --since, only where the galley is');
+    final token = start['token']! as String;
+
+    var before = signal();
+    await galley(['mark', '--frame', '$_home', '--node', '0', '--note', 'tight', '--by', 'Rae']);
+    expect(signal(), isNot(before), reason: 'a mark raised');
+    before = signal();
+    expect(await galley(['withdraw', 'm1', '--note', 'mine', '--by', 'Rae']), 0, reason: '$err');
+    expect(signal(), isNot(before), reason: 'an event on a mark, which writes the mark alone');
+    before = signal();
+    await galley(['pack', '--feature', 'cart']);
+    expect(signal(), isNot(before), reason: 'a round finished');
+    before = signal();
+    expect(await galley(['verdict', '--approve', '--round', '1', '--by', 'Cy']), isNot(0));
+    expect(signal(), before, reason: 'a refused write is no change');
+    expect(await galley(['verdict', '--approve', '--by', 'Cy']), 0, reason: '$err');
+    expect(signal(), isNot(before), reason: 'a verdict given');
+
+    expect(await galley(['changes', '--since', token, '--json']), 0, reason: '$err');
+    final since = jsonDecode('$out') as JsonMap;
+    expect(since['rounds'], [
+      {
+        'round': 2,
+        'feature': {'name': 'cart'},
+      },
+    ]);
+    expect(
+      [for (final m in (since['marks']! as List).cast<JsonMap>()) (m['mark'], m['event'], m['by'])],
+      [('m1', 'raised', 'Rae'), ('m1', 'withdrawn', 'Rae')],
+    );
+    expect(
+      [for (final v in (since['verdicts']! as List).cast<JsonMap>()) (v['round'], v['by'])],
+      [(2, 'Cy')],
+    );
+    expect(since['damaged'], isEmpty);
+
+    expect(await galley(['changes', '--since', token]), 0, reason: '$err');
+    final lines = '$out'.split('\n');
+    expect(lines.first, 'round 2 finished, of cart');
+    expect(lines[1], startsWith('m1 raised by Rae at '));
+    expect(lines[2], startsWith('m1 withdrawn by Rae at '));
+    expect(lines[3], startsWith('Cy approved round 2 at '));
+    expect(lines[4], 'Next: galley changes --since ${since['token']}');
+
+    expect(await galley(['changes', '--since', since['token']! as String]), 0, reason: '$err');
+    expect('$out', 'Nothing changed.\nNext: galley changes --since ${since['token']}\n');
+
+    expect(await galley(['changes', '--since', 'm1']), 1);
+    expect('$err', contains('the token is not one `galley changes` gave'));
+  });
+
   test('status says what the newest round\'s feature touched, against which round, and an '
       'agent is given each frame (DESIGN D37)', () async {
     await galley(['pack']);

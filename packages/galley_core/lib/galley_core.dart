@@ -2,6 +2,7 @@
 /// (docs/DESIGN.md D1).
 library;
 
+export 'src/activity.dart';
 export 'src/anchor.dart';
 export 'src/below.dart';
 export 'src/changes.dart';

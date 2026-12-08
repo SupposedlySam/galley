@@ -269,3 +269,68 @@ final class _Image extends _GalleyCommand with _OfRound {
     return 0;
   }
 }
+
+/// `galley changes`: what happened in a galley since the token an earlier call gave, and the
+/// token to give next (DESIGN D41), for an agent woken by a galley's writes. Without `--since`,
+/// only the token: where the galley is now, to start from.
+///
+/// A token that does not read is refused, not taken as "nothing seen" ([ChangeToken.decode]).
+final class _Changes extends _GalleyCommand with _OfRound {
+  _Changes(super.c) {
+    argParser
+      ..addFlag('json', help: 'One JSON document, for an agent.')
+      ..addOption(
+        'since',
+        help: 'The token an earlier `galley changes` gave. Without it, only a new token.',
+        valueHelp: 'token',
+      );
+  }
+
+  @override
+  String get name => 'changes';
+
+  @override
+  String get description =>
+      'What changed since a token: rounds finished, marks raised, events on marks, verdicts '
+      'given. Watch .galley/changed, and call this when it moves.';
+
+  @override
+  Future<int> run() async {
+    final since = switch (_args.option('since')?.trim()) {
+      null => null,
+      final t => ChangeToken.decode(t),
+    };
+    final (galley: target, by: _) = await acting(needsBy: false);
+    final changes = await galleyChanges(target, since: since);
+    if (_args.flag('json')) {
+      write(changes.toJson());
+      return 0;
+    }
+    if (since != null) {
+      if (!changes.any) c.out.writeln('Nothing changed.');
+      for (final r in changes.rounds) {
+        final feature = r['feature'];
+        c.out.writeln(
+          'round ${r['round']} finished, ${switch (feature) {
+            null => 'of no feature',
+            {'name': final String name} => 'of $name',
+            {'unknown': final why} => 'its feature not known: $why',
+            _ => 'its feature not known',
+          }}',
+        );
+      }
+      for (final m in changes.marks) {
+        c.out.writeln('${m['mark']} ${m['event']} by ${m['by']} at ${m['at']}');
+      }
+      for (final v in changes.verdicts) {
+        final kind = VerdictKind.values.where((k) => k.json == v['verdict']).firstOrNull;
+        c.out.writeln('${v['by']} ${kind?.verb ?? v['verdict']} round ${v['round']} at ${v['at']}');
+      }
+      for (final d in changes.damaged) {
+        c.out.writeln('${d.id} does not read, and what changed on it is not known: ${d.why}');
+      }
+    }
+    c.out.writeln('Next: galley changes --since ${changes.token.encode()}');
+    return 0;
+  }
+}

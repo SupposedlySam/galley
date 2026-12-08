@@ -6,6 +6,10 @@ patch (DESIGN D8).
 
 ## Unreleased
 
+- Added: `galleyChanges(galley, since:)` reports what changed since a `ChangeToken`: rounds
+  finished, marks raised, events on marks and verdicts given, oldest first, with the next token
+  (DESIGN D41). It is built from the marks' histories and the verdicts, so it reads a linked
+  galley too. A token that does not read is refused as invalid.
 - Added: a verdict is taken on the newest round of its own feature as well as on the newest
   round of all (DESIGN D40). `verdictRefusal` takes `feature:` (`Recorded<FeatureOfRound>`), and
   `featureOfRound` reads it; a feature that does not read refuses the verdict, naming why.

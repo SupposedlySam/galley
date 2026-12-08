@@ -130,6 +130,7 @@ dart run galley_cli:galley verify <mark> --by me   # or: reopen <mark> --note '.
 dart run galley_cli:galley withdraw <mark> --note 'a duplicate of m3' --by me   # yours only
 dart run galley_cli:galley verdict --approve --feature cart --by me   # or --ask-changes --note '...'
 dart run galley_cli:galley status --feature cart --json   # is cart's newest round approved?
+dart run galley_cli:galley changes --since <token> --json   # what happened since; and the next token
 ```
 
 `pack` runs `flutter test test/galley_test.dart` (`--test` to change it) and prints how many
@@ -189,6 +190,12 @@ round (DESIGN D36), and says what the newest round's feature touched (D37). A ve
 taken on the newest round, or on the newest round of its feature while another feature's is
 newer: `galley verdict --approve --feature cart` gives one without the canvas, and
 `galley status --feature cart` is cart's status alone, its marks counted by state (D40).
+
+An agent waiting on reviewers starts from `galley changes`, which prints a token. Then
+`galley changes --since <token>` reports the rounds finished, marks raised, events on marks
+and verdicts given since then, and the next token. Every write rewrites `.galley/changed`, so
+a waker can watch that one file and call `changes` when it moves (DESIGN D41). A linked galley
+has no such file: poll `changes` instead.
 
 Each frame's caption has a play button, and `P` opens the frame in view: the **preview**, where
 the round is clicked through as the app. A tap goes where it went when the round was rendered.

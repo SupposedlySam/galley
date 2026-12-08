@@ -6,6 +6,11 @@ patch (DESIGN D8).
 
 ## Unreleased
 
+- Added: `galley changes [--since <token>] [--json]` reports what changed since a token, and
+  gives the next one (DESIGN D41). Every write to a galley here (a mark, a finished round, a
+  verdict) rewrites `.galley/changed`, for a waker to watch.
+- Fixed: a verdict given here is stamped under the galley's lock, as marks are, so its time
+  orders it among the other writes.
 - Added: `galley verdict (--approve | --ask-changes)` gives a verdict without the canvas, on the
   newest round, `--round <n>`, or the newest of `--feature <name>` (DESIGN D40), with `--note`,
   `--by` and `--json`.

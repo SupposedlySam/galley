@@ -152,6 +152,7 @@ final class GalleyDirectory {
       }
     }
     _write(_markFile(mark.id), mark.toJson());
+    _signal();
   }
 
   String _markFile(String id) => '$_marks/$id.json';
@@ -282,8 +283,12 @@ final class GalleyDirectory {
   }
 
   /// Writes round [n]'s placements.
-  void savePlacements(int n, Placements placements) =>
-      _write('${roundPath(n)}/placements.json', placements.toJson());
+  ///
+  /// The last write of a pack: a round is finished, for a reader, once it has them.
+  void savePlacements(int n, Placements placements) {
+    _write('${roundPath(n)}/placements.json', placements.toJson());
+    _signal();
+  }
 
   /// Every mark as it was last placed, and in which round: the latest round that placed it, or
   /// no round and as raised when none did (a mark file written by hand); or where it was pinned
@@ -375,8 +380,25 @@ final class GalleyDirectory {
   }
 
   /// Writes every verdict.
-  void saveVerdicts(List<RoundVerdict> verdicts) =>
-      _write(_verdictsFile, [for (final v in verdicts) v.toJson()]);
+  void saveVerdicts(List<RoundVerdict> verdicts) {
+    _write(_verdictsFile, [for (final v in verdicts) v.toJson()]);
+    _signal();
+  }
+
+  /// `.galley/changed`: rewritten by every write `galley changes` reports, a mark, a finished
+  /// round's placements or a verdict, so an agent's waker can watch one file and call
+  /// `changes --since` only when it moves (DESIGN D41).
+  String get changedPath => '$path/changed';
+
+  /// Rewrites [changedPath] with the time, whole, by a rename: its modification time moves, and
+  /// so does what it holds, for a watcher that compares either. Rejected: a counter read and
+  /// incremented, which a damaged file would stop or reset; and a signal from the commands,
+  /// which a write through `galley serve` or a library caller would skip.
+  void _signal() {
+    final tmp = File('$changedPath.tmp');
+    tmp.writeAsStringSync('${DateTime.now().toUtc().toIso8601String()}\n');
+    tmp.renameSync(changedPath);
+  }
 
   /// Writes [json] to [path] whole or not at all: a reader never sees half a file.
   static void _write(String path, Object json) {

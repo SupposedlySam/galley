@@ -323,7 +323,12 @@ void main() {
         throwsA(
           refused(
             RefusalKind.conflict,
-            endsWith('round 1 is not the newest finished round, 2; give the verdict on that'),
+            // The server does not read a round's feature (DESIGN D40, not done): says so.
+            endsWith(
+              'round 1 is not the newest finished round, 2, and whether it is the newest of its '
+              'feature is not known (the server does not read rounds\' features when it judges a '
+              'verdict); give the verdict on round 2',
+            ),
           ),
         ),
       );

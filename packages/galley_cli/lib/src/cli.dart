@@ -145,6 +145,7 @@ Future<int> runGalley(List<String> args, [GalleyContext? context]) async {
     ..addCommand(_TriedCommand(c))
     ..addCommand(_Status(c))
     ..addCommand(_Verdict(c))
+    ..addCommand(_Changes(c))
     ..addCommand(_Rounds(c))
     ..addCommand(_Frames(c))
     ..addCommand(_Tree(c))

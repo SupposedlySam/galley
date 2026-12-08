@@ -185,13 +185,16 @@ final class LocalGalley implements Galley {
     required String by,
     String? note,
   }) async {
-    final RoundVerdict verdict;
-    try {
-      verdict = RoundVerdict(round: round, kind: kind, by: by, at: now().toUtc(), note: note);
-    } on ArgumentError catch (e) {
-      throw Refused.invalid('a verdict ${e.message}');
-    }
+    // Stamped under the lock, as every other write is: a verdict stamped before it waited
+    // would be stored after a later-stamped write, which `galley changes` reads by time
+    // (DESIGN D41).
     return directory.locked(() async {
+      final RoundVerdict verdict;
+      try {
+        verdict = RoundVerdict(round: round, kind: kind, by: by, at: now().toUtc(), note: note);
+      } on ArgumentError catch (e) {
+        throw Refused.invalid('a verdict ${e.message}');
+      }
       final finished = directory.rounds();
       final newest = finished.lastOrNull;
       final of = await featureOfRound(round, finished, feature);

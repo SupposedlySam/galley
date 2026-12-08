@@ -2933,3 +2933,55 @@ Not done:
 - **Who may give a verdict is not checked locally.** On this machine any `--by` is a reviewer
   (D36), so an agent can approve a round. Whether agents should is the galley owner's call,
   not the format's; it is not refused here.
+
+## D41 · `galley changes` says what happened since a token, and `.galley/changed` says when (2026-12-08)
+
+An agent waiting on reviewers had two ways to learn that something had happened. It could read
+the whole galley each time and compare it with the last read itself, or ask the reviewers to
+tell it. Neither scales to an orchestrator waiting on several features. It needs the news since
+it last looked, and a cheap way to know when to look.
+
+- **`galley changes --since <token>`** reports the rounds finished, the marks raised, the
+  events on marks and the verdicts given since the token, oldest first, and gives the next
+  token. Without `--since` it gives only a token: where the galley is now, to start from.
+  `--json` gives `{"token", "rounds", "marks", "verdicts", "damaged"}`, each list present when
+  empty. A mark raised is `{"mark", "seq": 0, "event": "raised", ...}`, and its n-th event is
+  `{"mark", "seq": n, ...}` with the event's own JSON. A mark that does not read is listed
+  every time, in `damaged`: a change on it is not known, and is said rather than left out.
+- **It is built from what a galley already keeps** (`galleyChanges`, in the core): marks with
+  their histories, verdicts, and finished rounds. All are append-only, and all but rounds are
+  stamped with a time. So it reads a galley here and a linked one alike. Rejected: a log of
+  changes written beside the galley. A server galley has none, and a second record of each
+  write could disagree with the first.
+- **The token** is `g1.` and base64url JSON. It holds the newest change's time, the ids of the
+  changes within ten minutes before it (`changeWindow`), and the finished rounds' numbers, as
+  runs (`1-4,6`). A change is reported when its id is not in the token and it is newer than
+  the token's time less the window. Observed: a write's time is taken before it is stored, so
+  a write can be stored after a later-stamped one was read. On a server, two writes commit in
+  either order. Here, a clock can step back. Rejected: the newest time alone, which loses that
+  write. Rejected: every id ever seen, which grows the token with the galley. Rounds go by
+  number, as a round's time is when it was rendered, minutes before it finished.
+- **A token that does not read is refused**, naming why. It is never taken as "nothing seen",
+  which would report the whole galley as new, nor as "everything seen", which would report
+  nothing.
+- **`.galley/changed`** is rewritten, under the galley's lock, by every write that `changes`
+  reports. Those writes are a mark (raised, or with an event), a finished round's placements,
+  and a verdict. It holds the time it was written, and is replaced by a rename, so its
+  modification time and its contents both move. An agent's waker watches the one file and
+  calls `changes --since` when it moves. A refused write does not touch it. Rejected: a counter
+  read and incremented, which a damaged file would stop or reset. Rejected: a signal from the
+  commands, which a write through `galley serve` or a library caller would skip.
+- **A local verdict is stamped under the lock**, as marks and events already were. It was
+  stamped before the lock was taken, so a verdict that waited could be stored after a
+  later-stamped write.
+
+Not done:
+- **A write stamped more than ten minutes before it is stored is missed.** That needs a clock
+  stepped back that far, or a server commit that slow. Rejected: a longer window, which only
+  moves the edge and grows every token.
+- **A linked galley has no `.galley/changed`.** Its writes are on the server, so a waker polls
+  `changes --since` on it instead. A server's stream of changes is for when a hosted galley
+  has an agent waiting on it.
+- **There is no `--feature`.** Each round says its feature, and a mark says the round it was
+  raised in, so an agent filters the changes itself. A filter would have to rule on a mark
+  whose round is not known, as `status --feature` does (D40), and nobody needs that yet.
