@@ -4,7 +4,7 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
-## Unreleased
+## 0.7.0
 
 - Added: `galleyChanges(galley, since:)` reports what changed since a `ChangeToken`: rounds
   finished, marks raised, events on marks and verdicts given, oldest first, with the next token

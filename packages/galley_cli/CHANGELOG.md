@@ -4,8 +4,9 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
-## Unreleased
+## 0.7.0
 
+- Changed: `galley serve` serves the canvas built in 0.7.0, which reads rounds in format 1.
 - Added: `galley changes [--since <token>] [--json]` reports what changed since a token, and
   gives the next one (DESIGN D41). Every write to a galley here (a mark, a finished round, a
   verdict) rewrites `.galley/changed`, for a waker to watch.

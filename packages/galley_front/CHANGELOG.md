@@ -4,6 +4,10 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.7.0
+
+- No change.
+
 ## 0.6.10
 
 - Changed: Dart 3.13.3 and later, down from 3.14.
