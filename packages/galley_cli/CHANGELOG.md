@@ -4,8 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
-## Unreleased
+## 0.7.1
 
+- Added: each release attaches the CLI compiled for macOS arm64, `galley-<version>-macos-arm64`,
+  with its SHA-256 in the release notes (DESIGN D43). Every command but `bundle` and `host` runs
+  compiled; those two say to use `dart run`.
 - Added: `frames`, `tree` and `image` take `--dir <directory>`, which reads a staged round where
   it is, before `pack --check` adopts it (DESIGN D42). No galley is read and nothing is written.
   The JSON says `"staged": <absolute path>` in place of `"round"`. `--dir` with `--round` or

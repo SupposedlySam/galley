@@ -3013,3 +3013,28 @@ Not done:
 - **`--dir` reads what `pack --check` would adopt, not whether it would.** A round that lists
   but breaks a rule of adoption, such as a frame holding what its producer does not claim, is
   found by `pack --check --dry-run`.
+
+## D43 · A release attaches the CLI compiled for macOS arm64, pinned by its SHA-256 (2026-12-08)
+
+An agent that drives Galley from outside a Dart project, such as a producer's script, ran a
+CLI it compiled itself from a checkout, at whatever commit the checkout was on. It could not
+pin a version, or check that what it runs is what was released.
+
+- **From 0.7.1, each release attaches `galley-<version>-macos-arm64`**: `dart compile exe` of
+  `galley_cli` at the release's tag, as one file. The release notes give its SHA-256, so a
+  consumer pins the version and the hash and checks the download before running it. It is the
+  executable itself, not an archive, so the hash is of the file that runs. It downloads
+  without its executable bit, so a consumer runs `chmod +x` on it.
+- **Observed, compiled and run with no Dart on the PATH:** `--version`, `pack --check` (dry run
+  and adopting), `frames`, `frames --dir`, `mark`, `pull`, `verdict`, `status` and `changes`
+  work, and `serve` served the canvas, fetched by its pinned hash (D14) as under `dart run`.
+- **`bundle` and `host` refuse, saying to use `dart run`**: they build a server from
+  `galley_server`'s source, which a compiled executable does not carry (`GalleySource`).
+  Rejected: shipping that source beside the binary, which would be a second, unversioned way to
+  install Galley.
+
+Not done:
+- **No other platform yet.** Linux can be cross-compiled, as `bundle` does, but a binary nobody
+  has run is not offered. One is added when a consumer runs on it.
+- **The binary is not notarized.** A browser download is quarantined by macOS. `curl` does not
+  quarantine it, and the SHA-256 is the check.

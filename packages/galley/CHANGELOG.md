@@ -4,6 +4,10 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.7.1
+
+- No change.
+
 ## 0.7.0
 
 - Changed: a round's `round.json` is format 1 (DESIGN D39). It names the producer (`flutter`,

@@ -4,6 +4,10 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.7.1
+
+- No change.
+
 ## 0.7.0
 
 - Fixed: a verdict's row is written on the round it names, not on the newest round.
