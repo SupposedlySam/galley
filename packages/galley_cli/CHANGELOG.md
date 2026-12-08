@@ -16,6 +16,9 @@ patch (DESIGN D8).
   problem is printed before it refuses. `--dry-run` checks and adopts nothing. The round is
   copied, and only renamed into place once whole. Not yet for a linked galley: `push --check`
   does not exist.
+- Added: `galley --version`, and `galley --version --json` for a producer to check before it
+  plans: `{"galley": "<release>", "format": {"read": [1], "write": "1.0"}}`. `read` lists the
+  majors read, at any minor.
 
 ## 0.6.10
 

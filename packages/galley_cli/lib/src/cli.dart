@@ -128,6 +128,14 @@ Future<int> runGalley(List<String> args, [GalleyContext? context]) async {
   final runner = _Runner(c)
     ..argParser.addOption('app', defaultsTo: '.', help: 'The app\'s root.')
     ..argParser.addOption('galley', help: 'The galley directory.', defaultsTo: null)
+    ..argParser.addFlag('version', negatable: false, help: 'Which release this is.')
+    ..argParser.addFlag(
+      'json',
+      negatable: false,
+      help:
+          'With --version, one JSON document, for a producer: this release, and the round '
+          'formats it reads and writes.',
+    )
     ..addCommand(_Plan(c))
     ..addCommand(_Pack(c))
     ..addCommand(_MarkCommand(c))
@@ -180,6 +188,39 @@ final class _Runner extends CommandRunner<int> {
 
   @override
   void printUsage() => c.out.writeln(usage);
+
+  /// `--version`, and `--version --json`: the check a producer runs before it plans (open round
+  /// format § 3.1, step 1). `format.read` lists the majors read, each at any minor: a field of
+  /// a minor newer than `format.write` is kept and reported, not refused (`RoundCheck`). Said
+  /// from [RoundFormat], which the readers refuse by, so the answer cannot claim a format the
+  /// readers do not take.
+  @override
+  Future<int?> runCommand(ArgResults topLevelResults) async {
+    final json = topLevelResults.flag('json');
+    if (topLevelResults.flag('version')) {
+      if (topLevelResults.command != null) {
+        throw UsageException('--version takes no command', usage);
+      }
+      final read = (RoundFormat.readable.toList()..sort());
+      c.out.writeln(
+        json
+            ? const JsonEncoder.withIndent('  ').convert({
+                ...ReleaseSaid.json,
+                'format': {'read': read, 'write': '${RoundFormat.current}'},
+              })
+            : 'galley $galleyVersion: writes round format ${RoundFormat.current}, and reads '
+                  '${read.map((m) => '$m.x').join(', ')}',
+      );
+      return 0;
+    }
+    if (json) {
+      throw UsageException(
+        '--json before a command goes with --version: a command\'s own --json goes after it',
+        usage,
+      );
+    }
+    return super.runCommand(topLevelResults);
+  }
 }
 
 abstract class _GalleyCommand extends Command<int> {

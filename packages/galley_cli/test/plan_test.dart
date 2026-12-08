@@ -95,4 +95,37 @@ void main() {
     expect('$err', contains('none.json'));
     expect(await runGalley(['plan'], GalleyContext(out: out, err: err, environment: const {})), 64);
   });
+
+  group('--version, the check a producer runs first', () {
+    Future<int> galley(List<String> args) {
+      out.clear();
+      err.clear();
+      return runGalley(args, GalleyContext(out: out, err: err, environment: const {}));
+    }
+
+    test('--json says this release and the formats it reads and writes', () async {
+      expect(await galley(['--version', '--json']), 0, reason: '$err');
+      expect(jsonDecode('$out'), {
+        'galley': galleyVersion,
+        'format': {
+          'read': [1],
+          'write': '1.0',
+        },
+      });
+      expect('$err', isEmpty);
+    });
+
+    test('without --json, one line', () async {
+      expect(await galley(['--version']), 0, reason: '$err');
+      expect('$out', 'galley $galleyVersion: writes round format 1.0, and reads 1.x\n');
+    });
+
+    test('with a command, or --json alone, is a usage error', () async {
+      expect(await galley(['--version', 'plan']), 64);
+      expect('$err', contains('--version takes no command'));
+      expect(await galley(['--json', 'pull']), 64);
+      expect('$err', contains("a command's own --json goes after it"));
+      expect(await galley(['--json']), 64);
+    });
+  });
 }

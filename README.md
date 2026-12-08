@@ -289,6 +289,7 @@ A round is files, so another producer, such as a script driving a browser, can w
 Galley, writes them, and hands them to Galley to check and adopt:
 
 ```sh
+dart run galley_cli:galley --version --json           # the round formats it reads and writes
 dart run galley_cli:galley plan --axes axes.json      # the frames to render, as JSON
 dart run galley_cli:galley pack --check out --dry-run # checks out/, adopts nothing
 dart run galley_cli:galley pack --check out           # checks it, adopts it as the next round
