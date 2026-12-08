@@ -314,7 +314,8 @@ final class ServerGalley implements Galley {
 
   /// [by] must be the member's alias, as for [raise], and the member a reviewer: the owner
   /// pushes the rounds, and an approval is somebody else's word on them. Refused as
-  /// [verdictRefusal] says, checked here for the answer and judged again by the server: as a
+  /// [verdictRefusal] says, with the rounds' features read here ([featureOfRound]), checked here
+  /// for the answer and judged again by the server, which does not know them: as a
   /// conflict when a newer round was pushed since the reviewer read theirs, which reading again
   /// mends. The verdict returned has the server's time.
   @override
@@ -340,12 +341,16 @@ final class ServerGalley implements Galley {
     } on ArgumentError catch (e) {
       throw Refused.invalid('a verdict ${e.message}');
     }
-    final newest = (await _finishedRounds()).lastOrNull;
-    if (verdictRefusal(verdict, newest: newest?.number) case final why?) {
+    final finished = await _finishedRounds();
+    final newest = finished.lastOrNull;
+    final of = await featureOfRound(round, [for (final r in finished) r.number], feature);
+    if (verdictRefusal(verdict, newest: newest?.number, feature: of) case final why?) {
       throw round < (newest?.number ?? 0) ? Refused.conflict(why) : Refused.invalid(why);
     }
-    final row = await store.createVerdict(verdictRow(verdict, round: newest!.id));
-    return _verdictOf(row, {newest.id: newest.number}, _aliasesOf(members));
+    // The round the verdict is on, which since D40 need not be the newest.
+    final on = finished.singleWhere((r) => r.number == round);
+    final row = await store.createVerdict(verdictRow(verdict, round: on.id));
+    return _verdictOf(row, {on.id: on.number}, _aliasesOf(members));
   }
 
   /// Read whole or refused, as [tries] is: a verdict left out would change which rounds read

@@ -370,6 +370,47 @@ void main() {
       expect(await local().verdicts(), hasLength(1));
     });
 
+    test('is given on the newest round of its feature while another feature\'s is newer '
+        '(DESIGN D40)', () async {
+      // Rounds 1 and 3 of cart, 2 of menu, 4 of none.
+      GalleyDirectory.writeFeature(g.roundPath(1), RoundFeature('cart'));
+      for (final n in [2, 3, 4]) {
+        writeRoundAt(g.roundPath(n));
+      }
+      GalleyDirectory.writeFeature(g.roundPath(2), RoundFeature('menu'));
+      GalleyDirectory.writeFeature(g.roundPath(3), RoundFeature('cart'));
+      // The population: each round, and which may be given one.
+      final cases = <int, String?>{
+        1: 'round 1 is not the newest finished round, 4, nor the newest of its feature "cart", 3',
+        2: null,
+        3: null,
+        4: null,
+      };
+      for (final MapEntry(key: n, value: refusal) in cases.entries) {
+        final given = local().giveVerdict(round: n, kind: VerdictKind.approved, by: 'Rae');
+        await expectLater(
+          given,
+          refusal == null ? completes : refused(RefusalKind.conflict, refusal),
+          reason: 'round $n',
+        );
+      }
+      expect([for (final v in await local().verdicts()) v.round], [2, 3, 4]);
+      final approvals = Approvals.of(await local().verdicts());
+      expect(
+        [
+          for (final n in [1, 2, 3, 4]) approvals.approved(n),
+        ],
+        [false, true, true, true],
+      );
+
+      File('${g.roundPath(4)}/feature.json').writeAsStringSync('{');
+      await expectLater(
+        local().giveVerdict(round: 2, kind: VerdictKind.approved, by: 'Cy'),
+        refused(RefusalKind.conflict, 'whether it is the newest of its feature is not known'),
+        reason: 'round 4 might be of menu',
+      );
+    });
+
     test('a verdicts file that does not read is refused as damaged, naming it', () async {
       file().writeAsStringSync('[{"round": 1, "verdict": "fine"}]');
       await expectLater(local().verdicts(), refused(RefusalKind.damaged, 'verdicts.json[0]'));

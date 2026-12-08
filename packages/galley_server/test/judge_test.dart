@@ -753,7 +753,11 @@ void main() {
           'only a reviewer of the galley gives a verdict on a round',
           'only a reviewer of the galley gives a verdict on a round',
           'round 3 is still being pushed',
-          'stale: round 3 is not the newest finished round, 4; give the verdict on that',
+          // The server does not know rounds' features (DESIGN D40), so the newest of a feature
+          // that is not the galley's newest is refused, saying so.
+          'stale: round 3 is not the newest finished round, 4, and whether it is the newest of '
+              'its feature is not known (the server does not read rounds\' features when it '
+              'judges a verdict); give the verdict on round 4',
           'verdict.verdict: unknown verdict "ok"',
           startsWith('verdict.verdict: '),
           "a verdict's note is ${maxNoteLength + 1} characters, more than $maxNoteLength",

@@ -144,6 +144,7 @@ Future<int> runGalley(List<String> args, [GalleyContext? context]) async {
     ..addCommand(_Pull(c))
     ..addCommand(_TriedCommand(c))
     ..addCommand(_Status(c))
+    ..addCommand(_Verdict(c))
     ..addCommand(_Rounds(c))
     ..addCommand(_Frames(c))
     ..addCommand(_Tree(c))
@@ -824,7 +825,15 @@ final class _TriedCommand extends _GalleyCommand {
 /// there is no command to give one, since the owner's agent is not a reviewer.
 final class _Status extends _GalleyCommand {
   _Status(super.c) {
-    argParser.addFlag('json', help: 'One JSON document, for an agent.');
+    argParser
+      ..addFlag('json', help: 'One JSON document, for an agent.')
+      ..addOption(
+        'feature',
+        help:
+            'Of this feature: its newest round, and the marks raised on its rounds, whatever '
+            'round of another feature is newer.',
+        valueHelp: 'name',
+      );
   }
 
   @override
@@ -838,7 +847,7 @@ final class _Status extends _GalleyCommand {
   @override
   Future<int> run() async {
     final (galley: target, by: _) = await acting(needsBy: false);
-    final status = await galleyStatus(target);
+    final status = await galleyStatus(target, feature: _args.option('feature')?.trim());
     if (_args.flag('json')) {
       c.out.writeln(const JsonEncoder.withIndent('  ').convert(status.toJson()));
       return 0;
@@ -849,7 +858,8 @@ final class _Status extends _GalleyCommand {
       return 0;
     }
     c.out.writeln(
-      'Newest: ${_capital('$newest')}, ${status.approved ? 'approved' : 'not approved'}.',
+      '${status.feature == null ? 'Newest' : 'Newest of ${status.feature}'}: '
+      '${_capital('$newest')}, ${status.approved ? 'approved' : 'not approved'}.',
     );
     // What its feature touched (DESIGN D37), as the canvas says it. The frames themselves are
     // in --json: a round with no base is every frame, too many lines for a summary.
@@ -886,7 +896,23 @@ final class _Status extends _GalleyCommand {
         c.out.writeln('  ${_given(v)}');
       }
     }
-    c.out.writeln('${_marks(status.unresolved)} unresolved.');
+    final counts = [
+      for (final MapEntry(key: status, value: n) in status.marks.entries)
+        if (n > 0) '$n ${status.name}',
+    ];
+    c.out.writeln(
+      '${_marks(status.unresolved)} unresolved'
+      '${status.feature == null ? '' : ' of those raised on its rounds'}'
+      '${counts.isEmpty ? '' : ' (${counts.join(', ')})'}.',
+    );
+    if (status.featureUnknown.isNotEmpty) {
+      c.out.writeln(
+        '${_marks(status.featureUnknown.length)} could be of it, and no count includes them:',
+      );
+      for (final u in status.featureUnknown) {
+        c.out.writeln('  ${u.id}: ${u.why}');
+      }
+    }
     if (status.damaged.isNotEmpty) {
       c.out.writeln('${_marks(status.damaged.length)} do not read, and no count includes them:');
       for (final d in status.damaged) {
@@ -902,6 +928,58 @@ final class _Status extends _GalleyCommand {
   static String _marks(int n) => n == 1 ? '1 mark' : '$n marks';
 
   static String _capital(String s) => '${s[0].toUpperCase()}${s.substring(1)}';
+}
+
+/// `galley verdict`: a reviewer's word on a round, from the command line, as the canvas gives
+/// it, so a reviewer who is an agent, or a person at a terminal, needs no browser.
+///
+/// On the newest round, or the newest of a feature (DESIGN D40): `--feature cart` gives it on
+/// cart's newest round while a round of another feature is newer. The galley refuses any other
+/// round ([verdictRefusal]), and a refusal for a round since superseded exits as a conflict.
+final class _Verdict extends _GalleyCommand with _OfRound {
+  _Verdict(super.c) {
+    argParser
+      ..addFlag('approve', negatable: false, help: 'Approve the round.')
+      ..addFlag('ask-changes', negatable: false, help: 'Ask for changes to it.')
+      ..addOption('note', help: 'Why, in a line. Asking for changes, say which.');
+    addOfRound();
+    addBy();
+  }
+
+  @override
+  String get name => 'verdict';
+
+  @override
+  String get invocation =>
+      'galley verdict (--approve | --ask-changes) [--feature <name> | --round <n>] --by <name>';
+
+  @override
+  String get description =>
+      'Approve a round, or ask for changes to it: the newest, or the newest of a feature.';
+
+  @override
+  Future<int> run() async {
+    final kind = switch ((_args.flag('approve'), _args.flag('ask-changes'))) {
+      (true, false) => VerdictKind.approved,
+      (false, true) => VerdictKind.changesAsked,
+      (true, true) => throw UsageException('--approve or --ask-changes, not both', usage),
+      (false, false) => throw UsageException('say which: --approve or --ask-changes', usage),
+    };
+    final (galley: target, :by) = await acting();
+    final round = await ofRound(target);
+    final RoundVerdict given;
+    try {
+      given = await target.giveVerdict(round: round, kind: kind, by: by, note: note);
+    } on ArgumentError catch (e) {
+      throw UsageException('${e.message}', usage);
+    }
+    if (_args.flag('json')) {
+      write({'verdict': given.toJson()});
+    } else {
+      c.out.writeln('$given.');
+    }
+    return 0;
+  }
 }
 
 final class _AnswerCommand extends _GalleyCommand {

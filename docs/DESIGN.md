@@ -2235,7 +2235,8 @@ looked". A reviewer now says it of the whole round, and a galley adds it up.
   mean every name that happened to give a verdict, and one more name would unapprove a round
   nobody objected to. Rejected too: the newest verdict whoever gave it, which lets one
   reviewer's approval overrule another's request for changes.
-- **A verdict is given only on the newest finished round, and is not carried forward.** A round
+- **A verdict is given only on the newest finished round, and is not carried forward.** (D40
+  widens it: on the newest of the round's feature, too.) A round
   is what was rendered from one commit; approving it approves that commit's frames and nothing
   pushed since. A round pushed after a verdict has none until a reviewer gives one, and
   `newestApproved` names the last round that has one. A verdict on a round a newer one has
@@ -2891,3 +2892,44 @@ Flutter producer writes it now and a web producer can write it later.
   `source`. Rejected: filling a 0.6 round's capabilities with what the Flutter producer has
   now. Which it had depended on its version and its host, and `round.json` recorded neither.
 - **A breaking minor, 0.7 (D8)**, because the files written change. No host changes a line.
+
+## D40 · A verdict is per feature, and status reads one feature (2026-12-08)
+
+Two features reviewed in one galley stepped on each other. Push cart, then menu, and cart's
+round could no longer be approved: only the newest round of all took a verdict (D34). A gate
+that asked "is cart approved?" was answered with menu's round. An orchestrator running several
+features at once could not use verdicts at all.
+
+- **A verdict is taken on the newest finished round, or on the newest finished round of the
+  round's own feature** (`verdictRefusal`, with `featureOfRound` reading it). Round 1 of cart
+  takes one while menu's round 2 is newer; once cart's round 3 is pushed, round 1 is refused
+  as superseded, as before. A round of no feature is still only the newest of all. Rejected:
+  any round, which would approve frames a later round of the same feature already replaced.
+- **When a feature does not read, the verdict is refused, naming why.** A round whose
+  `feature.json` is damaged may be any feature's, so whether the verdict's round is still its
+  feature's newest is not known; it is refused and given on the newest of all. Rejected:
+  reading the damaged round as no feature, which would let a superseded round be approved.
+  A refusal for a round since superseded is a conflict; one for a round not finished, invalid.
+- **On a server, the verdict's row is on its own round.** It was written on the newest round's
+  id whatever round it named, which was harmless while those were always the same.
+- **`status --feature <name>`** is that feature's status: its newest round, whether it is
+  approved, its newest approved round, and the marks raised on its rounds by D33's rule.
+  A mark whose round of raising is not recorded is listed in `feature_unknown`, in no count:
+  it may be the feature's. A feature no round names is refused, as for `pull` (D35). Status,
+  with or without a feature, counts marks by state in `marks`, each state present with zero.
+- **`galley verdict (--approve | --ask-changes)`**, with `--round` or `--feature`, `--note`,
+  `--by` and `--json`, gives a verdict without the canvas: an agent's gate can now be fed and
+  read from the command line alone.
+
+Not done:
+- **The server's judge does not know features.** A hosted galley's writes are judged by the
+  server's own rules (D33), and those cannot read a round's files, so on a server a verdict on
+  an older round of its feature is refused as "not known", and given on the newest. Rejected:
+  taking the client's word for the feature, which is the one fact the judge exists not to take
+  on trust. A feature column on rounds would let the judge read it; it is a schema change, for
+  when a hosted galley needs it.
+- **The canvas gives a verdict on the newest round only.** A reviewer of an older feature's
+  round uses `galley verdict --feature`.
+- **Who may give a verdict is not checked locally.** On this machine any `--by` is a reviewer
+  (D36), so an agent can approve a round. Whether agents should is the galley owner's call,
+  not the format's; it is not refused here.

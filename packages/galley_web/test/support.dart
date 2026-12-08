@@ -353,7 +353,9 @@ final class FakeGalley implements Galley {
     if (refuseVerdict case final r?) throw r;
     final verdict = RoundVerdict(round: round, kind: kind, by: by, at: now, note: note);
     // As every galley refuses one: on the newest finished round only.
-    if (verdictRefusal(verdict, newest: roundsList.lastOrNull) case final why?) {
+    // As a server judges it: no round's feature known (DESIGN D40).
+    final unknown = Unrecorded<FeatureOfRound>('not read here');
+    if (verdictRefusal(verdict, newest: roundsList.lastOrNull, feature: unknown) case final why?) {
       throw Refused.invalid(why);
     }
     verdictsGiven.add(verdict);

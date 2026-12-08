@@ -599,14 +599,17 @@ void main() {
     await at(raeAt).giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Rae');
     await at(DateTime.utc(2026, 11, 27, 0, 3))
         .record('m2', (at) => Withdrawn('a duplicate', by: 'Rae', at: at));
-    await galley(['pack']);
+    // Of the same feature: round 1 is then the newest of neither the galley nor its feature
+    // (DESIGN D40).
+    await galley(['pack', '--feature', 'checkout-v2']);
     await expectLater(
       at(cyAt).giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Cy'),
       throwsA(
         isA<Refused>().having(
           (e) => e.message,
           'message',
-          'round 1 is not the newest finished round, 2; give the verdict on that',
+          'round 1 is not the newest finished round, 2, nor the newest of its feature '
+              '"checkout-v2", 2; give the verdict on one of those',
         ),
       ),
     );
@@ -618,7 +621,11 @@ void main() {
     );
     expect(await galley(['status']), 0, reason: '$err');
     expect('$out'.split('\n'), [
-      'Newest: Round 2 (commit not known), not approved.',
+      'Newest: Round 2 (commit not known, checkout-v2), not approved.',
+      '  What checkout-v2 touched: Compared with no round (every round before round 2 was pushed '
+          'for checkout-v2), so every frame is new to it: 0 changed · 2 new · 0 gone · 0 not '
+          'compared · 0 the same.',
+      '  --json lists the 2 frames it touched.',
       '  Cy asked for changes on round 2: the buy button is clipped  (1 mark unresolved then)',
       '  Who else reviews it is not known: a galley on this machine has no members, and a '
           'reviewer is whatever name they typed.',
@@ -626,7 +633,7 @@ void main() {
       'Each reviewer\'s newest verdict:',
       '  Cy asked for changes on round 2: the buy button is clipped  (1 mark unresolved then)',
       '  Rae approved round 1  (2 marks unresolved then)',
-      '1 mark unresolved.',
+      '1 mark unresolved (1 open, 1 withdrawn).',
       '',
     ]);
     expect(await galley(['status', '--json']), 0, reason: '$err');
@@ -634,8 +641,8 @@ void main() {
     expect(json['newest'], {
       'round': 2,
       'commit': {'unknown': 'a fixture'},
+      'feature': {'name': 'checkout-v2'},
     });
-    expect(json['newest_feature'], isNull, reason: 'round 2 names no feature');
     expect(json['approved'], false);
     expect(json['every_reviewer'], {'unknown': LocalGalley.noReviewers});
     expect((json['newest_approved'] as JsonMap)['feature'], {'name': 'checkout-v2'});
@@ -659,6 +666,73 @@ void main() {
     expect(json['unresolved'], 1);
     // Kept in the order given, the refused one not among them.
     expect([for (final v in store().verdicts()) v.by], ['Rae', 'Cy']);
+  });
+
+  test('verdict is given from the command line, on the newest round of a feature while '
+      'another\'s is newer, and status --feature reads it (DESIGN D40)', () async {
+    // cart on rounds 1 and 3, menu on 2; a mark raised on each of 1 and 2.
+    await galley(['pack', '--feature', 'cart']);
+    await galley(['mark', '--frame', '$_home', '--node', '0', '--note', 'tight', '--by', 'Rae']);
+    await galley(['pack', '--feature', 'menu']);
+    await galley(['mark', '--frame', '$_menu', '--node', '0', '--note', 'grey', '--by', 'Rae']);
+    await galley(['pack', '--feature', 'cart']);
+
+    expect(await galley(['verdict', '--by', 'Rae']), 64);
+    expect('$err', contains('say which: --approve or --ask-changes'));
+    expect(await galley(['verdict', '--approve', '--ask-changes', '--by', 'Rae']), 64);
+    expect('$err', contains('--approve or --ask-changes, not both'));
+    expect(await galley(['verdict', '--approve', '--round', '1', '--by', 'Rae']), isNot(0));
+    expect(
+      '$err',
+      contains(
+        'round 1 is not the newest finished round, 3, nor the newest of its feature "cart", 3',
+      ),
+    );
+    expect(store().verdicts(), isEmpty, reason: 'nothing refused is kept');
+
+    // Menu's newest, round 2, while cart's round 3 is newer; then the newest, by default.
+    expect(
+      await galley(['verdict', '--approve', '--feature', 'menu', '--note', 'ok', '--by', 'Rae']),
+      0,
+      reason: '$err',
+    );
+    expect('$out', 'Rae approved round 2: ok.\n');
+    expect(await galley(['verdict', '--ask-changes', '--by', 'Cy', '--json']), 0, reason: '$err');
+    final given = (jsonDecode('$out') as JsonMap)['verdict'] as JsonMap;
+    expect((given['round'], given['verdict'], given['by']), (3, 'changes_asked', 'Cy'));
+    expect([for (final v in store().verdicts()) (v.round, v.by)], [(2, 'Rae'), (3, 'Cy')]);
+
+    expect(await galley(['status', '--feature', 'menu']), 0, reason: '$err');
+    expect('$out'.split('\n').first, 'Newest of menu: Round 2 (commit not known, menu), approved.');
+    expect('$out', contains('1 mark unresolved of those raised on its rounds (1 open).'));
+    expect(await galley(['status', '--feature', 'cart', '--json']), 0, reason: '$err');
+    final cart = jsonDecode('$out') as JsonMap;
+    expect(
+      (cart['feature'], (cart['newest'] as JsonMap)['round'], cart['approved'], cart['unresolved']),
+      ('cart', 3, false, 1),
+    );
+    expect(cart['feature_unknown'], isEmpty);
+    expect(await galley(['status', '--json']), 0, reason: '$err');
+    final whole = jsonDecode('$out') as JsonMap;
+    expect(
+      ((whole['newest'] as JsonMap)['round'], whole['approved'], whole['unresolved']),
+      (3, false, 2),
+    );
+    expect(await galley(['status', '--feature', 'checkout']), isNot(0));
+    expect('$err', contains('no round names the feature "checkout"'));
+
+    // A mark file written by hand is placed by no round: it may be menu's, and is named apart.
+    File('${store().path}/marks/m9.json')
+        .writeAsStringSync(jsonEncode(store().mark('m2')!.toJson()..['id'] = 'm9'));
+    expect(await galley(['status', '--feature', 'menu']), 0, reason: '$err');
+    expect(
+      '$out',
+      endsWith(
+        '1 mark unresolved of those raised on its rounds (1 open).\n'
+        '1 mark could be of it, and no count includes them:\n'
+        '  m9: the round it was raised on is not recorded\n',
+      ),
+    );
   });
 
   test('status says what the newest round\'s feature touched, against which round, and an '

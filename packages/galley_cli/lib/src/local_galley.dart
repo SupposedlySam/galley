@@ -174,9 +174,10 @@ final class LocalGalley implements Galley {
   @override
   Future<List<Tried>> tries() async => directory.tries();
 
-  /// Refused as [verdictRefusal] says: as a conflict when a newer round has been pushed since
-  /// the reviewer read theirs, which reading again mends, as the server answers it. The verdict
-  /// is appended to those kept, with this galley's time.
+  /// Refused as [verdictRefusal] says, with the rounds' features read here ([featureOfRound]):
+  /// as a conflict when a newer round has been pushed since the reviewer read theirs, which
+  /// reading again mends, as the server answers it. The verdict is appended to those kept, with
+  /// this galley's time.
   @override
   Future<RoundVerdict> giveVerdict({
     required int round,
@@ -191,8 +192,10 @@ final class LocalGalley implements Galley {
       throw Refused.invalid('a verdict ${e.message}');
     }
     return directory.locked(() async {
-      final newest = directory.rounds().lastOrNull;
-      if (verdictRefusal(verdict, newest: newest) case final why?) {
+      final finished = directory.rounds();
+      final newest = finished.lastOrNull;
+      final of = await featureOfRound(round, finished, feature);
+      if (verdictRefusal(verdict, newest: newest, feature: of) case final why?) {
         throw round < (newest ?? 0) ? Refused.conflict(why) : Refused.invalid(why);
       }
       directory.saveVerdicts([...directory.verdicts(), verdict]);

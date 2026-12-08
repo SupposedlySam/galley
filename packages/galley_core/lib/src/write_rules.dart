@@ -1,7 +1,10 @@
 import 'dart:convert';
 
+import 'feature.dart';
 import 'frame_key.dart';
 import 'mark.dart';
+import 'provenance.dart';
+import 'refused.dart';
 import 'tried.dart';
 import 'verdict.dart';
 
@@ -47,20 +50,92 @@ String? repinRefusal(Repinned repin, {required int? newest, required Iterable<Fr
   return null;
 }
 
+/// What [verdictRefusal] knows of the feature a verdict's round was pushed for (DESIGN D40):
+/// its [name], and the newest finished round pushed for it, [newest]; or that it names none.
+final class FeatureOfRound {
+  /// The round was pushed for feature [name], and [newest] is the newest finished round that
+  /// was.
+  const FeatureOfRound(String this.name, int this.newest);
+
+  /// The round names no feature, or is not a finished round.
+  const FeatureOfRound.none() : name = null, newest = null;
+
+  /// The feature's name, or null when the round names none.
+  final String? name;
+
+  /// The newest finished round pushed for [name], or null when [name] is.
+  final int? newest;
+}
+
 /// Why [verdict] is refused in a galley whose newest finished round is [newest], or null: it is
-/// on that round, and its note is within [maxNoteLength] (DESIGN D34).
+/// on that round or on the newest round of its own feature ([feature]), and its note is within
+/// [maxNoteLength] (DESIGN D34, D40).
 ///
 /// Only the newest round: a verdict says whether what is there now is good to ship, and a
 /// reviewer who approves round 3 after round 4 was pushed approved what they were shown, not
-/// what is there now. The refusal names the newest round, so the canvas can say to reload. Here,
-/// in the core, as [repinRefusal] is: a local galley and a server must refuse the same verdicts.
-String? verdictRefusal(RoundVerdict verdict, {required int? newest}) {
+/// what is there now. Or the newest of its feature: where features are built side by side, a
+/// round of one feature does not replace a round of another, so pushing feature B's round does
+/// not make feature A's stale. Rejected: any round, which would let a reviewer approve a build
+/// of a feature that has since been pushed again. A round of no feature, and one whose feature
+/// is not known, keep the newest-round rule, and the refusal says which. The refusal names the
+/// round to give it on, so the canvas can say to reload. Here, in the core, as [repinRefusal]
+/// is: a local galley and a server must refuse the same verdicts.
+String? verdictRefusal(
+  RoundVerdict verdict, {
+  required int? newest,
+  required Recorded<FeatureOfRound> feature,
+}) {
   if (newest == null) return 'the galley has no finished round to give a verdict on';
-  if (verdict.round != newest) {
-    return 'round ${verdict.round} is not the newest finished round, $newest; '
-        'give the verdict on that';
+  final n = verdict.round;
+  if (n == newest) return _tooLong('a verdict', verdict.note);
+  final notNewest = 'round $n is not the newest finished round, $newest';
+  return switch (feature) {
+    Known(value: FeatureOfRound(name: _?, newest: final m?)) when m == n => _tooLong(
+      'a verdict',
+      verdict.note,
+    ),
+    Known(value: FeatureOfRound(name: final name?, newest: final m?)) =>
+      '$notNewest, nor the newest of its feature "$name", $m; give the verdict on one of those',
+    Known() => '$notNewest, and names no feature; give the verdict on that',
+    Unrecorded(:final reason) =>
+      '$notNewest, and whether it is the newest of its feature is not known ($reason); give the '
+          'verdict on round $newest',
+  };
+}
+
+/// What [verdictRefusal] needs to know of round [n]'s feature, read by [featureOf] in a galley
+/// whose finished rounds are [finished].
+///
+/// The round's feature, and that of each finished round after it until one names the same
+/// feature: the newest of a feature is the one no later round names it again. A feature that
+/// does not read, a [FormatException] or a [Refused] as damaged, is unknown, never none: a round of no feature keeps the stricter rule, but a
+/// later round that might be of the same feature could make a verdict stale, and saying none
+/// would allow it. A round that is not finished names none here, and is refused as not the
+/// newest.
+Future<Recorded<FeatureOfRound>> featureOfRound(
+  int n,
+  Iterable<int> finished,
+  Future<RoundFeature?> Function(int n) featureOf,
+) async {
+  final rounds = finished.toSet();
+  if (!rounds.contains(n)) return const Known(FeatureOfRound.none());
+  var reading = n;
+  try {
+    final name = (await featureOf(n))?.name;
+    if (name == null) return const Known(FeatureOfRound.none());
+    for (final later in rounds.where((r) => r > n).toList()..sort((a, b) => b.compareTo(a))) {
+      reading = later;
+      if ((await featureOf(later))?.name == name) return Known(FeatureOfRound(name, later));
+    }
+    return Known(FeatureOfRound(name, n));
+  } on FormatException catch (e) {
+    return Unrecorded('round $reading\'s feature does not read: ${e.message}');
+  } on Refused catch (e) {
+    // A galley says a file that does not read as damage (`Galley.feature`). Any other refusal,
+    // a server that cannot be reached, is not about the rounds, and is passed on.
+    if (e.kind != RefusalKind.damaged) rethrow;
+    return Unrecorded('round $reading\'s feature does not read: ${e.message}');
   }
-  return _tooLong('a verdict', verdict.note);
 }
 
 String? _tooLong(String what, String? note) => switch (note?.runes.length) {

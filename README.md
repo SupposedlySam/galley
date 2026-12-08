@@ -128,6 +128,8 @@ dart run galley_cli:galley image --frame '<key>'   # the frame's PNG, as a path 
 dart run galley_cli:galley answer <mark> fixed --commit <sha> --by me
 dart run galley_cli:galley verify <mark> --by me   # or: reopen <mark> --note '...' --by me
 dart run galley_cli:galley withdraw <mark> --note 'a duplicate of m3' --by me   # yours only
+dart run galley_cli:galley verdict --approve --feature cart --by me   # or --ask-changes --note '...'
+dart run galley_cli:galley status --feature cart --json   # is cart's newest round approved?
 ```
 
 `pack` runs `flutter test test/galley_test.dart` (`--test` to change it) and prints how many
@@ -183,7 +185,10 @@ says whether the round shown is approved, and a reviewer approves it or asks for
 a round is approved when someone approves it and nobody asks for changes, and `galley status`
 (`--json` for an agent) says which round is approved and what each reviewer last said
 (DESIGN D34), on a server names each reviewer who has not yet given a verdict on the newest
-round (DESIGN D36), and says what the newest round's feature touched (D37).
+round (DESIGN D36), and says what the newest round's feature touched (D37). A verdict is
+taken on the newest round, or on the newest round of its feature while another feature's is
+newer: `galley verdict --approve --feature cart` gives one without the canvas, and
+`galley status --feature cart` is cart's status alone, its marks counted by state (D40).
 
 Each frame's caption has a play button, and `P` opens the frame in view: the **preview**, where
 the round is clicked through as the app. A tap goes where it went when the round was rendered.

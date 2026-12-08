@@ -6,6 +6,9 @@ patch (DESIGN D8).
 
 ## Unreleased
 
+- Fixed: a verdict's row is written on the round it names, not on the newest round.
+- Changed: the server's judge refuses a verdict on any round but the newest, saying whether it
+  is its feature's newest is not known there (DESIGN D40).
 - Added: `ServerGalley.fileBytes(n, path)`, a round's file with its SHA-256, checked and kept in
   the cache, without reading the round whole first.
 

@@ -259,10 +259,19 @@ Verdict _roundVerdict(RoundVerdictWrite w) {
     at: DateTime.now().toUtc().toIso8601String(),
     context: 'verdict',
   );
-  final refusal = verdictRefusal(verdict, newest: newest);
+  final refusal = verdictRefusal(verdict, newest: newest, feature: _featureUnknown);
   if (refusal != null && newest != null && n < newest) return Stale(refusal);
   return _unless(refusal);
 }
+
+/// What the judge knows of a verdict's round's feature: nothing. A feature is the round's
+/// `feature.json`, a file the front door keeps by its hash, which the judge never reads (D33
+/// rejected a feature kept in the round's row). So a verdict on the newest round of a feature
+/// that is not the galley's newest is refused here, and says why (DESIGN D40). Rejected: taking
+/// the client's word for the feature, which a reviewer's own client would be giving.
+final _featureUnknown = Unrecorded<FeatureOfRound>(
+  'the server does not read rounds\' features when it judges a verdict',
+);
 
 /// What two aliases share when a reader would take them for one: case and runs of spaces
 /// are ignored, so "Sam  Lee" and "sam lee" are one person, and `Withdrawn` compares `by`.

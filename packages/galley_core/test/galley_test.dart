@@ -760,6 +760,96 @@ void main() {
       });
     });
 
+    test('of a feature, is its newest round\'s, with its marks counted by status, and refused '
+        'for a feature no round names (DESIGN D40)', () async {
+      final g = MemoryGalley(
+        [...population(), placed(2, verified, raisedIn: 1)],
+        features: {1: RoundFeature('cart'), 2: RoundFeature('menu')},
+        given: [
+          said('ana', 1, VerdictKind.approved, 28),
+          said('ben', 2, VerdictKind.changesAsked, 30),
+        ],
+      );
+      Map<String, int> counts(int open, int answered, int verified) => {
+        'open': open,
+        'answered': answered,
+        'verified': verified,
+        'reopened': 0,
+        'withdrawn': 0,
+      };
+      const why = 'the round it was raised on is not recorded';
+
+      // Round 2, of menu, is newer, and does not make cart's approval stale.
+      final cart = (await galleyStatus(g, feature: 'cart')).toJson();
+      expect(cart['feature'], 'cart');
+      expect((cart['newest']! as Map)['round'], 1);
+      expect(cart['approved'], true);
+      expect([for (final v in cart['on_newest']! as List) (v as Map)['by']], ['ana']);
+      expect((cart['newest_approved']! as Map)['round'], 1);
+      // m1, m4 and m5 were raised on round 1; m3 on a round not recorded, listed apart.
+      expect(cart['marks'], counts(2, 0, 1));
+      expect(cart['unresolved'], 2);
+      expect(cart['feature_unknown'], [
+        {'id': 'm3', 'why': why},
+      ]);
+
+      final menu = (await galleyStatus(g, feature: 'menu')).toJson();
+      expect((menu['newest']! as Map)['round'], 2);
+      expect(menu['approved'], false);
+      expect(menu['newest_approved'], isNull, reason: 'round 1 is approved, but is cart\'s');
+      expect(menu['marks'], counts(0, 1, 0));
+      expect(menu['unresolved'], 1, reason: 'answered, and not yet verified');
+
+      // The galley's own: every mark that reads, and no feature's keys.
+      final whole = (await galleyStatus(g)).toJson();
+      expect(whole['marks'], counts(3, 1, 1));
+      expect(whole['unresolved'], 4);
+      expect(whole.containsKey('feature'), false);
+      expect(whole.containsKey('feature_unknown'), false);
+
+      await expectLater(
+        galleyStatus(g, feature: 'checkout'),
+        throwsA(
+          isA<Refused>()
+              .having((r) => r.kind, 'kind', RefusalKind.missing)
+              .having(
+                (r) => r.message,
+                'message',
+                'no round names the feature "checkout"; rounds name cart, menu',
+              ),
+        ),
+      );
+    });
+
+    test('of a feature, names its newest approved round, not an older one of it nor a newer one '
+        'of another (DESIGN D40)', () async {
+      final g = MemoryGalley(
+        population(),
+        numbers: const [1, 2, 3, 4, 5],
+        features: {
+          1: RoundFeature('cart'),
+          2: RoundFeature('menu'),
+          3: RoundFeature('cart'),
+          4: RoundFeature('menu'),
+          5: RoundFeature('cart'),
+        },
+        given: [
+          for (final n in [1, 2, 3, 4]) said('ana', n, VerdictKind.approved, 20 + n),
+          said('ana', 5, VerdictKind.changesAsked, 26),
+        ],
+      );
+      final cart = (await galleyStatus(g, feature: 'cart')).toJson();
+      expect((cart['newest']! as Map)['round'], 5);
+      expect(cart['approved'], false);
+      expect((cart['newest_approved']! as Map)['round'], 3);
+      final menu = (await galleyStatus(g, feature: 'menu')).toJson();
+      expect((menu['newest_approved']! as Map)['round'], 4);
+      expect((menu['newest']! as Map)['round'], 4);
+      expect(menu['approved'], true);
+      // The control: the galley's own newest approved is menu's, round 4.
+      expect(((await galleyStatus(g)).toJson()['newest_approved']! as Map)['round'], 4);
+    });
+
     test('says why it does not know the reviewers, and lists none as known', () async {
       final g = MemoryGalley(
         population(),

@@ -60,18 +60,148 @@ void main() {
       );
     });
 
-    test('is refused on any round but the newest, and with a note too long', () {
+    test('is refused on any round but the newest or its feature\'s newest, and with a note '
+        'too long', () {
       final long = 'x' * (maxNoteLength + 1);
-      // The population: each way a verdict is refused, and one that is not.
-      expect(verdictRefusal(said('ana', 1, approved, 0), newest: null), contains('no finished'));
+      const none = Known(FeatureOfRound.none());
+      Known<FeatureOfRound> of(String name, int newest) => Known(FeatureOfRound(name, newest));
+      final unknown = Unrecorded<FeatureOfRound>('feature.json does not read');
+      // The population: each way a verdict is refused, and each way it is taken.
+      final cases = <String, (RoundVerdict, int?, Recorded<FeatureOfRound>, Object?)>{
+        'no round': (said('ana', 1, approved, 0), null, none, contains('no finished')),
+        'the newest': (said('ana', 3, approved, 0), 3, none, null),
+        'the newest, of a feature with a newer round': (
+          // The galley's newest is always given on, whatever its feature says.
+          said('ana', 3, approved, 0), 3, of('cart', 4), null,
+        ),
+        'an older round of no feature': (
+          said('ana', 2, approved, 0),
+          3,
+          none,
+          'round 2 is not the newest finished round, 3, and names no feature; give the '
+              'verdict on that',
+        ),
+        'the newest of its feature': (said('ana', 2, approved, 0), 3, of('cart', 2), null),
+        'an older round of its feature': (
+          said('ana', 1, approved, 0),
+          3,
+          of('cart', 2),
+          'round 1 is not the newest finished round, 3, nor the newest of its feature "cart", '
+              '2; give the verdict on one of those',
+        ),
+        'a round whose feature is not known': (
+          said('ana', 2, approved, 0),
+          3,
+          unknown,
+          'round 2 is not the newest finished round, 3, and whether it is the newest of its '
+              'feature is not known (feature.json does not read); give the verdict on round 3',
+        ),
+        'the newest, with a note too long': (
+          said('ana', 3, changes, 0, note: long),
+          3,
+          none,
+          contains('4001'),
+        ),
+        'its feature\'s newest, with a note too long': (
+          said('ana', 2, changes, 0, note: long),
+          3,
+          of('cart', 2),
+          contains('4001'),
+        ),
+        'a note as long as may be': (
+          said('ana', 3, changes, 0, note: 'x' * maxNoteLength),
+          3,
+          none,
+          null,
+        ),
+      };
+      for (final MapEntry(key: name, value: (verdict, newest, feature, expected))
+          in cases.entries) {
+        expect(
+          verdictRefusal(verdict, newest: newest, feature: feature),
+          expected,
+          reason: name,
+        );
+      }
+    });
+
+    test('its round\'s feature is read from the rounds after it, and one that does not read is '
+        'not known', () async {
+      // Rounds 1, 3 and 6 are of cart, 2 and 5 of menu, 4 of none; 7 is not finished.
+      final named = {1: 'cart', 2: 'menu', 3: 'cart', 5: 'menu', 6: 'cart', 7: 'cart'};
+      final read = <int>[];
+      Future<RoundFeature?> featureOf(int n) async {
+        read.add(n);
+        return switch (named[n]) {
+          null => null,
+          final name => RoundFeature(name),
+        };
+      }
+
+      const finished = [1, 2, 3, 4, 5, 6];
+      Future<(String?, int?)> of(int n, [List<int> rounds = finished]) async =>
+          switch (await featureOfRound(n, rounds, featureOf)) {
+            Known(:final value) => (value.name, value.newest),
+            Unrecorded(:final reason) => throw StateError(reason),
+          };
+      // The population: each finished round, and one that is not.
       expect(
-        verdictRefusal(said('ana', 2, approved, 0), newest: 3),
-        'round 2 is not the newest finished round, 3; give the verdict on that',
+        [
+          for (final n in [1, 2, 3, 4, 5, 6, 7]) await of(n),
+        ],
+        [
+          ('cart', 6),
+          ('menu', 5),
+          ('cart', 6),
+          (null, null),
+          ('menu', 5),
+          ('cart', 6),
+          (null, null),
+        ],
       );
-      expect(verdictRefusal(said('ana', 3, changes, 0, note: long), newest: 3), contains('4001'));
+      read.clear();
+      await of(7);
+      expect(read, isEmpty, reason: 'a round not finished is not read');
+      expect(await of(1, [1, 2, 3, 4]), ('cart', 3), reason: 'nor taken for the newest');
+
+      Future<RoundFeature?> unread(int n) async =>
+          n == 5 ? throw const FormatException('feature.json: not an object') : featureOf(n);
       expect(
-        verdictRefusal(said('ana', 3, changes, 0, note: 'x' * maxNoteLength), newest: 3),
-        null,
+        await featureOfRound(3, [1, 2, 3, 4, 5], unread),
+        isA<Unrecorded<FeatureOfRound>>().having(
+          (u) => u.reason,
+          'reason',
+          'round 5\'s feature does not read: feature.json: not an object',
+        ),
+        reason: 'a round after it that might be of cart is not taken for another feature',
+      );
+      Future<RoundFeature?> damaged(int n) async =>
+          n == 5 ? throw const Refused.damaged('round 5: feature.json: not JSON') : featureOf(n);
+      expect(
+        await featureOfRound(3, [1, 2, 3, 4, 5], damaged),
+        isA<Unrecorded<FeatureOfRound>>().having(
+          (u) => u.reason,
+          'reason',
+          'round 5\'s feature does not read: round 5: feature.json: not JSON',
+        ),
+        reason: 'as a galley says a file that does not read',
+      );
+      Future<RoundFeature?> away(int n) async =>
+          n == 5 ? throw const Refused.environment('the server did not answer') : featureOf(n);
+      await expectLater(
+        featureOfRound(3, [1, 2, 3, 4, 5], away),
+        throwsA(isA<Refused>().having((r) => r.kind, 'kind', RefusalKind.environment)),
+        reason: 'a refusal not about the rounds is passed on',
+      );
+      expect(
+        await featureOfRound(3, finished, unread),
+        isA<Known<FeatureOfRound>>().having((k) => k.value.newest, 'newest', 6),
+        reason: 'one below a newer round of cart need not be read',
+      );
+      expect(
+        await featureOfRound(6, finished, unread),
+        isA<Known<FeatureOfRound>>().having((k) => k.value.newest, 'newest', 6),
+        reason: 'a round before it is not read',
       );
     });
   });

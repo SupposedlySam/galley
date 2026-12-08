@@ -734,12 +734,14 @@ void main() {
       await refused(
         reviewer,
         RefusalKind.conflict,
-        'round 1 is not the newest finished round, 2; give the verdict on that',
+        'round 1 is not the newest finished round, 2, and names no feature; give the verdict on '
+        'that',
       );
       await refused(
         reviewer,
         RefusalKind.invalid,
-        'round 3 is not the newest finished round, 2; give the verdict on that',
+        'round 3 is not the newest finished round, 2, and names no feature; give the verdict on '
+        'that',
         round: 3,
       );
       await expectLater(
@@ -751,6 +753,32 @@ void main() {
       // The control: the same verdict, on the newest round, is kept.
       await reviewer.giveVerdict(round: 2, kind: VerdictKind.approved, by: 'Rae');
       expect(server.verdicts, hasLength(1));
+    });
+
+    test('on the newest round of its feature, is sent on that round, as the server judges it '
+        '(DESIGN D40)', () async {
+      List<int> named(String name) => utf8.encode(jsonEncode(RoundFeature(name).toJson()));
+      server
+        ..round(g, 1, {...roundFiles(), 'feature.json': named('cart')}, frames: [home])
+        ..round(g, 2, {...roundFiles(), 'feature.json': named('menu')}, frames: [home])
+        ..round(g, 3, {...roundFiles(), 'feature.json': named('menu')}, frames: [home]);
+      final reviewer = as(rae);
+      await expectLater(
+        reviewer.giveVerdict(round: 2, kind: VerdictKind.approved, by: 'Rae'),
+        throwsA(
+          isA<Refused>()
+              .having((r) => r.kind, 'kind', RefusalKind.conflict)
+              .having((r) => r.message, 'message', contains('nor the newest of its feature')),
+        ),
+      );
+      expect(server.verdicts, isEmpty);
+      // This memory server keeps what it is sent unjudged: a served galley's judge refuses
+      // this one too, as it knows no round's feature (judge_test.dart).
+      final given = await reviewer.giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Rae');
+      expect(given.round, 1);
+      final roundOne = server.rounds.singleWhere((r) => r.galley == g && r.number == 1);
+      expect(server.verdicts.single['round'], roundOne.id, reason: 'not the newest round\'s');
+      expect((await reviewer.verdicts()).single.round, 1);
     });
 
     test('a row that does not read is refused as damage, naming it, never left out', () async {

@@ -6,6 +6,12 @@ patch (DESIGN D8).
 
 ## Unreleased
 
+- Added: a verdict is taken on the newest round of its own feature as well as on the newest
+  round of all (DESIGN D40). `verdictRefusal` takes `feature:` (`Recorded<FeatureOfRound>`), and
+  `featureOfRound` reads it; a feature that does not read refuses the verdict, naming why.
+- Added: `galleyStatus(galley, feature:)` is one feature's status: its newest round, approval,
+  newest approved round, and the marks raised on its rounds, with those whose round is not
+  recorded in `featureUnknown`. Every status has `marks`, a count for each state.
 - Breaking: `round.json` is format 1 (DESIGN D39). `RoundProvenance` has `format`, `producer`
   (`Producer`: name, version, runtime, settle), `capabilities` (from `Capability.registry`;
   `motion` is reserved and refused) and `hotspotId` (`HotspotIdRung`) in place of `flutter`.
