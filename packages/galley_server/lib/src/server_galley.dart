@@ -136,6 +136,25 @@ final class ServerGalley implements Galley {
     return store.fileAt(listed.sha256);
   }
 
+  /// The file at [path] in round [n]: its SHA-256, as the round's manifest lists it, and its
+  /// bytes, checked against it and kept in [cache] as every file read is.
+  ///
+  /// For a command that hands an agent a file to open: [file]'s URL needs the user's token,
+  /// which an agent reading an image does not send. Unlike [file], it reads the round's row
+  /// itself, so the round need not have been read whole first.
+  Future<({String sha256, Uint8List bytes})> fileBytes(int n, String path) async {
+    final round = await _round(n);
+    final listed = round.manifest.where((f) => f.path == path).firstOrNull;
+    if (listed == null) throw Refused.missing('round $n has no file $path');
+    final bytes = await _bytes(
+      listed.sha256,
+      (actual) =>
+          'round $n\'s $path is not the file its manifest lists: its SHA-256 is $actual, and the '
+          'manifest says ${listed.sha256}',
+    );
+    return (sha256: listed.sha256, bytes: bytes);
+  }
+
   @override
   Future<GalleyMarks> marks() async {
     final (:marks, :damaged, rounds: finished) = await _everything();

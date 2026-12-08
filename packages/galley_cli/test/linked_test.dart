@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:galley_cli/galley_cli.dart';
 import 'package:galley_cli/src/linked.dart' show SessionStore;
 import 'package:galley_core/galley_core.dart';
@@ -323,6 +324,47 @@ void main() {
     expect(await owner.run(['status']), 0, reason: '${owner.err}');
     expect('${owner.out}', said);
     expect(server.reads, isEmpty, reason: 'every file came from the cache');
+  });
+
+  test('an image is fetched into the user\'s cache and named by its path there, for pull, '
+      'tree and image; frames says why it names none', () async {
+    server.user('cli-owner@example.com');
+    final owner = machine('owner', renderer: _Rendering());
+    expect(await owner.run(['login', url, '--email', 'cli-owner@example.com']), 0);
+    expect(await owner.run(['link', url, '--create', 'CLI', '--alias', 'Ann']), 0);
+    expect(await owner.run(['push']), 0, reason: '${owner.err}');
+    expect(await owner.run(['mark', '--frame', '$drawn', '--node', '0.0', '--note', 'x']), 0);
+
+    // Listing names no image: on a server that would be a fetch for every frame.
+    expect(await owner.run(['frames', '--json']), 0, reason: '${owner.err}');
+    final frames = jsonDecode('${owner.out}') as Map;
+    expect(frames['images'], contains('galley image --round 1 --frame <key>'));
+    expect(
+      [
+        for (final f in (frames['frames'] as List).cast<Map<String, Object?>>())
+          f.containsKey('image'),
+      ],
+      [false, false],
+    );
+    expect(Directory('${owner.app}/cache/images').existsSync(), isFalse, reason: 'none fetched');
+
+    // The bytes the round sent, named by the hash the server keeps them under.
+    final sha = '${crypto.sha256.convert(png)}';
+    final kept = '${owner.app}/cache/images/$sha.png';
+    expect(await owner.run(['image', '--frame', '$drawn']), 0, reason: '${owner.err}');
+    expect('${owner.out}', '$kept\n');
+    expect(File(kept).readAsBytesSync(), png);
+    if (!Platform.isWindows) {
+      expect(Directory('${owner.app}/cache/images').statSync().modeString(), 'rwx------');
+    }
+
+    expect(await owner.run(['tree', '--frame', '$drawn', '--json']), 0, reason: '${owner.err}');
+    expect((jsonDecode('${owner.out}') as Map)['image'], kept);
+    expect(await owner.run(['pull', '--json']), 0, reason: '${owner.err}');
+    final item = ((jsonDecode('${owner.out}') as Map)['items'] as List).single as Map;
+    expect(item['image'], kept);
+    // Every image named is a file in the cache, and nothing else is there.
+    expect([for (final f in Directory('${owner.app}/cache/images').listSync()) f.path], [kept]);
   });
 
   test('pull lists a mark that does not read, with why, and push refuses until it is '

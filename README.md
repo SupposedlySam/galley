@@ -121,6 +121,10 @@ dart run galley_cli:galley pack                    # renders round n+1, carries 
 dart run galley_cli:galley mark --frame '<key>' --node 0.2 --note 'too tight' --by me
 dart run galley_cli:galley pull --json             # open marks, where each is now, with its PNG
 dart run galley_cli:galley tried                   # where reviewers tapped and the preview could not go
+dart run galley_cli:galley rounds --json           # every round, its feature, whether it is approved
+dart run galley_cli:galley frames --json           # a round's frames, each with its PNG and record
+dart run galley_cli:galley tree --frame '<key>' --at 120,40 --json   # the widgets under a point
+dart run galley_cli:galley image --frame '<key>'   # the frame's PNG, as a path to open
 dart run galley_cli:galley answer <mark> fixed --commit <sha> --by me
 dart run galley_cli:galley verify <mark> --by me   # or: reopen <mark> --note '...' --by me
 dart run galley_cli:galley withdraw <mark> --note 'a duplicate of m3' --by me   # yours only
@@ -142,6 +146,20 @@ round was pushed for (D35). `push` takes the same options. Reviewers will mark o
 app's owner and for tests. A mark is never deleted: whoever raised one takes it back with
 `withdraw`, and it is kept, with its history, waiting on no one. Do not delete files under
 `.galley/`; a galley that does not hold together is refused, naming the file.
+
+An agent can review without the canvas. `rounds`, `frames`, `tree` and `image` list what a
+galley holds, and `--round <n>` or `--feature <name>` (its newest round) picks the round; the
+newest is the default. `frames` lists a round's frames with each one's status, image and
+record. `tree --frame <key>` lists the frame's widgets by the index path `mark --node` takes,
+and `--at x,y` lists only those under a point, deepest first. Rects are in logical pixels, and
+`pixel_ratio` says how many of the image's pixels make one. So a point found in the image is
+divided by it before it is given to `--at`. `image` prints the frame's PNG as a path. On a
+linked galley, it is fetched into the cache (`images/<sha256>.png`) first, as are the images
+`tree` and `pull` name, since a server's URL needs the user's token. `frames` on a linked
+galley names no images, and says why: it would fetch every frame's. `mark`, `answer`,
+`verify`, `reopen` and `withdraw` take `--json` too, and print the mark as it is after the
+write, as `pull --json` prints it; `mark --json` adds the round it was raised in and the
+widget it was pinned to.
 
 Commands may run at once against one galley, from several processes and from beside `galley
 serve`: several agents, each in its own git worktree, can share the main checkout's galley with

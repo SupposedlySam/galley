@@ -25,6 +25,18 @@ patch (DESIGN D8).
   Writes now hold `.galley/.lock`, and `pack` holds `.galley/.pack.lock` until its marks are
   carried. A second `pack` waits, and a mark raised during a carry waits for it. So agents in
   several worktrees can share one galley with `--galley`.
+- Added: `galley rounds`, `galley frames`, `galley tree` and `galley image`, each with `--json`
+  (except `image`, which prints a path), for an agent reviewing without the canvas. `frames`
+  and `tree` take `--round <n>` or `--feature <name>` (its newest round). `tree --frame <key>`
+  lists the widgets by the index path `mark --node` takes, with `pixel_ratio`, and `--at x,y`
+  lists those under a point, deepest first. A frame, round or feature that is not there is
+  refused.
+- Changed: on a linked galley, `pull --json`, `tree` and `image` name a frame's image as a file
+  in the user cache (`images/<sha256>.png`), fetched and checked against its hash, in place of
+  the server's URL, which an agent could not open without the user's token.
+- Added: `--json` on `mark`, `answer`, `verify`, `reopen` and `withdraw`: `{"mark": …}`, the mark
+  as it is after the write, and for `mark` also `round` and `node`, the widget pinned to, with
+  its index path.
 
 ## 0.6.10
 

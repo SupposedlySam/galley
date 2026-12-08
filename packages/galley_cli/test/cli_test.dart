@@ -268,6 +268,60 @@ void main() {
     expect(store().rounds(), [1, 2, 3]);
   });
 
+  test(
+    'with --json, each write prints what it wrote: the mark, and for mark the round and node',
+    () async {
+      expect(await galley(['pack']), 0, reason: '$err');
+      Future<JsonMap> wrote(List<String> args) async {
+        expect(await galley([...args, '--json']), 0, reason: '$err');
+        return jsonDecode('$out') as JsonMap;
+      }
+
+      final raised = await wrote([
+        'mark', '--frame', '$_home', '--at', '100,20', '--note', 'tight', '--by', 'r', //
+      ]);
+      expect(raised.keys, ['mark', 'round', 'node']);
+      expect(raised['round'], 1);
+      expect(raised['mark'], store().mark('m1')!.toJson());
+      expect((raised['node']! as JsonMap)['node'], '0');
+      expect((raised['node']! as JsonMap)['key'], 'buy');
+
+      // Each event's mark is the mark as stored after it, its history and all.
+      Future<void> after(List<String> args, MarkStatus status) async {
+        final json = await wrote(args);
+        expect(json.keys, ['mark']);
+        expect(json['mark'], store().mark('m1')!.toJson());
+        expect(store().mark('m1')!.status, status);
+      }
+
+      await after([
+        'answer',
+        'm1',
+        'question',
+        '--note',
+        'how tight?',
+        '--by',
+        'c',
+      ], MarkStatus.answered);
+      await after(['reopen', 'm1', '--note', 'still', '--by', 'r'], MarkStatus.reopened);
+      await after([
+        'answer',
+        'm1',
+        'wont-fix',
+        '--note',
+        'by design',
+        '--by',
+        'c',
+      ], MarkStatus.answered);
+      await after(['verify', 'm1', '--by', 'r'], MarkStatus.verified);
+      expect(store().mark('m1')!.history, hasLength(4));
+      await galley(['mark', '--frame', '$_home', '--node', '0', '--note', 'dup', '--by', 'r']);
+      final withdrawn = await wrote(['withdraw', 'm2', '--note', 'a duplicate', '--by', 'r']);
+      expect(withdrawn['mark'], store().mark('m2')!.toJson());
+      expect(store().mark('m2')!.status, MarkStatus.withdrawn);
+    },
+  );
+
   test('a round that errs on a mark\'s frame leaves it Unplaced, and the round is kept', () async {
     await galley(['pack']);
     await galley(['mark', '--frame', '$_home', '--node', '0', '--note', 'x', '--by', 'r']);

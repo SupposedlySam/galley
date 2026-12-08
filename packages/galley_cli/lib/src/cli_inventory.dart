@@ -1,0 +1,271 @@
+part of 'cli.dart';
+
+// What a galley holds, for an agent that reviews without the canvas: its rounds, a round's
+// frames, a frame's widget tree, and a frame's image as a file to open. The documents are
+// galley_core's (inventory.dart), so `galley mcp` answers with the same ones.
+//
+// Each reads a galley kept here or on a server alike. On a server, an image is fetched into the
+// galley cache and named by its path there ([_imageFile]): the server's URL needs the user's
+// token, which an agent opening an image does not send.
+
+/// How [galley]'s round files are named for an agent: a path on this machine either way.
+ImageNamer _imageNamer(GalleyContext c, Galley galley) => switch (galley) {
+  final ServerGalley server => (n, path) => _imageFile(c, server, n, path),
+  _ => (n, path) => galley.file(n, path).url.toFilePath(),
+};
+
+/// Round [n]'s file at [path] in [server], fetched and checked, kept in the galley cache as
+/// `images/<sha256><extension>`, and named by that path.
+///
+/// Beside `files/`, which keeps the same bytes under their hash with no extension: an agent's
+/// image reader goes by the extension. Rejected: an extension on every file in `files/`, which
+/// would make the records' and trees' names say what they hold, and break the caches already
+/// kept. Written beside its place and renamed there, as `files/` is, so two commands fetching
+/// one image each leave it whole.
+Future<String> _imageFile(GalleyContext c, ServerGalley server, int n, String path) async {
+  final root = cacheDirectory(c.environment);
+  if (root == null) {
+    throw const Refused.environment(
+      'there is nowhere to keep an image fetched from the server: set GALLEY_CACHE, or HOME',
+    );
+  }
+  final (:sha256, :bytes) = await server.fileBytes(n, path);
+  final name = path.split('/').last;
+  final dot = name.lastIndexOf('.');
+  final extension = dot <= 0 ? '' : name.substring(dot);
+  // The extension is the round's to name, and is read from a server: kept only when it is
+  // plainly one, so a path is never made from it unchecked.
+  final kept = RegExp(r'^\.[A-Za-z0-9]{1,8}$').hasMatch(extension) ? extension : '';
+  final file = File('$root/images/$sha256$kept');
+  if (file.existsSync() && file.lengthSync() == bytes.length) return file.path;
+  final dir = Directory('$root/images');
+  if (!dir.existsSync()) {
+    dir.createSync(recursive: true);
+    setMode(dir.path, 448); // 0700: a galley's images are its members' alone.
+  }
+  final part = File('${dir.path}/.$sha256.$pid.${Random().nextInt(1 << 32)}');
+  try {
+    await part.writeAsBytes(bytes, flush: true);
+    await part.rename(file.path);
+  } on FileSystemException {
+    if (part.existsSync()) part.deleteSync();
+    rethrow;
+  }
+  return file.path;
+}
+
+/// `--at x,y`, a point in a frame in logical pixels, or null when it was not given.
+({double x, double y})? _point(String? at, String usage) {
+  if (at == null) return null;
+  final xy = at.split(',').map((s) => double.tryParse(s.trim())).toList();
+  if (xy.length != 2 || xy.contains(null)) throw UsageException('--at is x,y', usage);
+  return (x: xy[0]!, y: xy[1]!);
+}
+
+/// The options that say which round a listing is of: `--round`, or `--feature`'s newest.
+mixin _OfRound on _GalleyCommand {
+  void addOfRound() => argParser
+    ..addOption('round', help: 'The round. Defaults to the newest.', valueHelp: 'n')
+    ..addOption('feature', help: 'The newest round of this feature.', valueHelp: 'name');
+
+  Future<int> ofRound(Galley galley) {
+    final round = switch (_args.option('round')) {
+      null => null,
+      final r => int.tryParse(r) ?? (throw UsageException('--round is a number', usage)),
+    };
+    return roundFor(galley, round: round, feature: _args.option('feature')?.trim());
+  }
+
+  FrameKey get frameKey => FrameKey.parse(
+    _args.option('frame') ??
+        (throw UsageException('--frame is required: `galley frames` lists them', usage)),
+  );
+
+  void addFrame() => argParser.addOption(
+    'frame',
+    help: 'The frame\'s key, as `galley frames` lists it.',
+    valueHelp: 'key',
+  );
+
+  void write(JsonMap json) => c.out.writeln(const JsonEncoder.withIndent('  ').convert(json));
+}
+
+final class _Rounds extends _GalleyCommand with _OfRound {
+  _Rounds(super.c) {
+    argParser.addFlag('json', help: 'One JSON document, for an agent.');
+  }
+
+  @override
+  String get name => 'rounds';
+
+  @override
+  String get description => 'Every finished round: its feature, and whether it is approved.';
+
+  @override
+  Future<int> run() async {
+    final (galley: target, by: _) = await acting(needsBy: false);
+    final listed = await roundsListed(target);
+    if (_args.flag('json')) {
+      write(listed);
+      return 0;
+    }
+    final rounds = listed['rounds']! as List;
+    if (rounds.isEmpty) {
+      c.out.writeln('No finished round yet.');
+      return 0;
+    }
+    for (final r in rounds.cast<JsonMap>()) {
+      final feature = (r['feature'] as JsonMap?)?['name'];
+      c.out.writeln(
+        'round ${r['round']}  ${feature == null ? 'no feature' : 'feature $feature'}'
+        '${r['approved'] == true ? '  approved' : ''}',
+      );
+    }
+    return 0;
+  }
+}
+
+final class _Frames extends _GalleyCommand with _OfRound {
+  _Frames(super.c) {
+    argParser.addFlag('json', help: 'One JSON document, for an agent.');
+    addOfRound();
+  }
+
+  @override
+  String get name => 'frames';
+
+  @override
+  String get description =>
+      'A round\'s frames: each one\'s key, status and image. The newest round by default.';
+
+  @override
+  Future<int> run() async {
+    final (galley: target, by: _) = await acting(needsBy: false);
+    final n = await ofRound(target);
+    final listed = target is ServerGalley
+        ? await framesListed(
+            target,
+            n,
+            image: null,
+            imagesUnnamed:
+                'not fetched: the galley is on a server, and listing would fetch every frame\'s '
+                'image. `galley image --round $n --frame <key>` fetches one, and `galley tree` '
+                'names its frame\'s',
+          )
+        : await framesListed(target, n, image: _imageNamer(c, target));
+    if (_args.flag('json')) {
+      write(listed);
+      return 0;
+    }
+    final frames = (listed['frames']! as List).cast<JsonMap>();
+    final feature = (listed['feature'] as JsonMap?)?['name'];
+    c.out.writeln(
+      'Round $n${feature == null ? '' : ', feature $feature'}: ${frames.length} '
+      '${frames.length == 1 ? 'frame' : 'frames'}.',
+    );
+    for (final f in frames) {
+      c.out.writeln(
+        '${f['key']}  ${f['status']}${f['tree'] == true ? '' : '  no tree'}'
+        '${f['image'] is String ? '\n    ${f['image']}' : ''}',
+      );
+    }
+    if (listed['images'] case final String why) c.out.writeln('Images $why.');
+    return 0;
+  }
+}
+
+final class _Tree extends _GalleyCommand with _OfRound {
+  _Tree(super.c) {
+    argParser
+      ..addFlag('json', help: 'One JSON document, for an agent.')
+      ..addOption(
+        'at',
+        help: 'A point in the frame, in logical pixels: list the widgets under it.',
+        valueHelp: 'x,y',
+      );
+    addFrame();
+    addOfRound();
+  }
+
+  @override
+  String get name => 'tree';
+
+  @override
+  String get description =>
+      'A frame\'s widgets, by the index path `mark --node` takes, or those under a point.';
+
+  @override
+  Future<int> run() async {
+    final key = frameKey;
+    final at = _point(_args.option('at'), usage);
+    final (galley: target, by: _) = await acting(needsBy: false);
+    final n = await ofRound(target);
+    final listed = await treeListed(target, n, key, image: _imageNamer(c, target), at: at);
+    if (_args.flag('json')) {
+      write(listed);
+      return 0;
+    }
+    c.out.writeln('Round $n, $key: ${listed['image'] ?? 'no image'}');
+    c.out.writeln(
+      'Rects in logical pixels; the image has ${listed['pixel_ratio']} physical pixels to each.',
+    );
+    String said(JsonMap w) {
+      final rect = w['rect']! as JsonMap;
+      final semantics = w['semantics'];
+      return '${w['node'] == '' ? '(root)' : w['node']}  ${w['type']}'
+          '${w['key'] == null ? '' : '(${w['key']})'}'
+          '${semantics == null ? '' : ' "$semantics"'}'
+          '  ${rect['left']},${rect['top']} ${rect['width']}×${rect['height']}';
+    }
+
+    if (at != null) {
+      final under = (listed['at']! as List).cast<JsonMap>();
+      c.out.writeln(
+        under.isEmpty
+            ? 'Nothing is under ${at.x},${at.y}.'
+            : 'Under ${at.x},${at.y}, deepest first:',
+      );
+      for (final w in under) {
+        c.out.writeln('  ${said(w)}');
+      }
+      return 0;
+    }
+    for (final w in (listed['nodes']! as List).cast<JsonMap>()) {
+      final depth = (w['path']! as List).length;
+      c.out.writeln('${'  ' * depth}${said(w)}');
+    }
+    return 0;
+  }
+}
+
+final class _Image extends _GalleyCommand with _OfRound {
+  _Image(super.c) {
+    addFrame();
+    addOfRound();
+  }
+
+  @override
+  String get name => 'image';
+
+  @override
+  String get description =>
+      'A frame\'s image, as a path to open: fetched first from a galley on a server.';
+
+  @override
+  Future<int> run() async {
+    final key = frameKey;
+    final (galley: target, by: _) = await acting(needsBy: false);
+    final n = await ofRound(target);
+    final frame = (await target.round(n)).round.frame(key);
+    if (frame == null) throw Refused.missing('round $n has no frame $key');
+    final path = frame.record.image;
+    if (path == null) {
+      throw Refused.missing(
+        'frame $key of round $n has no image'
+        '${frame.record.errors.isEmpty ? '' : ': it is an error frame'}',
+      );
+    }
+    c.out.writeln(await _imageNamer(c, target)(n, path));
+    return 0;
+  }
+}

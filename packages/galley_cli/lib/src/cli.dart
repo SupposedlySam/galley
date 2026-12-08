@@ -17,9 +17,11 @@ import 'galley_server.dart';
 import 'host.dart';
 import 'linked.dart';
 import 'local_galley.dart';
+import 'modes.dart';
 import 'server_source.dart';
 import 'renderer.dart';
 
+part 'cli_inventory.dart';
 part 'cli_server.dart';
 
 /// What the commands need from the world, so a test can supply all of it.
@@ -142,6 +144,10 @@ Future<int> runGalley(List<String> args, [GalleyContext? context]) async {
     ..addCommand(_Pull(c))
     ..addCommand(_TriedCommand(c))
     ..addCommand(_Status(c))
+    ..addCommand(_Rounds(c))
+    ..addCommand(_Frames(c))
+    ..addCommand(_Tree(c))
+    ..addCommand(_Image(c))
     ..addCommand(_AnswerCommand(c))
     ..addCommand(_Verify(c))
     ..addCommand(_Reopen(c))
@@ -238,11 +244,11 @@ abstract class _GalleyCommand extends Command<int> {
 
   GalleyDirectory get galley => GalleyDirectory(_global.option('galley') ?? '$app/.galley');
 
-  void addBy() => argParser.addOption(
-    'by',
-    help: 'Who is doing this. Defaults to GALLEY_BY.',
-    valueHelp: 'name',
-  );
+  /// `--by`, and `--json`: every command that writes says what it wrote, as JSON for an agent,
+  /// so an agent does not parse the line meant for a person, nor pull again to learn it.
+  void addBy() => argParser
+    ..addOption('by', help: 'Who is doing this. Defaults to GALLEY_BY.', valueHelp: 'name')
+    ..addFlag('json', help: 'What was written, as one JSON document, for an agent.');
 
   void addWeb() => argParser.addOption(
     'web',
@@ -366,7 +372,11 @@ abstract class _GalleyCommand extends Command<int> {
     } on ArgumentError catch (e) {
       throw UsageException('${e.message}', usage);
     }
-    c.out.writeln('${next.id}: ${next.status.name}');
+    if (_args.flag('json')) {
+      c.out.writeln(const JsonEncoder.withIndent('  ').convert({'mark': next.toJson()}));
+    } else {
+      c.out.writeln('${next.id}: ${next.status.name}');
+    }
     return 0;
   }
 }
@@ -652,6 +662,16 @@ final class _MarkCommand extends _GalleyCommand {
     }
     final (:galley, :by) = await acting();
     final raised = await galley.raise(frame: key, target: target, note: _required('note'), by: by);
+    if (_args.flag('json')) {
+      c.out.writeln(
+        const JsonEncoder.withIndent('  ').convert({
+          'mark': raised.mark.toJson(),
+          'round': raised.round,
+          'node': {'node': raised.node.indexPath.join('.'), ...raised.node.toJson()},
+        }),
+      );
+      return 0;
+    }
     c.out.writeln('${raised.mark.id}: raised on ${raised.node} in round ${raised.round}');
     return 0;
   }
@@ -683,7 +703,12 @@ final class _Pull extends _GalleyCommand {
     final (galley: target, by: _) = await acting(needsBy: false);
     final all = _args.flag('all');
     final feature = _args.option('feature')?.trim();
-    final work = await workItems(target, all: all, feature: feature);
+    final work = await workItems(
+      target,
+      all: all,
+      feature: feature,
+      imageAt: _imageNamer(c, target),
+    );
     // Refused, with --json too: an agent reading the items alone would take a mistyped name
     // for a feature with nothing waiting, which is the mistake this exists to stop.
     if ((feature, work.featureAbsent) case (final f?, final absent?)) {

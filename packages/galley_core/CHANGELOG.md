@@ -32,6 +32,10 @@ patch (DESIGN D8).
 - Added: `JsonReads` records which fields every `JsonReader` read. `RoundCheck` uses it to name
   each field no reader read, such as a misspelt `semantics_label`: refused in a round of a
   format this Galley writes, a note in one of a newer minor.
+- Added: `roundsListed`, `roundFor`, `framesListed` and `treeListed`, the documents
+  `galley rounds`, `frames` and `tree` print.
+- Changed: `workItems(imageAt:)` is an `ImageNamer`, which may be asynchronous, so a caller can
+  fetch an image before naming it.
 
 ## 0.6.10
 

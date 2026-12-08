@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'anchor.dart';
 import 'feature.dart';
 import 'feature_base.dart';
@@ -433,6 +435,11 @@ final class LeftOut {
   JsonMap toJson() => {'id': id, 'why': why};
 }
 
+/// Names round [round]'s file at [path] for whoever reads the listing: for an agent, a path on
+/// this machine, which for a galley on a server means fetching the file first; for the canvas,
+/// a URL it can fetch.
+typedef ImageNamer = FutureOr<String> Function(int round, String path);
+
 /// Every mark of [galley] waiting on an answer (every mark, with [all]), where it was last
 /// placed, as work items; and every mark that does not read, whatever its status, since its
 /// status is not known.
@@ -462,9 +469,9 @@ Future<WorkItems> workItems(
   Galley galley, {
   bool all = false,
   String? feature,
-  String Function(int round, String image)? imageAt,
+  ImageNamer? imageAt,
 }) async {
-  final name = imageAt ?? (n, image) => _named(galley.file(n, image));
+  final ImageNamer name = imageAt ?? (n, image) => _named(galley.file(n, image));
   final rounds = <int, Future<StoredRound>>{};
   final features = <int, Future<RoundFeature?>>{};
   // One after the other: a record's `.wait` throws a ParallelWaitError, which would hide the
@@ -627,7 +634,7 @@ Future<JsonMap> _item(
   Galley galley,
   PlacedMark p,
   Map<int, Future<StoredRound>> rounds,
-  String Function(int, String) name,
+  ImageNamer name,
 ) async {
   final n = p.round;
   final stored = n == null ? null : await (rounds[n] ??= galley.round(n));
@@ -642,7 +649,7 @@ Future<JsonMap> _item(
     'where': p.carried.placement.toJson(),
     'anchor': p.carried.anchor.toJson(),
     'tap': ?p.carried.tap?.toJson(),
-    'image': image == null ? null : name(n!, image),
+    'image': image == null ? null : await name(n!, image),
     'mark': p.mark.toJson(),
   };
 }
