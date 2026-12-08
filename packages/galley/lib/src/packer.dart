@@ -60,6 +60,7 @@ void galley(GalleyHost host) {
       dir: Directory.current.path,
       environment: Platform.environment,
       now: DateTime.now(),
+      capabilities: flutterCapabilities(host),
     );
     final fonts = await GalleyFonts.load();
     final cwd = Directory.current.path;
@@ -407,6 +408,26 @@ String? mismatchOf(RenderOutcome a, RenderOutcome b, double pixelRatio) {
 
 String _target(TapTarget t) =>
     '${t.id} at ${_rect(t.rect)}${t.label == null ? '' : ' "${t.label}"'}';
+
+/// What a round of [host] supplies, from the registry in `galley_core` (docs/proposals/
+/// open-round-format.md § 3.2), for its `round.json`.
+///
+/// Every round has a tree with creation locations, keys, the semantics digest, its taps and a
+/// fake clock. After-taps and scroll pages are named only when [host] asks for them, so a
+/// canvas can tell "this round did not capture them" from "this app has none". Rejected:
+/// naming them whenever the producer could, which says nothing about a round whose host turned
+/// them off.
+@visibleForTesting
+Set<String> flutterCapabilities(GalleyHost host) => {
+  Capability.tree,
+  Capability.sourceLocation,
+  Capability.keys,
+  Capability.a11y,
+  Capability.hotspots,
+  Capability.fakeTime,
+  if (host.afterTapDepth > 0) Capability.afterTap,
+  if (host.scrollPages > 0) Capability.scrollPages,
+};
 
 /// The line printed at the end of a round: how many frames rendered, and where they went.
 ///

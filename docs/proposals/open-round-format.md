@@ -106,7 +106,7 @@ A producer is whatever runs the app and writes a round. Galley never runs inside
 - A frame MUST be the settled state. A producer with `fake-time` settles by advancing its clock. Without it, the producer states its settle rule in `producer.settle`, for example `"network-idle+2-raf"`.
 - A thrown render is kept as an error frame with its message and stack, never dropped (D28).
 - Rects are in logical pixels of the declared surface. The PNG is at `surface.ratio`.
-- Findings use registry kinds. A producer-specific kind is namespaced, for example `web/console-error` or `rn/redbox`.
+- Findings use registry kinds. A producer-specific kind is namespaced with a `.`, for example `web.console-error` or `rn.redbox`: a kind is an id, and an id holds letters, digits, `_`, `-` and `.` only (`FrameKey.isValidId`).
 
 ### 3.4 Identity without source locations
 Anchors use one ranked ladder, and the record names the rung that matched:
@@ -205,8 +205,11 @@ already writes everything the format holds.
 ## 6. Migration
 
 A 0.6 round is a format 1.0 round with one rename. A reader maps `flutter` to
-`producer: {name: flutter, version, runtime: dart}`, and fills capabilities from what the round
-holds.
+`producer: {name: flutter, version}`, with `runtime` unknown, and reads its hotspot ids as the
+`source` rung. Its capabilities are **unknown**, with that reason, and not filled in: which of
+them a 0.6 round had depended on its version and its host, and `round.json` recorded neither
+(amended when built, DESIGN D39). A 0.6 hotspot is read with the `site` its id gives, and a 0.6
+device as a surface whose kind is derived from its size.
 - No adopter changes a line: the host file (D2′) is untouched.
 - Under DESIGN D8 this is a minor version (0.7), because the files written change. Readers
   keep reading 0.6 rounds, and the server's stored rounds are read through the same mapping.

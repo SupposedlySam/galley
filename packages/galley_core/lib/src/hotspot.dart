@@ -11,8 +11,12 @@ import 'label.dart';
 /// app's own tappable widgets and would list a disabled button, whose semantics offer no tap.
 final class Hotspot {
   /// A hotspot at [rect] with identity [id], labelled [label], whose tap [leads] somewhere.
-  Hotspot({required this.id, required this.rect, required this.leads, this.label}) {
+  /// Its [site] is the producer's, or, left out, [sourceSite] of [id]: what a Flutter id has
+  /// always had. Throws an [ArgumentError] if [id] or [site] is empty.
+  Hotspot({required this.id, required this.rect, required this.leads, this.label, String? site})
+    : site = site ?? sourceSite(id) {
     if (id.isEmpty) throw ArgumentError.value(id, 'id', 'must not be empty');
+    if (this.site.isEmpty) throw ArgumentError.value(site, 'site', 'must not be empty');
   }
 
   /// Reads the form [toJson] writes.
@@ -24,6 +28,8 @@ final class Hotspot {
         rect: r.read('rect', LogicalRect.fromJson),
         label: r.optionalString('label'),
         leads: r.read('leads', Lead.fromJson),
+        // A round from before format 1 wrote no site, and is read with the one its id gives.
+        site: r.optionalString('site'),
       );
     } on ArgumentError catch (e) {
       throw FormatException('$context.${e.name}: ${e.message}');
@@ -38,14 +44,20 @@ final class Hotspot {
   /// tap explored on one frame of a screen answers for its other frames (DESIGN D21).
   final String id;
 
-  /// [id] without the line and column, which any edit above the widget moves: its file, its
-  /// key and which of the widget's hotspots it is, such as `lib/home.dart#0`. The whole id
-  /// when it names no line, as for a tap outside the app.
+  /// What of [id] survives an edit, as the producer judges it for its rung: what a mark on the
+  /// screen after this tap looks for when the id itself is gone (DESIGN D23). Not an identity:
+  /// two hotspots can share a site, so a match on it alone is only ever a tap that could be the
+  /// one.
   ///
-  /// What a mark on the screen after this tap looks for when the id itself is gone (DESIGN
-  /// D23). Not an identity: two widgets in one file share a site, so a match on it alone is
-  /// only ever a tap that could be the one.
-  String get site => switch (_located.firstMatch(id)) {
+  /// Written, not parsed out of the id (docs/proposals/open-round-format.md § 3.4): only the
+  /// producer knows which part of its id moves. Rejected: a parse per rung in the core, which
+  /// would make every producer's id a format the core must know.
+  final String site;
+
+  /// A `source` id without the line and column, which any edit above the widget moves: its
+  /// file, its key and which of the widget's hotspots it is, such as `lib/home.dart#0`. The
+  /// whole id when it names no line, as for a tap outside the app.
+  static String sourceSite(String id) => switch (_located.firstMatch(id)) {
     final m? => '${m[1]}${m[2]}',
     null => id,
   };
@@ -66,6 +78,7 @@ final class Hotspot {
   JsonMap toJson() => {
     'id': id,
     'rect': rect.toJson(),
+    'site': site,
     if (label != null) 'label': label,
     'leads': leads.toJson(),
   };

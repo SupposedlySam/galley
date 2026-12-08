@@ -2855,3 +2855,39 @@ write that revokes nothing first survived, and the test asking it was added.
   invited reviewer does.
 - **An invited reviewer may still sign in** without a grant, as before: an invite makes a
   reviewer of one galley, and no maker.
+
+## D39 · A round says what wrote it and what it can show, in format 1 (2026-12-08)
+
+`round.json` said `flutter: <version>`, which only one producer could write, and a reader
+could not tell a round that has no taps from a round whose producer finds none. Step 1 of
+[the open round format](proposals/open-round-format.md) § 8 puts format 1 in the core, so the
+Flutter producer writes it now and a web producer can write it later.
+
+- **`format: "1.0"`.** A reader refuses a major it does not read, and names it. Within a major
+  it reads any minor, keeps the fields it does not read (`RoundProvenance.unread`) and writes
+  them back, so nothing a newer minor wrote is erased. Rejected: the package version, which
+  every canvas fix moves.
+- **`producer {name, version, runtime, settle?}`** replaces `flutter`. The Flutter producer
+  writes `flutter`, the framework version under `FLUTTER_ROOT` and `dart <version>` of the
+  test's Dart. Each version is recorded or unknown with a reason, as before.
+- **`capabilities`, from a registry in the core** (`Capability`). A name outside it is
+  refused, not kept, because a misspelt `hotspot` kept would read as a round with no taps.
+  `motion` is in the registry and refused in format 1: it is reserved (§ 7), and a claim now
+  would be a promise nothing checks. The Flutter producer names `after-tap` and `scroll-pages`
+  only when its host asks for them, so the canvas can tell "not captured" from "none".
+- **`hotspotId: key | source | a11y`**, required with `hotspots` and only with it. Every
+  Flutter round is `source`, so no frame key changes.
+- **A hotspot's `site` is written**, not parsed by the core. Only the producer knows which
+  part of its id an edit moves. A hotspot without one, as in every 0.6 round, gets the site
+  its id gives (`Hotspot.sourceSite`).
+- **The surface is `DeviceProfile`, extended**, with `Surface` as the format's name for it: a
+  `kind` (phone, tablet, foldable, desktop, browser), an `input` (touch, pointer, both) and an
+  optional open `platform`. A device given without a kind takes Android's line: shorter side
+  600 or more is a tablet. A browser is built from its logical viewport and has no insets.
+  Rejected: a second type beside `DeviceProfile`, which would give a phone two shapes and make
+  every host change a line.
+- **A 0.6 round is read through the mapping, never rewritten.** `flutter` becomes the
+  producer's version, `runtime` and `capabilities` are unknown with the reason, and its ids are
+  `source`. Rejected: filling a 0.6 round's capabilities with what the Flutter producer has
+  now. Which it had depended on its version and its host, and `round.json` recorded neither.
+- **A breaking minor, 0.7 (D8)**, because the files written change. No host changes a line.

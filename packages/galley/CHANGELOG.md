@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- Changed: a round's `round.json` is format 1 (DESIGN D39). It names the producer (`flutter`,
+  its framework version and `dart <version>`), what the round supplied (`after-tap` and
+  `scroll-pages` only when the host asks for them) and `hotspotId: source`. Every hotspot
+  writes its `site`. No host changes a line.
+
 ## 0.6.10
 
 - Changed: supports Flutter 3.47.4 (Dart 3.13.3) and later, down from 3.50.

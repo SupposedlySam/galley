@@ -298,5 +298,39 @@ void main() {
     test('is the whole id when it names no line, as for a tap outside the app', () {
       expect(at('outside the app#1').site, 'outside the app#1');
     });
+    test('is written beside the id, and a producer\'s own is kept as written', () {
+      final json = at('lib/home.dart:40:12#0').toJson();
+      expect(json['site'], 'lib/home.dart#0');
+      // A producer whose ids are not source sites says what of them survives an edit.
+      final a11y = Hotspot(
+        id: 'button/main>list>2',
+        site: 'button/main>list',
+        rect: const LogicalRect(0, 0, 10, 10),
+        leads: const StaysHere(),
+      );
+      final back = Hotspot.fromJson(a11y.toJson(), 'h');
+      expect(back.site, 'button/main>list');
+      expect(back.toJson(), a11y.toJson());
+      // The positive control: the same id without a written site is parsed, and differs.
+      expect(at('button/main>list>2').site, 'button/main>list>2');
+    });
+
+    test('a hotspot from before format 1, with no site, is read with the one its id gives', () {
+      final json = at('lib/home.dart:40:12#0').toJson()..remove('site');
+      expect(Hotspot.fromJson(json, 'h').site, 'lib/home.dart#0');
+    });
+
+    test('an empty site is refused', () {
+      expect(
+        () => Hotspot(
+          id: 'a',
+          site: '',
+          rect: const LogicalRect(0, 0, 1, 1),
+          leads: const StaysHere(),
+        ),
+        throwsArgumentError,
+      );
+      expect(() => Hotspot.fromJson(at('a').toJson()..['site'] = '', 'h'), throwsFormatException);
+    });
   });
 }

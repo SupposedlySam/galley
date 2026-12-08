@@ -1,6 +1,10 @@
 import 'frame_key.dart';
 import 'json.dart';
 
+/// The format's name for a [DeviceProfile]: a phone, a tablet, a desktop window or a browser's
+/// viewport (docs/proposals/open-round-format.md § 3.5).
+typedef Surface = DeviceProfile;
+
 /// Space the system takes from one edge of the screen, in physical pixels.
 final class EdgeInsetsPx {
   /// Insets from their sides. None may be negative.
@@ -46,8 +50,53 @@ enum Provenance {
   assumed,
 }
 
-/// A device a frame is rendered on: its screen, its pixel ratio, and what the system draws over
-/// it.
+/// What kind of screen a [DeviceProfile] is (docs/proposals/open-round-format.md § 3.5).
+enum SurfaceKind {
+  /// A phone.
+  phone,
+
+  /// A tablet.
+  tablet,
+
+  /// A phone or tablet that folds. Never derived: only its host can say so.
+  foldable,
+
+  /// A desktop app's window.
+  desktop,
+
+  /// A browser's viewport.
+  browser;
+
+  /// The kind of a touch screen whose shorter side is [shortestSide] logical pixels: a tablet
+  /// from 600, a phone below.
+  ///
+  /// Android's own line (`sw600dp`, the smallest-width qualifier its tablet layouts use), so a
+  /// device a host declared without a kind, and every device of a round from before format 1,
+  /// is named as the platform would name it. Rejected: [phone] for every one of them, which
+  /// a host's tablet in a 0.6 round would contradict.
+  static SurfaceKind ofTouchScreen(double shortestSide) => shortestSide >= 600 ? tablet : phone;
+}
+
+/// How a person acts on a [DeviceProfile]: what a hotspot is tapped or clicked with.
+enum SurfaceInput {
+  /// A finger.
+  touch,
+
+  /// A mouse or trackpad.
+  pointer,
+
+  /// Either.
+  both,
+}
+
+/// A surface a frame is rendered on: its screen or viewport, its pixel ratio, what the system
+/// draws over it, what kind of screen it is and how it is acted on. A phone has insets; a
+/// browser's viewport has none.
+///
+/// Was the phone-only device of 0.6; [kind], [input] and [platform] make it the surface of
+/// format 1 (docs/proposals/open-round-format.md § 3.5). Kept under its name, with [Surface]
+/// as the format's, so no host that builds one changes a line (§ 6). Rejected: a second type
+/// beside this one, which would give a phone two shapes.
 ///
 /// Physical pixels, not logical ones, because that is how devices are specified, and a logical
 /// size is a rounded quotient. The Pixel 7 is 1080 × 2400 at 2.625, which is 411.43 × 914.29,
@@ -64,11 +113,59 @@ final class DeviceProfile {
     required this.source,
     this.padding = EdgeInsetsPx.zero,
     this.gestureInsets = EdgeInsetsPx.zero,
-  }) {
+    SurfaceKind? kind,
+    this.input = SurfaceInput.touch,
+    this.platform,
+  }) : kind =
+           kind ??
+           SurfaceKind.ofTouchScreen(
+             (physicalWidth < physicalHeight ? physicalWidth : physicalHeight) / pixelRatio,
+           ) {
     if (!FrameKey.isValidId(id)) throw ArgumentError.value(id, 'id', 'not a valid value id');
     if (physicalWidth <= 0 || physicalHeight <= 0 || pixelRatio <= 0) {
       throw ArgumentError('device "$id": size and pixel ratio must be positive');
     }
+    if (platform case final p? when !FrameKey.isValidId(p)) {
+      throw ArgumentError.value(p, 'platform', 'not a valid value id');
+    }
+  }
+
+  /// A browser's viewport of [width] × [height] logical pixels, at [pixelRatio]. It has no
+  /// insets: nothing of the system draws over a page.
+  ///
+  /// Logical, because a page's width is set in CSS pixels. Throws an [ArgumentError] if a side
+  /// at [pixelRatio] is not a whole number of physical pixels, which no screenshot can be.
+  factory DeviceProfile.browser({
+    required String id,
+    required String name,
+    required int width,
+    required int height,
+    required double pixelRatio,
+    required Provenance provenance,
+    required String source,
+    SurfaceInput input = SurfaceInput.pointer,
+    String? platform,
+  }) {
+    int physical(int side, String which) {
+      final px = side * pixelRatio;
+      if (px != px.roundToDouble()) {
+        throw ArgumentError('surface "$id": $which $side at $pixelRatio is $px physical pixels');
+      }
+      return px.round();
+    }
+
+    return DeviceProfile(
+      id: id,
+      name: name,
+      physicalWidth: physical(width, 'width'),
+      physicalHeight: physical(height, 'height'),
+      pixelRatio: pixelRatio,
+      provenance: provenance,
+      source: source,
+      kind: SurfaceKind.browser,
+      input: input,
+      platform: platform,
+    );
   }
 
   /// Reads the form [toJson] writes.
@@ -89,11 +186,29 @@ final class DeviceProfile {
         source: r.string('source'),
         padding: r.read('padding', EdgeInsetsPx.fromJson),
         gestureInsets: r.read('gesture_insets', EdgeInsetsPx.fromJson),
+        // A round from before format 1 wrote none of these: its kind is derived, as a host's
+        // device without one is, and every 0.6 device was tapped with a finger.
+        kind: _optionalEnum(r, 'kind', SurfaceKind.values, context),
+        input: _optionalEnum(r, 'input', SurfaceInput.values, context) ?? SurfaceInput.touch,
+        platform: r.optionalString('platform'),
       );
     } on ArgumentError catch (e) {
       throw FormatException('$context: ${e.message}');
     }
   }
+
+  static T? _optionalEnum<T extends Enum>(
+    JsonReader r,
+    String key,
+    List<T> values,
+    String context,
+  ) => switch (r.optionalString(key)) {
+    null => null,
+    final name => values.firstWhere(
+      (v) => v.name == name,
+      orElse: () => throw FormatException('$context.$key: unknown "$name"'),
+    ),
+  };
 
   /// The id on the `device` axis, such as `pixel-7`.
   final String id;
@@ -117,6 +232,17 @@ final class DeviceProfile {
   /// Where a swipe is the system's, not the app's (`MediaQuery.systemGestureInsets`).
   final EdgeInsetsPx gestureInsets;
 
+  /// What kind of screen it is. Derived from its size when not given ([SurfaceKind.ofTouchScreen]).
+  final SurfaceKind kind;
+
+  /// How a person acts on it.
+  final SurfaceInput input;
+
+  /// The platform it stands for, when it is not the frame's `platform` axis: `ios`, `android`,
+  /// `web`. Open, so a producer names its own. Null for a Flutter device, whose platform is an
+  /// axis of its own.
+  final String? platform;
+
   /// Whether the numbers were measured.
   final Provenance provenance;
 
@@ -138,6 +264,9 @@ final class DeviceProfile {
     'ratio': pixelRatio,
     'padding': padding.toJson(),
     'gesture_insets': gestureInsets.toJson(),
+    'kind': kind.name,
+    'input': input.name,
+    if (platform != null) 'platform': platform,
     'provenance': provenance.name,
     'source': source,
   };

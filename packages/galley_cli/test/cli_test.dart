@@ -23,7 +23,13 @@ final class _App {
   RoundProvenance provenance = RoundProvenance(
     commit: Unrecorded('a fixture'),
     dirty: Unrecorded('a fixture'),
-    flutter: Unrecorded('a fixture'),
+    producer: Producer(
+      name: Producer.flutter,
+      version: Unrecorded('a fixture'),
+      runtime: Unrecorded('a fixture'),
+    ),
+    capabilities: Unrecorded('a fixture'),
+    hotspotId: HotspotIdRung.source,
     at: DateTime.utc(2026, 11, 26),
   );
 }
@@ -197,7 +203,7 @@ void main() {
       '$out',
       contains(
         'Round 1: 2 of 2 planned frames, 0 errors. Rendered from an unknown commit (a fixture), '
-        'tree state unknown (a fixture), on Flutter unknown (a fixture).',
+        'tree state unknown (a fixture), by flutter unknown (a fixture) on unknown (a fixture).',
       ),
     );
     expect('$out', contains('Marks: 0 carried.'));
@@ -271,14 +277,20 @@ void main() {
       ..provenance = RoundProvenance(
         commit: Known(commit),
         dirty: const Known(true),
-        flutter: const Known('3.50.0'),
+        producer: Producer(
+          name: Producer.flutter,
+          version: const Known('3.50.0'),
+          runtime: const Known('dart 3.13.3'),
+        ),
+        capabilities: const Known({Capability.tree, Capability.hotspots}),
+        hotspotId: HotspotIdRung.source,
         at: DateTime.utc(2026, 11, 26),
       );
     expect(await galley(['pack']), 0, reason: '$err');
     expect(
       '$out',
       contains(
-        'Rendered from ${commit.substring(0, 7)} with uncommitted changes, on Flutter 3.50.0.',
+        'Rendered from ${commit.substring(0, 7)} with uncommitted changes, by flutter 3.50.0 on dart 3.13.3.',
       ),
     );
     expect('$out', contains('1 errors'));

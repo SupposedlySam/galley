@@ -4,6 +4,22 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- Breaking: `round.json` is format 1 (DESIGN D39). `RoundProvenance` has `format`, `producer`
+  (`Producer`: name, version, runtime, settle), `capabilities` (from `Capability.registry`;
+  `motion` is reserved and refused) and `hotspotId` (`HotspotIdRung`) in place of `flutter`.
+  A major it does not read is refused, naming it. Fields it does not read are kept in
+  `unread` and written back.
+- Added: a round from before format 1 is read through a mapping. `flutter` becomes the
+  producer's version, the runtime and capabilities are unknown with the reason, and the
+  hotspot ids are `source`.
+- Added: `Hotspot.site` is written beside the id, and read when present. A hotspot without
+  one gets the site its id gives (`Hotspot.sourceSite`), as before.
+- Added: `DeviceProfile` is the format's surface (`typedef Surface`), with `kind`
+  (`SurfaceKind`, derived from the size when not given), `input` (`SurfaceInput`) and an
+  optional `platform`. `DeviceProfile.browser` builds a viewport from logical pixels.
+
 ## 0.6.10
 
 - Changed: Dart 3.13.3 and later, down from 3.14.

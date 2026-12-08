@@ -39,7 +39,12 @@ void main() {
     expect((round.commit as Known<String>).value, '${head.stdout}'.trim());
     final status = Process.runSync('git', ['status', '--porcelain']);
     expect((round.dirty as Known<bool>).value, '${status.stdout}'.trim().isNotEmpty);
-    expect((round.flutter as Known<String>).value, matches(RegExp(r'^\d+\.\d+\.\d+')));
+    expect(round.format, RoundFormat.current);
+    expect(round.producer.name, Producer.flutter);
+    expect((round.producer.version as Known<String>).value, matches(RegExp(r'^\d+\.\d+\.\d+')));
+    expect((round.producer.runtime as Known<String>).value, startsWith('dart '));
+    expect(round.hotspotId, HotspotIdRung.source);
+    expect(round.has(Capability.hotspots), isTrue);
     expect(round.at.isAfter(started), isTrue, reason: '${round.at} vs $started');
   });
 

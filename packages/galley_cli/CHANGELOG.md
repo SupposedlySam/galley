@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- Changed: `pack` says what rendered a round as its producer, for example "by flutter 3.50.0
+  on dart 3.13.3", in place of "on Flutter 3.50.0".
+
 ## 0.6.10
 
 - Changed: runs on Dart 3.13.3 and later, down from 3.14.

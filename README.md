@@ -233,8 +233,9 @@ local galley, whose marks are not imported.
 
 ## What a round contains
 
-`GALLEY_OUT` gets `index.json`, `round.json` (the commit, whether the tree had uncommitted
-changes, the Flutter version and the time) and, per frame, a PNG, a JSON tree of the app's widgets (type,
+`GALLEY_OUT` gets `index.json`, `round.json` (in format 1: the commit, whether the tree had
+uncommitted changes, what rendered it (Flutter's version and Dart's), what the round supplied,
+and the time; DESIGN D39) and, per frame, a PNG, a JSON tree of the app's widgets (type,
 key, rect, source location, semantics label) and a JSON record. The record lists the frame's
 **hotspots**: each place the semantics offer a tap, and where tapping it went, found by tapping
 it in a fresh mount of the frame. A tap is followed once per screen and platform, and at most 40

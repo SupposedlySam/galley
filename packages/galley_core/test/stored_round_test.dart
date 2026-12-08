@@ -37,7 +37,13 @@ Map<String, Object?> _round({
     'round.json': RoundProvenance(
       commit: const Known('d9a9f85'),
       dirty: const Known(true),
-      flutter: const Known('3.50.0'),
+      producer: Producer(
+        name: Producer.flutter,
+        version: const Known('3.50.0'),
+        runtime: const Known('dart 3.13.3'),
+      ),
+      capabilities: const Known({Capability.tree, Capability.hotspots}),
+      hotspotId: HotspotIdRung.source,
       at: DateTime.utc(2026, 11, 26),
     ).toJson(),
   if (feature != null) 'feature.json': feature.toJson(),

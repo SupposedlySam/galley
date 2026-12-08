@@ -431,7 +431,7 @@ final class _Pack extends _GalleyCommand {
             Known(value: false) => '',
             Unrecorded(:final reason) => ', tree state unknown ($reason)',
           }}'
-          ', on Flutter ${p.flutter}.',
+          ', by ${p.producer}.',
   };
 
   static String _placementCounts(List<Carried> carried) {

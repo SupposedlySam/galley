@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:galley_core/galley_core.dart';
 
 /// Reads where a round comes from: the commit and tree state of the git checkout holding
-/// [dir], the Flutter version under `FLUTTER_ROOT` in [environment], and [now].
+/// [dir], the Flutter version under `FLUTTER_ROOT` in [environment], the Dart running the
+/// test, and [now]. The round says it supplied [capabilities], and its hotspot ids are their
+/// creation sites ([HotspotIdRung.source]), as every Flutter round's have been.
 ///
 /// Every fact that cannot be read is [Unrecorded] with the reason, never a blank or a guess
 /// (DESIGN.md, "An unknown is never nothing"). A round packed outside git still packs: its
@@ -16,6 +18,7 @@ RoundProvenance readProvenance({
   required String dir,
   required Map<String, String> environment,
   required DateTime now,
+  required Set<String> capabilities,
 }) {
   final head = _git(dir, ['rev-parse', 'HEAD']);
   final status = _git(dir, ['status', '--porcelain']);
@@ -31,10 +34,21 @@ RoundProvenance readProvenance({
       Known(:final value) => Known(value.trim().isNotEmpty),
       final Unrecorded<String> u => Unrecorded(u.reason),
     },
-    flutter: _flutterVersion(environment),
+    producer: Producer(
+      name: Producer.flutter,
+      version: _flutterVersion(environment),
+      runtime: Known(dartRuntime(Platform.version)),
+    ),
+    capabilities: Known(capabilities),
+    hotspotId: capabilities.contains(Capability.hotspots) ? HotspotIdRung.source : null,
     at: now.toUtc(),
   );
 }
+
+/// `dart <version>` from [platformVersion], which is [Platform.version]:
+/// `3.13.3 (stable) (Tue …) on "macos_arm64"`. Under `flutter test` it is the Dart inside the
+/// Flutter running the test, which is the one that rendered the round.
+String dartRuntime(String platformVersion) => 'dart ${platformVersion.split(' ').first}';
 
 /// The standard output of `git <args>` run in [dir], or why there is none.
 Recorded<String> _git(String dir, List<String> args) {
