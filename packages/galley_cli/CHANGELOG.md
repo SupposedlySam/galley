@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- Added: `frames`, `tree` and `image` take `--dir <directory>`, which reads a staged round where
+  it is, before `pack --check` adopts it (DESIGN D42). No galley is read and nothing is written.
+  The JSON says `"staged": <absolute path>` in place of `"round"`. `--dir` with `--round` or
+  `--feature` is a usage error, and a directory with no `index.json` is refused.
+
 ## 0.7.0
 
 - Changed: `galley serve` serves the canvas built in 0.7.0, which reads rounds in format 1.

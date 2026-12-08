@@ -2985,3 +2985,31 @@ Not done:
 - **There is no `--feature`.** Each round says its feature, and a mark says the round it was
   raised in, so an agent filters the changes itself. A filter would have to rule on a mark
   whose round is not known, as `status --feature` does (D40), and nobody needs that yet.
+
+## D42 · `frames`, `tree` and `image` read a staged round where it is, with `--dir` (2026-12-08)
+
+A producer other than Flutter writes a round to a directory and hands it to `pack --check`
+(D39). Before it does, the agent driving the producer wants to look at what it wrote: whether a
+frame shows what it should, and which element is under a point. `pack --check --dry-run` says
+whether the round reads, not what is in it, and `frames`, `tree` and `image` read only rounds a
+galley has adopted. So the agent had to adopt a round to read it. That adds a round that nobody
+reviews, and nothing is erased, so it stays.
+
+- **`--dir <staging>`** on `frames`, `tree` and `image` reads the round in that directory:
+  `index.json`, the frames and their records, through the same reader `pack --check` uses
+  (`GalleyDirectory.readRendered`). No galley is read, none need exist, and nothing is
+  written. The output is the same as for an adopted round, with `"staged": <absolute path>`
+  in place of `"round"`, and images are named as files in the staged directory.
+- **The listing is one function in the core** (`roundFramesListed`, `roundTreeListed`), and
+  the galley's listings (`framesListed`, `treeListed`) call it on the round they read. So a
+  staged round and an adopted one are listed by the same code. Rejected: a second listing in
+  the CLI for staged rounds, which would drift from the first.
+- **`--dir` is refused with `--round` or `--feature`** (exit 64), as they pick a round of a
+  galley and `--dir` reads none. A directory with no `index.json` is refused, saying to give
+  the directory the producer wrote. A round that does not read is refused, naming the staged
+  path. Neither is taken as a round with no frames.
+
+Not done:
+- **`--dir` reads what `pack --check` would adopt, not whether it would.** A round that lists
+  but breaks a rule of adoption, such as a frame holding what its producer does not claim, is
+  found by `pack --check --dry-run`.

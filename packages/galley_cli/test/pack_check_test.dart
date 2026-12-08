@@ -85,6 +85,59 @@ void main() {
     expect(roundDirs(), isEmpty);
   });
 
+  test('a staged round is read where it was written, before it is adopted, and no galley is '
+      'read or made', () async {
+    expect(await galley(['frames', '--dir', staged, '--json']), 0, reason: '$err');
+    final frames = jsonDecode('$out') as JsonMap;
+    expect(frames['staged'], Directory(staged).absolute.path);
+    expect(frames.containsKey('round'), isFalse, reason: 'a staged round has no number yet');
+    final listed = (frames['frames']! as List).cast<JsonMap>();
+    expect(listed, hasLength(5));
+    final images = [for (final f in listed) f['image']].whereType<String>().toList();
+    expect(images, hasLength(4), reason: 'every frame but the error frame has an image');
+    for (final i in images) {
+      expect(i, startsWith('${Directory(staged).absolute.path}/'));
+      expect(File(i).existsSync(), isTrue, reason: i);
+    }
+
+    // Given relative to where the command runs, it is said absolute, with no `..` in it.
+    final up = '../' * Directory.current.uri.pathSegments.where((s) => s.isNotEmpty).length;
+    expect(await galley(['frames', '--dir', '$up${staged.substring(1)}']), 0, reason: '$err');
+    expect('$out', startsWith('Staged at ${Directory(staged).absolute.path}: 5 frames.'));
+
+    expect(
+      await galley(['tree', '--dir', staged, '--frame', '$_home', '--at', '1,1', '--json']),
+      0,
+    );
+    final tree = jsonDecode('$out') as JsonMap;
+    expect((tree['staged'], tree['frame']), (Directory(staged).absolute.path, '$_home'));
+    expect(tree['at'], isNotEmpty);
+    expect(File(tree['image']! as String).existsSync(), isTrue);
+
+    expect(await galley(['image', '--dir', staged, '--frame', '$_home']), 0, reason: '$err');
+    expect('$out', '${tree['image']}\n');
+
+    expect(Directory('${dir.path}/app').existsSync(), isFalse, reason: 'nothing was adopted');
+  });
+
+  test(
+    'a staged round is refused with --round, without an index, or when it does not read',
+    () async {
+      expect(await galley(['frames', '--dir', staged, '--round', '1']), 64);
+      expect('$err', contains('--dir reads a staged round: not with --round or --feature'));
+      expect(await galley(['tree', '--dir', dir.path, '--frame', '$_home']), 1);
+      expect('$err', contains('has no index.json'));
+      expect(await galley(['tree', '--dir', staged, '--frame', 'screen=none']), 1);
+      expect(
+        '$err',
+        contains('the round staged at ${Directory(staged).absolute.path} has no frame'),
+      );
+      write('index.json', 'not a round');
+      expect(await galley(['frames', '--dir', staged]), 1);
+      expect('$err', contains('the round staged at $staged'));
+    },
+  );
+
   test('a round that does not pass is refused, every problem printed, nothing adopted', () async {
     write(
       'round.json',

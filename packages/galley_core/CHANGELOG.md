@@ -4,6 +4,12 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- Added: `roundFramesListed(stored)` and `roundTreeListed(stored, key)` list a round that has been
+  read, galley or none (DESIGN D42). `framesListed` and `treeListed` call them on the round they
+  read, so a staged round and an adopted one are listed by the same code.
+
 ## 0.7.0
 
 - Added: `galleyChanges(galley, since:)` reports what changed since a `ChangeToken`: rounds

@@ -329,6 +329,7 @@ Galley, writes them, and hands them to Galley to check and adopt:
 dart run galley_cli:galley --version --json           # the round formats it reads and writes
 dart run galley_cli:galley plan --axes axes.json      # the frames to render, as JSON
 dart run galley_cli:galley pack --check out --dry-run # checks out/, adopts nothing
+dart run galley_cli:galley frames --dir out --json    # reads out/ as it is; adopts nothing
 dart run galley_cli:galley pack --check out           # checks it, adopts it as the next round
 ```
 
@@ -342,6 +343,10 @@ misspelt name), and every problem is printed before the refusal. A planned frame
 into an adopted round as into a packed one. A linked galley cannot adopt one yet.
 [`packages/galley_core/test/fixtures/rounds/web`](packages/galley_core/test/fixtures/rounds/web)
 is such a round, with an error frame.
+
+Before adopting a round, an agent can read it where it is: `frames`, `tree` and `image` take
+`--dir <directory>` in place of `--round`, read the staged round with no galley, and write nothing
+(DESIGN D42). `tree --dir out --frame <key> --at x,y` names the element under a point.
 
 ## Docs
 

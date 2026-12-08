@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'feature.dart';
 import 'frame_key.dart';
 import 'frame_tree.dart';
 import 'galley.dart';
 import 'json.dart';
 import 'refused.dart';
+import 'stored_round.dart';
 import 'verdict.dart';
 
 /// What a galley holds, listed for an agent that reviews without the canvas: its rounds, a
@@ -74,13 +77,27 @@ Future<JsonMap> framesListed(
   int n, {
   required ImageNamer? image,
   String? imagesUnnamed,
+}) async => {
+  'round': n,
+  ...await roundFramesListed(
+    await galley.round(n),
+    image: image == null ? null : (path) => image(n, path),
+    imagesUnnamed: imagesUnnamed,
+  ),
+};
+
+/// [framesListed] of a round already read, which need not be one of a galley's: a producer's
+/// render not yet adopted, read where it was staged (`galley frames --dir`). Without `round`:
+/// the caller says what the round is. [image] names a file of it by its path in the round.
+Future<JsonMap> roundFramesListed(
+  StoredRound stored, {
+  required FutureOr<String> Function(String path)? image,
+  String? imagesUnnamed,
 }) async {
   if ((image == null) == (imagesUnnamed == null)) {
     throw ArgumentError('name the images, or say why they are not named, not both or neither');
   }
-  final stored = await galley.round(n);
   return {
-    'round': n,
     'feature': stored.feature?.toJson(),
     'images': ?imagesUnnamed,
     'frames': [
@@ -90,7 +107,7 @@ Future<JsonMap> framesListed(
           'status': f.record.status.name,
           if (image != null)
             'image': switch (f.record.image) {
-              final path? => await image(n, path),
+              final path? => await image(path),
               null => null,
             },
           'tree': f.tree != null,
@@ -115,24 +132,41 @@ Future<JsonMap> treeListed(
   FrameKey key, {
   required ImageNamer image,
   ({double x, double y})? at,
+}) async => {
+  'round': n,
+  ...await roundTreeListed(
+    await galley.round(n),
+    key,
+    of: 'round $n',
+    image: (path) => image(n, path),
+    at: at,
+  ),
+};
+
+/// [treeListed] of a round already read, as [roundFramesListed] is: [of] names the round in a
+/// refusal.
+Future<JsonMap> roundTreeListed(
+  StoredRound stored,
+  FrameKey key, {
+  required String of,
+  required FutureOr<String> Function(String path) image,
+  ({double x, double y})? at,
 }) async {
-  final stored = await galley.round(n);
   final frame = stored.round.frame(key);
-  if (frame == null) throw Refused.missing('round $n has no frame $key');
+  if (frame == null) throw Refused.missing('$of has no frame $key');
   final tree = frame.tree;
   if (tree == null) {
     throw Refused.missing(
-      'frame $key of round $n has no widget tree'
+      'frame $key of $of has no widget tree'
       '${frame.record.errors.isEmpty ? '' : ': it is an error frame'}',
     );
   }
   final device = frame.record.device;
   JsonMap node(WidgetNode w) => {'node': w.indexPath.join('.'), ...w.toJson()};
   return {
-    'round': n,
     'frame': '$key',
     'image': switch (frame.record.image) {
-      final path? => await image(n, path),
+      final path? => await image(path),
       null => null,
     },
     // Rects are in logical pixels; the image is in physical ones, this many to each.

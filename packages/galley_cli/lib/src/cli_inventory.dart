@@ -76,6 +76,44 @@ mixin _OfRound on _GalleyCommand {
     return roundFor(galley, round: round, feature: _args.option('feature')?.trim());
   }
 
+  /// `--dir`, a round a producer wrote and `pack --check` has not adopted: reviewed where it was
+  /// staged, before it is a round. Rejected: adopting it into a scratch galley to read it, which
+  /// would copy every image for a look, and number a round that is not one.
+  void addStaged() => argParser.addOption(
+    'dir',
+    help:
+        'A staged round: the directory a producer wrote, read where it is, before `pack --check` '
+        'adopts it. No galley is read, and nothing is written.',
+    valueHelp: 'path',
+  );
+
+  /// The round `--dir` names, read and checked as `pack --check` reads it, with its directory
+  /// made absolute; null without `--dir`. Refused with `--round` or `--feature`, which name a
+  /// galley's round, not a staged one.
+  Future<({String dir, StoredRound stored})?> staged() async {
+    final given = _args.option('dir');
+    if (given == null) return null;
+    if (_args.option('round') != null || _args.option('feature') != null) {
+      throw UsageException('--dir reads a staged round: not with --round or --feature', usage);
+    }
+    // Absolute, with `..` resolved: the paths it prints are opened from wherever an agent is.
+    final resolved = Directory.current.uri.resolveUri(Uri.directory(given)).toFilePath();
+    final dir = resolved.length > 1 && resolved.endsWith(Platform.pathSeparator)
+        ? resolved.substring(0, resolved.length - 1)
+        : resolved;
+    if (!File('$dir/index.json').existsSync()) {
+      throw Refused.invalid('$given has no index.json: give the directory the producer wrote');
+    }
+    return (
+      dir: dir,
+      stored: await GalleyDirectory.readRendered(dir, 'the round staged at $given'),
+    );
+  }
+
+  /// A staged round's file at [path], as a path on this machine.
+  static String stagedFile(String dir, String path) =>
+      Directory(dir).uri.resolve(path).toFilePath();
+
   FrameKey get frameKey => FrameKey.parse(
     _args.option('frame') ??
         (throw UsageException('--frame is required: `galley frames` lists them', usage)),
@@ -129,6 +167,7 @@ final class _Frames extends _GalleyCommand with _OfRound {
   _Frames(super.c) {
     argParser.addFlag('json', help: 'One JSON document, for an agent.');
     addOfRound();
+    addStaged();
   }
 
   @override
@@ -140,6 +179,14 @@ final class _Frames extends _GalleyCommand with _OfRound {
 
   @override
   Future<int> run() async {
+    // A staged round is `{"staged": <dir>, ...}`, with no "round": it has no number yet.
+    if (await staged() case (:final dir, :final stored)) {
+      final listed = {
+        'staged': dir,
+        ...await roundFramesListed(stored, image: (path) => _OfRound.stagedFile(dir, path)),
+      };
+      return _said(listed, 'Staged at $dir');
+    }
     final (galley: target, by: _) = await acting(needsBy: false);
     final n = await ofRound(target);
     final listed = target is ServerGalley
@@ -153,6 +200,10 @@ final class _Frames extends _GalleyCommand with _OfRound {
                 'names its frame\'s',
           )
         : await framesListed(target, n, image: _imageNamer(c, target));
+    return _said(listed, 'Round $n');
+  }
+
+  int _said(JsonMap listed, String round) {
     if (_args.flag('json')) {
       write(listed);
       return 0;
@@ -160,7 +211,7 @@ final class _Frames extends _GalleyCommand with _OfRound {
     final frames = (listed['frames']! as List).cast<JsonMap>();
     final feature = (listed['feature'] as JsonMap?)?['name'];
     c.out.writeln(
-      'Round $n${feature == null ? '' : ', feature $feature'}: ${frames.length} '
+      '$round${feature == null ? '' : ', feature $feature'}: ${frames.length} '
       '${frames.length == 1 ? 'frame' : 'frames'}.',
     );
     for (final f in frames) {
@@ -185,6 +236,7 @@ final class _Tree extends _GalleyCommand with _OfRound {
       );
     addFrame();
     addOfRound();
+    addStaged();
   }
 
   @override
@@ -198,14 +250,31 @@ final class _Tree extends _GalleyCommand with _OfRound {
   Future<int> run() async {
     final key = frameKey;
     final at = _point(_args.option('at'), usage);
-    final (galley: target, by: _) = await acting(needsBy: false);
-    final n = await ofRound(target);
-    final listed = await treeListed(target, n, key, image: _imageNamer(c, target), at: at);
+    final JsonMap listed;
+    final String round;
+    if (await staged() case (:final dir, :final stored)) {
+      round = 'Staged at $dir';
+      listed = {
+        'staged': dir,
+        ...await roundTreeListed(
+          stored,
+          key,
+          of: 'the round staged at $dir',
+          image: (path) => _OfRound.stagedFile(dir, path),
+          at: at,
+        ),
+      };
+    } else {
+      final (galley: target, by: _) = await acting(needsBy: false);
+      final n = await ofRound(target);
+      round = 'Round $n';
+      listed = await treeListed(target, n, key, image: _imageNamer(c, target), at: at);
+    }
     if (_args.flag('json')) {
       write(listed);
       return 0;
     }
-    c.out.writeln('Round $n, $key: ${listed['image'] ?? 'no image'}');
+    c.out.writeln('$round, $key: ${listed['image'] ?? 'no image'}');
     c.out.writeln(
       'Rects in logical pixels; the image has ${listed['pixel_ratio']} physical pixels to each.',
     );
@@ -242,6 +311,7 @@ final class _Image extends _GalleyCommand with _OfRound {
   _Image(super.c) {
     addFrame();
     addOfRound();
+    addStaged();
   }
 
   @override
@@ -254,18 +324,27 @@ final class _Image extends _GalleyCommand with _OfRound {
   @override
   Future<int> run() async {
     final key = frameKey;
-    final (galley: target, by: _) = await acting(needsBy: false);
-    final n = await ofRound(target);
-    final frame = (await target.round(n)).round.frame(key);
-    if (frame == null) throw Refused.missing('round $n has no frame $key');
+    final StoredRound stored;
+    final String of;
+    final FutureOr<String> Function(String path) named;
+    if (await staged() case (:final dir, stored: final s)) {
+      (stored, of, named) = (s, 'the round staged at $dir', (p) => _OfRound.stagedFile(dir, p));
+    } else {
+      final (galley: target, by: _) = await acting(needsBy: false);
+      final n = await ofRound(target);
+      final namer = _imageNamer(c, target);
+      (stored, of, named) = (await target.round(n), 'round $n', (p) => namer(n, p));
+    }
+    final frame = stored.round.frame(key);
+    if (frame == null) throw Refused.missing('$of has no frame $key');
     final path = frame.record.image;
     if (path == null) {
       throw Refused.missing(
-        'frame $key of round $n has no image'
+        'frame $key of $of has no image'
         '${frame.record.errors.isEmpty ? '' : ': it is an error frame'}',
       );
     }
-    c.out.writeln(await _imageNamer(c, target)(n, path));
+    c.out.writeln(await named(path));
     return 0;
   }
 }
