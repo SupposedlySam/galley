@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- Fixed: in `galley changes --json`, every entry in `marks` says `raised_in`, an event as well as
+  the mark raised (DESIGN D41), so a filter by feature keeps an answer to an older mark.
+
 ## 0.7.1
 
 - Added: each release attaches the CLI compiled for macOS arm64, `galley-<version>-macos-arm64`,

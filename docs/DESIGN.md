@@ -2946,7 +2946,9 @@ it last looked, and a cheap way to know when to look.
   token. Without `--since` it gives only a token: where the galley is now, to start from.
   `--json` gives `{"token", "rounds", "marks", "verdicts", "damaged"}`, each list present when
   empty. A mark raised is `{"mark", "seq": 0, "event": "raised", ...}`, and its n-th event is
-  `{"mark", "seq": n, ...}` with the event's own JSON. A mark that does not read is listed
+  `{"mark", "seq": n, ...}` with the event's own JSON. Every entry says `raised_in`, the round its mark was
+  raised in, or null when that is not known. *Corrected in 0.7.2:* only the raising said it, so
+  a reader filtering by feature dropped every event on a mark raised before its token. A mark that does not read is listed
   every time, in `damaged`: a change on it is not known, and is said rather than left out.
 - **It is built from what a galley already keeps** (`galleyChanges`, in the core): marks with
   their histories, verdicts, and finished rounds. All are append-only, and all but rounds are

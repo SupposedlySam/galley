@@ -172,7 +172,10 @@ final class GalleyChanges {
 /// What changed in [galley] since [since], or, with none, only where it is now.
 ///
 /// A mark raised is `{"mark", "seq": 0, "event": "raised", ...}`; its n-th event is
-/// `{"mark", "seq": n, ...}` with the event's own JSON. Each is reported once: an id seen
+/// `{"mark", "seq": n, ...}` with the event's own JSON. Each says `raised_in`, the round the mark
+/// was raised in (null when not known), so a reader filtering by feature keeps an event on a mark
+/// raised before its token; rejected, that only the raising says it, which such a reader drops.
+/// Each is reported once: an id seen
 /// within [changeWindow] of the token is not reported again, and one older than that was
 /// reported by an earlier call.
 Future<GalleyChanges> galleyChanges(Galley galley, {ChangeToken? since}) async {
@@ -202,7 +205,7 @@ Future<GalleyChanges> galleyChanges(Galley galley, {ChangeToken? since}) async {
       timed.add((
         id: '${m.id}/${i + 1}',
         at: e.at,
-        json: {'mark': m.id, 'seq': i + 1, ...e.toJson()},
+        json: {'mark': m.id, 'seq': i + 1, ...e.toJson(), 'raised_in': p.raisedIn},
       ));
     }
   }

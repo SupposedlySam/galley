@@ -37,7 +37,7 @@ void main() {
   // before it, and stands for a write the token cannot see (DESIGN D41, not done).
   final after = MemoryGalley(
     [
-      placed(raised('m1', 0, history: [answer])),
+      placed(raised('m1', 0, history: [answer]), raisedIn: 2),
       placed(raised('m2', 40), raisedIn: 3),
       placed(raised('m3', 15)),
       placed(raised('m4', 5)),
@@ -75,6 +75,12 @@ void main() {
     expect(
       [for (final m in json['marks']! as List) ((m as Map)['mark'], m['seq'], m['event'])],
       [('m3', 0, 'raised'), ('m1', 1, 'answered'), ('m2', 0, 'raised')],
+    );
+    // Every entry says the round its mark was raised in, an event as well as the mark, so a
+    // reader filtering by feature keeps an answer to a mark raised before its token.
+    expect(
+      [for (final m in json['marks']! as List) ((m as Map)['mark'], m['raised_in'])],
+      [('m3', 1), ('m1', 2), ('m2', 3)],
     );
     expect((json['marks']! as List).last, {
       'mark': 'm2',
