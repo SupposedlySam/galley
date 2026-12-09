@@ -4,8 +4,9 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
-## Unreleased
+## 0.8.0
 
+- Changed: `galley serve` serves the canvas built in 0.8.0.
 - Breaking: a galley on this machine takes a verdict only from a reviewer its owner named with
   `galley reviewers --add <name>`, and none until one is (DESIGN D50). An agent can no longer
   approve a round under its own name. Name your reviewers once to keep giving verdicts.
