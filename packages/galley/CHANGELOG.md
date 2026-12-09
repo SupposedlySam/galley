@@ -9,6 +9,11 @@ patch (DESIGN D8).
 - Fixed: taking a frame down pumps 200 ms of fake time (DESIGN D46), so a controller that
   cancels its timer on the next tick, or from an async stop, no longer fails the frame's test
   with "A Timer is still pending". A timer that is never cancelled still fails.
+- Added: a host can set the after-tap depth per scenario (`afterTapDepthFor`) and name the
+  subtree whose taps are captured (`afterTapScopeFor`), so a scenario that mounts the app's
+  shell need not capture every tab (DESIGN D48). A tap outside the scope is still followed and
+  says where it leads; only its after-state is not captured. A round claims `after-tap` when
+  any scenario captures them. Both default to what a host did before.
 
 ## 0.7.2
 

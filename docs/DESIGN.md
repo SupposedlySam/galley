@@ -3124,3 +3124,29 @@ drag with either tool, already worked.
   it; Cmd or Ctrl with it pans rather than zooms), touch pinch (it shares the trackpad's code),
   and a Space release missed while the window was blurred, which leaves the hand on until the
   next release.
+
+## D48 · A scenario sets its own after-tap depth and the subtree whose taps are captured (2026-12-09)
+
+A host that mounted the app's shell in one scenario, so its frames looked like the real screen,
+had every tab and header control tapped and captured: 89 of a round's 102 frames were
+after-states, mostly of the shell, burying the 13 the reviewer had to judge. `afterTapDepth`
+was one setting for every scenario, so turning it off for the shell turned it off for all.
+
+- **`GalleyHost.afterTapDepthFor(scenario)`** defaults to `afterTapDepth`; 0 captures none of
+  that scenario's taps while others keep theirs. It wins over `captureAfterTaps`, so a host
+  with after-taps off can ask for them on one scenario. A negative depth is an error.
+- **`GalleyHost.afterTapScopeFor(scenario)`** names a widget key; only taps built under a
+  widget with that key are captured. It applies at every depth, so a dialog the feature opens
+  (in the app's overlay) is captured only if the key sits above both.
+- **A tap outside the scope, or deeper than the depth, is still followed.** Its hotspot says
+  where it leads; only the frame after it is not planned (a change in place not captured,
+  which the canvas already says). Rejected: not following it, which would say "unknown" of
+  every tab a reviewer can see leads somewhere.
+- **Methods on the host, not fields of the scenario.** `GalleyScenario` is core's
+  `ScreenScenario`, so a producer that is not Flutter derives the same frames, and a capture
+  depth or a widget `Key` is not part of what a scenario plans.
+- Rejected: a predicate over the tap, which cannot see the widget tree its id is made from; a
+  list of excluded keys, which grows with every control the shell gains.
+- **The round claims `after-tap` when any scenario captures them.** `pack --check` refuses only
+  an after-state without the claim, so a round where some scenarios capture none reads right.
+- A scope key found nowhere in a frame leaves its taps uncaptured, not an error.

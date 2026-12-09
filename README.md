@@ -121,10 +121,23 @@ an app tested only one widget at a time often lacks some of them, and they are m
 - **Build the fakes per scenario** (`Fakes.forScenario(frame.scenario.name)` above), so one
   scenario is "a new user" and another "a full feed", each with data a reviewer can judge.
 - **A tap on the app's chrome is followed too**, when after-taps are on: every tab and menu
-  becomes a frame of its own. Keep a feature's round to the feature's screens.
-- **A controller that keeps a timer** must cancel it when its widget is disposed. Galley takes
-  every frame down before its test ends, and `flutter test` fails a test that leaves a timer
-  pending.
+  would become a frame of its own. Key the feature's body and capture only its taps, or set
+  the depth for that scenario alone (DESIGN D48). A tap outside the scope still says where it
+  leads; only its after-state is not captured:
+
+  ```dart
+  static const feature = ValueKey('feature'); // on the feature's body, inside the shell
+
+  @override
+  Key? afterTapScopeFor(GalleyScenario s) => s.name == 'shell' ? feature : null;
+
+  @override
+  int afterTapDepthFor(GalleyScenario s) => s.name == 'settings' ? 0 : afterTapDepth;
+  ```
+- **A controller that keeps a timer** must cancel it when its widget goes. Galley takes every
+  frame down before its test ends and gives teardown 200 ms of fake time to finish (D46), so a
+  cancel on the next tick is fine; a timer never cancelled fails the test, as `flutter test`
+  fails any test that leaves one pending.
 - **What the test cannot draw** (emoji, platform views, native video) is missing in every
   frame, however the app is mounted. Judge those on a device.
 
