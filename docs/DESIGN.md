@@ -3098,3 +3098,29 @@ an async stop that awaits 5 ms.
 - Rejected: a host hook for app teardown. It would put the app's knowledge of its own timers
   into the host, which is the plumbing the report was about. A teardown that needs longer than
   200 ms still fails, named, and is the evidence that would justify one.
+
+## D47 · The pointer navigates the board as Figma's does (2026-12-09)
+
+A reviewer reached for the wheel to move along the board and zoomed instead. Measured against
+the canvas before: a plain wheel zoomed, Shift and the wheel zoomed, a sideways scroll did
+nothing, and Cmd or Ctrl and the wheel zoomed like a plain wheel. Trackpad pan and pinch, and a
+drag with either tool, already worked.
+
+- **The wheel pans.** Shift turns a vertical turn into a horizontal pan, and a sideways scroll
+  pans across; the two add. **Cmd or Ctrl and the wheel zoom about the pointer**
+  (`exp(-dy/200)` a step), as does a browser pinch and a trackpad or touch pinch, within the
+  existing 0.01 to 6 limits. The + and − shortcuts use the same zoom about a point
+  (`zoomedAt`, in `pointer_navigation.dart`, pure and tested alone).
+- **Space held pans on drag with any tool** and shows a grab cursor; a click with Space held
+  marks nothing. Space is ignored while a field has the keyboard (a space in a note is a
+  space), in the preview, and with Cmd, Ctrl or Alt held. Its release is always seen by the
+  canvas, wherever the focus went.
+- **The viewer's own zoom is off** (`scaleEnabled: false`) and is done from its interaction
+  callbacks instead. Its wheel listener runs before any parent's, so a parent `Listener`
+  cannot cancel its zoom.
+  - Rejected: a parent `Listener` undoing the viewer's zoom (it flickers), a huge
+    `scaleFactor` (it breaks pinch inertia), and a rewritten viewer.
+- Not covered by a test: a trackpad scroll in a real browser (left to the viewer, which pans
+  it; Cmd or Ctrl with it pans rather than zooms), touch pinch (it shares the trackpad's code),
+  and a Space release missed while the window was blurred, which leaves the hand on until the
+  next release.

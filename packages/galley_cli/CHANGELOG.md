@@ -10,6 +10,9 @@ patch (DESIGN D8).
   ran: the test was skipped, as by the tag skip the README suggests, so pack it with
   `galley pack -- --run-skipped`, or it does not call `galley(host)`. On exit 79 the arguments
   after `--` matched no frame.
+- Fixed: the canvas navigates the board as Figma's does (DESIGN D47). The wheel pans, Shift and
+  the wheel or a sideways scroll pan across, Cmd or Ctrl and the wheel or a pinch zoom about the
+  pointer, and Space held pans on drag with any tool, so a click with Space held marks nothing.
 
 ## 0.7.2
 
