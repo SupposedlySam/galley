@@ -13,7 +13,7 @@ boxes), platform views and native video. Network images are placeholders. A fram
 had to fake ([below](#what-a-round-contains)). To review a feature as it sits in the app, see
 [Showing a feature inside the app](#showing-a-feature-inside-the-app).
 
-**Status: 0.7.2, the local loop, its canvas, and a server on zonai.** Galley renders and records a round of
+**Status: 0.7.3, the local loop, its canvas, and a server on zonai.** Galley renders and records a round of
 frames from inside an app's own `flutter test`, and `galley_cli` keeps rounds and marks in a local
 galley: pack, mark, pull, answer, verify, with every mark carried into the next round. `galley
 serve` serves that galley on this machine, with the canvas, where its owner marks the round in a
@@ -41,7 +41,7 @@ dev_dependencies:
     git:
       url: https://github.com/SupposedlySam/galley
       path: packages/galley
-      ref: v0.7.2
+      ref: v0.7.3
 ```
 
 Write one host in `test/`. It is the app's only Galley code:
@@ -152,7 +152,7 @@ dev_dependencies:
     git:
       url: https://github.com/SupposedlySam/galley
       path: packages/galley_cli
-      ref: v0.7.2
+      ref: v0.7.3
 ```
 
 Add `.galley/` to `.gitignore`. Otherwise the earlier rounds make every later round look as if

@@ -4,7 +4,7 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
-## Unreleased
+## 0.7.3
 
 - Fixed: taking a frame down pumps 200 ms of fake time (DESIGN D46), so a controller that
   cancels its timer on the next tick, or from an async stop, no longer fails the frame's test

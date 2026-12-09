@@ -9,7 +9,7 @@
 /// so a release that bumps the pubspecs and forgets this fails its checks. Rejected: reading a
 /// pubspec at run time. A compiled server or bundle carries no pubspec, so it would answer
 /// "unknown" exactly where the answer is needed.
-const galleyVersion = '0.7.2';
+const galleyVersion = '0.7.3';
 
 /// How a Galley server says which release it is: `GET /version`, answered
 /// `{"galley": "<version>"}`. Both servers answer it, the front door and `galley serve`, and

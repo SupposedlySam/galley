@@ -4,8 +4,9 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
-## Unreleased
+## 0.7.3
 
+- Changed: `galley serve` serves the canvas built in 0.7.3.
 - Fixed: `pack` and `push` say why a galley test wrote no round (DESIGN D44). On exit 0 no frame
   ran: the test was skipped, as by the tag skip the README suggests, so pack it with
   `galley pack -- --run-skipped`, or it does not call `galley(host)`. On exit 79 the arguments
