@@ -4,6 +4,11 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- Changed: a verdict given with `via` is refused, naming why: a server does not store which
+  agent gave it yet (DESIGN D50).
+
 ## 0.7.3
 
 - No change.

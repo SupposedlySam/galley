@@ -80,6 +80,7 @@ final class ServedGalley implements Galley {
     required VerdictKind kind,
     required String by,
     String? note,
+    String? via,
   }) async {
     // The galley gives the time, as it does an event's (D13).
     final reply = await _post(_api(['verdicts']), {
@@ -87,6 +88,7 @@ final class ServedGalley implements Galley {
       'verdict': kind.json,
       'by': by,
       'note': ?note,
+      'via': ?via,
     });
     return RoundVerdict.fromJson(reply, 'verdict');
   }

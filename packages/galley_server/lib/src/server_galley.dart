@@ -318,13 +318,23 @@ final class ServerGalley implements Galley {
   /// for the answer and judged again by the server, which does not know them: as a
   /// conflict when a newer round was pushed since the reviewer read theirs, which reading again
   /// mends. The verdict returned has the server's time.
+  ///
+  /// [via] is refused: a server has no column for it, and a verdict that dropped it would say
+  /// the reviewer typed it themselves (DESIGN D50, Not done).
   @override
   Future<RoundVerdict> giveVerdict({
     required int round,
     required VerdictKind kind,
     required String by,
     String? note,
+    String? via,
   }) async {
+    if (via != null && via.trim().isNotEmpty) {
+      throw const Refused.invalid(
+        'a galley on a server does not record which agent gave a verdict yet; give it without '
+        '--via',
+      );
+    }
     final members = await _members();
     final mine = _mine(members);
     if (by != mine.alias) {

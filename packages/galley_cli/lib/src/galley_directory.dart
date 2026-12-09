@@ -385,6 +385,27 @@ final class GalleyDirectory {
     _signal();
   }
 
+  // ---- reviewers ----
+
+  String get _reviewersFile => '$path/reviewers.json';
+
+  /// Every change to who reviews the galley (D50), oldest first; null before the first, when
+  /// its owner has named nobody, which is not the same as having named and removed everyone.
+  ///
+  /// Appended to, never changed: a reviewer removed is a change, not a name erased.
+  List<ReviewerChange>? reviewerChanges() {
+    final f = File(_reviewersFile);
+    if (!f.existsSync()) return null;
+    return _read(f, (json, context) {
+      if (json is! List<Object?>) throw FormatException('$context: expected a list');
+      return [for (final (i, c) in json.indexed) ReviewerChange.fromJson(c, '$context[$i]')];
+    });
+  }
+
+  /// Writes every change to who reviews the galley.
+  void saveReviewerChanges(List<ReviewerChange> changes) =>
+      _write(_reviewersFile, [for (final c in changes) c.toJson()]);
+
   /// `.galley/changed`: rewritten by every write `galley changes` reports, a mark, a finished
   /// round's placements or a verdict, so an agent's waker can watch one file and call
   /// `changes --since` only when it moves (DESIGN D41).

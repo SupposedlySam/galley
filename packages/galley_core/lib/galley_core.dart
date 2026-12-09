@@ -29,6 +29,7 @@ export 'src/round_check.dart';
 export 'src/screens.dart';
 export 'src/sha256.dart';
 export 'src/record.dart';
+export 'src/reviewer_list.dart';
 export 'src/source_location.dart';
 export 'src/status.dart';
 export 'src/stored_round.dart';

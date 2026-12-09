@@ -105,6 +105,7 @@ final class MemoryGalley implements Galley {
     required VerdictKind kind,
     required String by,
     String? note,
+    String? via,
   }) => throw UnimplementedError();
 
   @override

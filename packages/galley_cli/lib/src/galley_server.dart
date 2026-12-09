@@ -25,11 +25,12 @@ import 'local_galley.dart';
 ///                                   from -> 200 {}, kept once however often it is sent (D22)
 /// GET  /api/tried                   {"tries": [...]}, in the order first tried
 /// POST /api/verdicts                {"round": n, "verdict": "approved" | "changes_asked",
-///                                   "by", "note"?} -> 201 the verdict as kept, with the
-///                                   galley's "at" (D34)
+///                                   "by", "note"?, "via"?} -> 201 the verdict as kept, with
+///                                   the galley's "at" (D34); refused unless "by" is a
+///                                   reviewer (D50)
 /// GET  /api/verdicts                {"verdicts": [...]}, oldest first
 /// GET  /api/reviewers               {"reviewers": {"value": [alias...]} | {"unknown": "why"}}
-///                                   (D36)
+///                                   (D36): the names `galley reviewers` gave (D50)
 /// GET  /version                    {"galley": "<version>"}, as the front door says it
 ///                                   ([ReleaseSaid]): `galley host` and `serve` name a server
 ///                                   already on their port by it
@@ -195,6 +196,7 @@ final class GalleyServer {
           kind: VerdictKind.fromJson(body.string('verdict'), 'request.verdict'),
           by: body.string('by'),
           note: body.optionalString('note'),
+          via: body.optionalString('via'),
         );
         _json(request.response, 201, verdict.toJson());
       case ['verdicts'] when get:

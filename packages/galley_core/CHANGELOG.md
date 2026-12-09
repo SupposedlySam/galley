@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- Breaking: `Galley.giveVerdict` takes `via`, the agent that gave a verdict for its reviewer
+  (DESIGN D50). `RoundVerdict.via` keeps it, and its JSON has `"via"` when there is one.
+- Added: `ReviewerChange` and `reviewersAfter`, a galley's reviewers kept as changes, and
+  `verdictByRefusal`, which refuses a verdict from anyone not a reviewer (DESIGN D50).
+
 ## 0.7.3
 
 - No change.

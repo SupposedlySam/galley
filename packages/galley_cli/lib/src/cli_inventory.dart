@@ -403,7 +403,10 @@ final class _Changes extends _GalleyCommand with _OfRound {
       }
       for (final v in changes.verdicts) {
         final kind = VerdictKind.values.where((k) => k.json == v['verdict']).firstOrNull;
-        c.out.writeln('${v['by']} ${kind?.verb ?? v['verdict']} round ${v['round']} at ${v['at']}');
+        final via = v['via'] == null ? '' : ' (via ${v['via']})';
+        c.out.writeln(
+          '${v['by']}$via ${kind?.verb ?? v['verdict']} round ${v['round']} at ${v['at']}',
+        );
       }
       for (final d in changes.damaged) {
         c.out.writeln('${d.id} does not read, and what changed on it is not known: ${d.why}');

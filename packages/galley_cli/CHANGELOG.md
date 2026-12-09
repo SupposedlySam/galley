@@ -4,6 +4,17 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- Breaking: a galley on this machine takes a verdict only from a reviewer its owner named with
+  `galley reviewers --add <name>`, and none until one is (DESIGN D50). An agent can no longer
+  approve a round under its own name. Name your reviewers once to keep giving verdicts.
+- Added: `galley reviewers` lists who may give a verdict, and `--add` and `--remove` change it,
+  kept in `.galley/reviewers.json` as changes. In a linked galley it lists the server's reviewers.
+- Added: `galley verdict --via <agent>` (or `GALLEY_VIA`) says which agent gave a verdict for its
+  reviewer. It counts as the reviewer's. `galley serve` takes `"via"` too.
+- Changed: `galley status` names the reviewers still to speak on this machine too, once named.
+
 ## 0.7.3
 
 - Changed: `galley serve` serves the canvas built in 0.7.3.

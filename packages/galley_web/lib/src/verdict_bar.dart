@@ -108,7 +108,8 @@ class _VerdictBarState extends State<VerdictBar> {
           padding: const EdgeInsets.only(top: 4),
           child: Text(
             key: ValueKey('verdict by ${v.by}'),
-            '${v.by} ${v.kind == VerdictKind.approved ? 'approved' : 'asked for changes'}'
+            '${v.by}${v.via == null ? '' : ' (via ${v.via})'} '
+            '${v.kind == VerdictKind.approved ? 'approved' : 'asked for changes'}'
             '${v.note == null ? '' : ': ${v.note}'} · '
             '${_comments(unresolvedWhen(v, marks))} unresolved then',
             style: quiet,

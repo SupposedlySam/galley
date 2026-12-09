@@ -50,6 +50,25 @@ String? repinRefusal(Repinned repin, {required int? newest, required Iterable<Fr
   return null;
 }
 
+/// Why a verdict by [by] is refused in a galley whose reviewers are [reviewers], or null: [by]
+/// is one of them (DESIGN D50).
+///
+/// Only a reviewer gives a verdict, as on a server (D34, D36), so an agent working on a feature
+/// cannot approve it under its own name. A person who asks their agent to approve gives the
+/// verdict as themselves, through it ([RoundVerdict.via]). When who reviews the galley is not
+/// known, no verdict is taken, and the refusal says why: an unknown list is not a list that
+/// lets everyone in. The names are matched exactly, as a server's aliases are, and the
+/// refusal lists them, so a misspelt name is plain.
+String? verdictByRefusal(String by, Recorded<List<String>> reviewers) => switch (reviewers) {
+  Known(value: final names) when names.contains(by.trim()) => null,
+  Known(value: []) => 'only a reviewer gives a verdict, and this galley has none',
+  Known(value: final names) =>
+    'only a reviewer gives a verdict, and ${by.trim()} is not one of this galley\'s: '
+        '${names.join(', ')}',
+  Unrecorded(:final reason) =>
+    'only a reviewer gives a verdict, and who reviews this galley is not known ($reason)',
+};
+
 /// What [verdictRefusal] knows of the feature a verdict's round was pushed for (DESIGN D40):
 /// its [name], and the newest finished round pushed for it, [newest]; or that it names none.
 final class FeatureOfRound {

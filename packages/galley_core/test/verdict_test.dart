@@ -29,6 +29,20 @@ void main() {
       expect(said('ana', 3, approved, 1).toJson().containsKey('note'), false);
     });
 
+    test('says the agent that gave it for its reviewer, when one did (DESIGN D50)', () {
+      final v = RoundVerdict(round: 3, kind: approved, by: 'ana', at: t(1), via: ' claude ');
+      expect(v.via, 'claude');
+      expect(v.toJson()['via'], 'claude');
+      expect(RoundVerdict.fromJson(v.toJson(), 'v'), v);
+      expect(v, isNot(said('ana', 3, approved, 1)), reason: 'via is part of what was said');
+      expect('$v', 'ana (via claude) approved round 3');
+      // A blank via is none, and none is not written.
+      final own = RoundVerdict(round: 3, kind: approved, by: 'ana', at: t(1), via: ' ');
+      expect(own.via, isNull);
+      expect(own.toJson().containsKey('via'), isFalse);
+      expect('$own', 'ana approved round 3');
+    });
+
     test('trims what it is given, and a blank note is none', () {
       final v = RoundVerdict(round: 1, kind: approved, by: '  ana ', at: t(0), note: '  \n ');
       expect(v.by, 'ana');
@@ -344,6 +358,81 @@ void main() {
           MarkStatus.reopened,
         ],
       );
+    });
+  });
+  group('who reviews a galley on this machine (DESIGN D50)', () {
+    ReviewerChange change(String name, bool added, int minute) =>
+        ReviewerChange(name: name, added: added, by: 'owner', at: t(minute));
+
+    test('a change reads back what it wrote, trimmed', () {
+      final c = ReviewerChange(name: ' ana ', added: true, by: ' owner ', at: t(1));
+      expect((c.name, c.by), ('ana', 'owner'));
+      expect(c.toJson(), {
+        'name': 'ana',
+        'change': 'added',
+        'by': 'owner',
+        'at': '2026-12-03T10:01:00.000Z',
+      });
+      for (final c in [change('ana', true, 1), change('ana', false, 2)]) {
+        expect(ReviewerChange.fromJson(c.toJson(), 'c'), c);
+      }
+      expect(
+        () => ReviewerChange.fromJson({...c.toJson(), 'change': 'promoted'}, 'c'),
+        throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('c.change'))),
+      );
+      // The population: each way a change cannot be, and the field each names.
+      final cases = <String, ReviewerChange Function()>{
+        'name': () => ReviewerChange(name: ' ', added: true, by: 'o', at: t(0)),
+        'by': () => ReviewerChange(name: 'ana', added: true, by: ' ', at: t(0)),
+        'at': () => ReviewerChange(name: 'ana', added: true, by: 'o', at: DateTime(2026)),
+      };
+      for (final MapEntry(key: field, value: make) in cases.entries) {
+        expect(make, throwsA(isA<ArgumentError>().having((e) => e.name, 'name', field)));
+      }
+    });
+
+    test('the reviewers are each name whose last change added it, sorted', () {
+      expect(reviewersAfter([]), isEmpty);
+      expect(
+        reviewersAfter([
+          change('cy', true, 1),
+          change('ben', true, 2),
+          change('ana', true, 3),
+          change('ben', false, 4),
+          change('cy', false, 5),
+          change('cy', true, 6),
+        ]),
+        ['ana', 'cy'],
+      );
+    });
+
+    test('a verdict is taken only from a reviewer, and never while who reviews is unknown', () {
+      final named = Known(['ana', 'ben']);
+      // The population: a reviewer, one padded, a name not among them, the same in another
+      // case, a galley with none, and one whose reviewers are not known.
+      final cases = <String, (String, Recorded<List<String>>, String?)>{
+        'a reviewer': ('ana', named, null),
+        'a reviewer, padded': (' ben ', named, null),
+        'an agent under its own name': (
+          'crawler-3',
+          named,
+          'only a reviewer gives a verdict, and crawler-3 is not one of this galley\'s: ana, ben',
+        ),
+        'another case': ('Ana', named, 'Ana is not one of'),
+        'none named': ('ana', const Known(<String>[]), 'and this galley has none'),
+        'not known': (
+          'ana',
+          Unrecorded('nobody named them'),
+          'who reviews this galley is not known (nobody named them)',
+        ),
+      };
+      for (final MapEntry(key: why, value: (by, reviewers, refusal)) in cases.entries) {
+        expect(
+          verdictByRefusal(by, reviewers),
+          refusal == null ? isNull : contains(refusal),
+          reason: why,
+        );
+      }
     });
   });
 }

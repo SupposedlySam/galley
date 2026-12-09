@@ -621,6 +621,11 @@ void main() {
         LocalGalley(store(), repository: dir.path, now: () => time, newId: () => 'unused');
     final raeAt = DateTime.utc(2026, 11, 27, 0, 2, 30), cyAt = DateTime.utc(2026, 11, 27, 1);
     await galley(['pack', '--feature', 'checkout-v2']);
+    expect(
+      await galley(['reviewers', '--add', 'Rae', '--add', 'Cy', '--add', 'Lee', '--by', 'Owner']),
+      0,
+      reason: '$err',
+    );
     for (final note in ['tight', 'grey']) {
       await galley(['mark', '--frame', '$_home', '--node', '0', '--note', note, '--by', 'Rae']);
     }
@@ -655,8 +660,8 @@ void main() {
           'compared · 0 the same.',
       '  --json lists the 2 frames it touched.',
       '  Cy asked for changes on round 2: the buy button is clipped  (1 mark unresolved then)',
-      '  Who else reviews it is not known: a galley on this machine has no members, and a '
-          'reviewer is whatever name they typed.',
+      '  Lee has given no verdict on it',
+      '  Rae has given no verdict on it',
       'Newest approved: round 1 (commit not known, checkout-v2).',
       'Each reviewer\'s newest verdict:',
       '  Cy asked for changes on round 2: the buy button is clipped  (1 mark unresolved then)',
@@ -672,7 +677,13 @@ void main() {
       'feature': {'name': 'checkout-v2'},
     });
     expect(json['approved'], false);
-    expect(json['every_reviewer'], {'unknown': LocalGalley.noReviewers});
+    expect(json['every_reviewer'], {
+      'value': [
+        {'by': 'Cy', 'on_newest': (json['reviewers'] as List<Object?>).first},
+        {'by': 'Lee', 'on_newest': null},
+        {'by': 'Rae', 'on_newest': null},
+      ],
+    });
     expect((json['newest_approved'] as JsonMap)['feature'], {'name': 'checkout-v2'});
     expect(json['reviewers'], [
       {
@@ -699,6 +710,7 @@ void main() {
   test('verdict is given from the command line, on the newest round of a feature while '
       'another\'s is newer, and status --feature reads it (DESIGN D40)', () async {
     // cart on rounds 1 and 3, menu on 2; a mark raised on each of 1 and 2.
+    await galley(['reviewers', '--add', 'Rae', '--add', 'Cy', '--by', 'Owner']);
     await galley(['pack', '--feature', 'cart']);
     await galley(['mark', '--frame', '$_home', '--node', '0', '--note', 'tight', '--by', 'Rae']);
     await galley(['pack', '--feature', 'menu']);
@@ -765,6 +777,7 @@ void main() {
 
   test('changes reports what was written since a token, once, and every write moves '
       '.galley/changed (DESIGN D41)', () async {
+    await galley(['reviewers', '--add', 'Cy', '--by', 'Owner']);
     await galley(['pack']);
     final changed = File(store().changedPath);
     expect(changed.existsSync(), isTrue, reason: 'a finished round is a change');
@@ -1097,6 +1110,58 @@ void main() {
     expect('$out', contains('Available commands:'));
     expect(await galley(['pack', '--help']), 0);
     expect('$out', contains('--test'));
+  });
+
+  test('reviewers names who may give a verdict here, and verdict --via says which agent gave '
+      'one for a reviewer (DESIGN D50)', () async {
+    await galley(['pack']);
+    expect(await galley(['reviewers']), 0, reason: '$err');
+    expect(
+      '$out',
+      'Who reviews this galley is not known: its owner has not named them: run '
+          '`galley reviewers --add <name>`.\n',
+    );
+    expect(await galley(['verdict', '--approve', '--by', 'Rae']), isNot(0));
+    expect('$err', contains('only a reviewer gives a verdict, and who reviews this galley is not'));
+    expect(await galley(['reviewers', '--add', 'Rae']), 64, reason: 'who is changing it');
+    expect('$err', contains('say who: --by <name>'));
+
+    expect(await galley(['reviewers', '--add', 'Rae', '--add', 'Cy', '--by', 'Owner']), 0);
+    expect('$out', 'Reviewers: Cy, Rae.\n');
+    expect(await galley(['reviewers', '--json']), 0, reason: '$err');
+    expect(jsonDecode('$out'), {
+      'reviewers': {
+        'value': ['Cy', 'Rae'],
+      },
+    });
+    expect(await galley(['reviewers', '--remove', 'Lee', '--by', 'Owner']), isNot(0));
+    expect('$err', contains('Lee is not a reviewer of this galley: Cy, Rae'));
+
+    expect(await galley(['changes', '--json']), 0, reason: '$err');
+    final token = (jsonDecode('$out') as JsonMap)['token']! as String;
+    // An agent under its own name is refused; giving it for a reviewer, it is kept as theirs.
+    expect(await galley(['verdict', '--approve', '--by', 'crawler-3']), isNot(0));
+    expect('$err', contains('crawler-3 is not one of this galley\'s: Cy, Rae'));
+    expect(await galley(['verdict', '--approve', '--by', 'Rae', '--via', 'claude']), 0);
+    expect('$out', 'Rae (via claude) approved round 1.\n');
+    final code = await runGalley(
+      ['--app', dir.path, 'verdict', '--ask-changes', '--json'],
+      GalleyContext(
+        out: out..clear(),
+        err: err..clear(),
+        newId: () => 'unused',
+        environment: const {'GALLEY_BY': 'Cy', 'GALLEY_VIA': 'helper'},
+      ),
+    );
+    expect(code, 0, reason: '$err');
+    expect(((jsonDecode('$out') as JsonMap)['verdict'] as JsonMap)['via'], 'helper');
+    expect([for (final v in store().verdicts()) '${v.by} ${v.via}'], ['Rae claude', 'Cy helper']);
+    expect(await galley(['changes', '--since', token]), 0, reason: '$err');
+    expect('$out', contains('Rae (via claude) approved round 1 at '));
+    expect('$out', contains('Cy (via helper) asked for changes on round 1 at '));
+
+    expect(await galley(['reviewers', '--remove', 'Cy', '--remove', 'Rae', '--by', 'Owner']), 0);
+    expect('$out', 'This galley has no reviewers: no verdict is taken until one is named.\n');
   });
 
   test('GALLEY_BY stands in for --by', () async {

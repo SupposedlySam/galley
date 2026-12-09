@@ -36,22 +36,22 @@ enum VerdictKind {
 /// reviewer gives one. A round is what was rendered from one commit, so approving it approves
 /// that commit's frames and nothing pushed since.
 final class RoundVerdict {
-  /// [by] gave [kind] on round [round] at [at], saying [note].
+  /// [by] gave [kind] on round [round] at [at], saying [note], through the agent [via] when
+  /// one gave it for them.
   ///
-  /// [by] and [note] are trimmed, and a blank [note] is none. Throws an [ArgumentError] for a
-  /// round below 1, a blank [by], or an [at] that is not UTC: read back as local time, it would
-  /// sort a verdict before the answers it was given after.
+  /// [by], [note] and [via] are trimmed, and a blank [note] or [via] is none. Throws an
+  /// [ArgumentError] for a round below 1, a blank [by], or an [at] that is not UTC: read back
+  /// as local time, it would sort a verdict before the answers it was given after.
   RoundVerdict({
     required this.round,
     required this.kind,
     required String by,
     required this.at,
     String? note,
+    String? via,
   }) : by = by.trim(),
-       note = switch (note?.trim()) {
-         final n? when n.isNotEmpty => n,
-         _ => null,
-       } {
+       note = _blankIsNone(note),
+       via = _blankIsNone(via) {
     if (round < 1) throw ArgumentError.value(round, 'round', 'is not a round');
     if (this.by.isEmpty) throw ArgumentError.value(by, 'by', 'must say who gave the verdict');
     if (!at.isUtc) throw ArgumentError.value(at, 'at', 'must be UTC');
@@ -67,11 +67,17 @@ final class RoundVerdict {
         by: r.string('by'),
         at: r.utcTime('at'),
         note: r.optionalString('note'),
+        via: r.optionalString('via'),
       );
     } on ArgumentError catch (e) {
       throw FormatException('$context.${e.name}: ${e.message}');
     }
   }
+
+  static String? _blankIsNone(String? s) => switch (s?.trim()) {
+    final t? when t.isNotEmpty => t,
+    _ => null,
+  };
 
   /// The round it is on.
   final int round;
@@ -88,13 +94,22 @@ final class RoundVerdict {
   /// What the reviewer added, or null.
   final String? note;
 
-  /// `{"round", "verdict", "by", "at"}`, and `"note"` when there is one.
+  /// The agent that gave it for [by], or null when [by] gave it themselves (DESIGN D50).
+  ///
+  /// The verdict is [by]'s and counts as theirs: a person who tells their agent "approve it"
+  /// has approved it. [via] says which agent typed it, so a round found approved that nobody
+  /// remembers approving can be traced. It is the agent's word for itself, as [by] is on this
+  /// machine; neither is proof.
+  final String? via;
+
+  /// `{"round", "verdict", "by", "at"}`, and `"note"` and `"via"` when there are.
   JsonMap toJson() => {
     'round': round,
     'verdict': kind.json,
     'by': by,
     'at': at.toIso8601String(),
     'note': ?note,
+    'via': ?via,
   };
 
   @override
@@ -104,13 +119,17 @@ final class RoundVerdict {
       other.kind == kind &&
       other.by == by &&
       other.at == at &&
-      other.note == note;
+      other.note == note &&
+      other.via == via;
 
   @override
-  int get hashCode => Object.hash(round, kind, by, at, note);
+  int get hashCode => Object.hash(round, kind, by, at, note, via);
 
+  /// "Sam approved round 3: ok", or "Sam (via claude) approved round 3: ok".
   @override
-  String toString() => '$by ${kind.verb} round $round${note == null ? '' : ': $note'}';
+  String toString() =>
+      '$by${via == null ? '' : ' (via $via)'} ${kind.verb} round $round'
+      '${note == null ? '' : ': $note'}';
 }
 
 /// What every verdict of a galley adds up to: each reviewer's newest word on each round, and

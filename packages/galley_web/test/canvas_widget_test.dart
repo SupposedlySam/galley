@@ -1918,6 +1918,17 @@ void main() {
       ], everyElement(contains('approved')));
     });
 
+    testWidgets('names the agent that gave a verdict for its reviewer (DESIGN D50)', (
+      tester,
+    ) async {
+      final api = apiOf()..knownReviewers = const Known(['Cy', 'Rae']);
+      await api.giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Cy', via: 'claude');
+      await api.giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Rae');
+      await pumpCanvas(tester, api, reviewer: 'Rae');
+      expect(textOf(tester, 'verdict by Cy'), startsWith('Cy (via claude) approved ·'));
+      expect(textOf(tester, 'verdict by Rae'), startsWith('Rae approved ·'));
+    });
+
     testWidgets('says when who reviews is not known, or that nobody does yet (DESIGN D36)', (
       tester,
     ) async {

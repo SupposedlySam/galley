@@ -347,11 +347,12 @@ final class FakeGalley implements Galley {
     required VerdictKind kind,
     required String by,
     String? note,
+    String? via,
   }) async {
     _check();
     await holdVerdict?.future;
     if (refuseVerdict case final r?) throw r;
-    final verdict = RoundVerdict(round: round, kind: kind, by: by, at: now, note: note);
+    final verdict = RoundVerdict(round: round, kind: kind, by: by, at: now, note: note, via: via);
     // As every galley refuses one: on the newest finished round only.
     // As a server judges it: no round's feature known (DESIGN D40).
     final unknown = Unrecorded<FeatureOfRound>('not read here');

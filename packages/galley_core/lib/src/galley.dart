@@ -96,12 +96,16 @@ abstract interface class Galley {
   /// kept, with the galley's time (D34). A reviewer may give another later; nothing is replaced.
   ///
   /// Refused as [verdictRefusal] says: only on the newest finished round, with a note within
-  /// [maxNoteLength]. On a server, [by] must be the member's alias, as for [raise].
+  /// [maxNoteLength]. Refused, too, when [by] is not one of the galley's [reviewers]
+  /// ([verdictByRefusal], D50). On a server, [by] must be the member's alias, as for [raise].
+  ///
+  /// [via] names the agent that gave it for [by], when one did ([RoundVerdict.via]).
   Future<RoundVerdict> giveVerdict({
     required int round,
     required VerdictKind kind,
     required String by,
     String? note,
+    String? via,
   });
 
   /// Every verdict given, by every reviewer, oldest first. [Approvals.of] reads what they add
@@ -109,9 +113,9 @@ abstract interface class Galley {
   Future<List<RoundVerdict>> verdicts();
 
   /// Who may give a verdict now, by alias, sorted, when the galley knows (DESIGN D36): on a
-  /// server, its reviewers who were not revoked. A galley on this machine does not know who
-  /// its reviewers are, since a name is whatever a reviewer typed, and says so: an empty list
-  /// would read as "nobody is waited on".
+  /// server, its reviewers who were not revoked; on this machine, the names its owner gave
+  /// (D50). A galley on this machine whose owner has named none says so, as unknown: an empty
+  /// list would read as "nobody is waited on".
   Future<Recorded<List<String>>> reviewers();
 }
 

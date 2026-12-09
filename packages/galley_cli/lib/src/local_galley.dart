@@ -174,6 +174,7 @@ final class LocalGalley implements Galley {
   @override
   Future<List<Tried>> tries() async => directory.tries();
 
+  /// Refused unless [by] is one of the [reviewers] its owner named ([verdictByRefusal], D50).
   /// Refused as [verdictRefusal] says, with the rounds' features read here ([featureOfRound]):
   /// as a conflict when a newer round has been pushed since the reviewer read theirs, which
   /// reading again mends, as the server answers it. The verdict is appended to those kept, with
@@ -184,6 +185,7 @@ final class LocalGalley implements Galley {
     required VerdictKind kind,
     required String by,
     String? note,
+    String? via,
   }) async {
     // Stamped under the lock, as every other write is: a verdict stamped before it waited
     // would be stored after a later-stamped write, which `galley changes` reads by time
@@ -191,9 +193,19 @@ final class LocalGalley implements Galley {
     return directory.locked(() async {
       final RoundVerdict verdict;
       try {
-        verdict = RoundVerdict(round: round, kind: kind, by: by, at: now().toUtc(), note: note);
+        verdict = RoundVerdict(
+          round: round,
+          kind: kind,
+          by: by,
+          at: now().toUtc(),
+          note: note,
+          via: via,
+        );
       } on ArgumentError catch (e) {
         throw Refused.invalid('a verdict ${e.message}');
+      }
+      if (verdictByRefusal(verdict.by, await reviewers()) case final why?) {
+        throw Refused.invalid(why);
       }
       final finished = directory.rounds();
       final newest = finished.lastOrNull;
@@ -209,14 +221,76 @@ final class LocalGalley implements Galley {
   @override
   Future<List<RoundVerdict>> verdicts() async => directory.verdicts();
 
-  /// Unknown here (DESIGN D36): a galley on this machine has no members, and a reviewer is
-  /// whatever name was typed, so no list of them could be told from a list that is short.
+  /// The names its owner gave with `galley reviewers --add` and has not removed (D50), sorted.
+  /// Unknown until the first is named ([noReviewers]): before then a reviewer was whatever name
+  /// was typed (D36), so no list could be told from a list that is short.
   @override
-  Future<Recorded<List<String>>> reviewers() async => Unrecorded(noReviewers);
+  Future<Recorded<List<String>>> reviewers() async => switch (directory.reviewerChanges()) {
+    null => Unrecorded(noReviewers),
+    final changes => Known(reviewersAfter(changes)),
+  };
 
-  /// Why a galley on this machine does not know its reviewers.
-  static const noReviewers =
-      'a galley on this machine has no members, and a reviewer is whatever name they typed';
+  /// Why a galley on this machine whose owner has named no reviewer does not know them.
+  static const noReviewers = 'its owner has not named them: run `galley reviewers --add <name>`';
+
+  /// Every change to who reviews the galley, oldest first; empty before the first.
+  Future<List<ReviewerChange>> reviewerChanges() async => directory.reviewerChanges() ?? const [];
+
+  /// Records that [by] named each of [add] a reviewer and each of [remove] no longer one, and
+  /// returns the reviewers now (D50).
+  ///
+  /// Refused, with nothing written, when a name is blank, is both added and removed, or is
+  /// removed while not a reviewer: a removal that changed nothing would read as one that did.
+  /// Adding a reviewer already named records nothing for them, so the list's history holds only
+  /// what changed.
+  Future<List<String>> changeReviewers({
+    required Iterable<String> add,
+    required Iterable<String> remove,
+    required String by,
+  }) => directory.locked(() async {
+    final at = now().toUtc();
+    final List<ReviewerChange> asked;
+    try {
+      asked = [
+        for (final n in add) ReviewerChange(name: n, added: true, by: by, at: at),
+        for (final n in remove) ReviewerChange(name: n, added: false, by: by, at: at),
+      ];
+    } on ArgumentError catch (e) {
+      throw Refused.invalid('a reviewer ${e.message}');
+    }
+    if (asked.isEmpty) throw const Refused.invalid('name a reviewer to add or remove');
+    final adding = {
+      for (final c in asked)
+        if (c.added) c.name,
+    };
+    final both = {
+      for (final c in asked)
+        if (!c.added) c.name,
+    }.intersection(adding);
+    if (both.isNotEmpty) {
+      throw Refused.invalid('${both.join(', ')} cannot be both added and removed');
+    }
+    final kept = directory.reviewerChanges() ?? const <ReviewerChange>[];
+    final named = reviewersAfter(kept);
+    final current = named.toSet();
+    final notThere = [
+      for (final c in asked)
+        if (!c.added && !current.contains(c.name)) c.name,
+    ];
+    if (notThere.isNotEmpty) {
+      throw Refused.invalid(
+        '${notThere.join(', ')} ${notThere.length == 1 ? 'is' : 'are'} not a reviewer of this '
+        'galley${named.isEmpty ? '' : ': ${named.join(', ')}'}',
+      );
+    }
+    final seen = <String>{};
+    final once = [
+      for (final c in asked)
+        if (c.added != current.contains(c.name) && seen.add(c.name)) c,
+    ];
+    if (once.isNotEmpty) directory.saveReviewerChanges([...kept, ...once]);
+    return reviewersAfter([...kept, ...once]);
+  });
 
   /// [path] made absolute with no `.` or `..` in it. `--app` defaults to `.`, and an agent
   /// handed `app/./.galley/...` has a path that works and reads as a mistake.

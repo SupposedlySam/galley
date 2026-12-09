@@ -555,18 +555,24 @@ void main() {
   test('a verdict is kept at the server\'s time and listed in the order given, and one on a '
       'replaced round is a conflict (DESIGN D34)', () async {
     Future<(int, Object?)> give(Object body) => json('POST', '/api/verdicts', body: body);
+    await LocalGalley(
+      g,
+      repository: dir.path,
+      now: () => clock,
+      newId: () => 'unused',
+    ).changeReviewers(add: ['Rae', 'Cy'], remove: [], by: 'Owner');
     final asked = {'round': 1, 'verdict': 'changes_asked', 'by': 'Rae', 'note': 'still clipped'};
     var (code, body) = await give(asked);
     final at = clock.toIso8601String();
     expect(code, 201);
     expect(body, {...asked, 'at': at});
-    (code, body) = await give({'round': 1, 'verdict': 'approved', 'by': 'Cy'});
+    (code, body) = await give({'round': 1, 'verdict': 'approved', 'by': 'Cy', 'via': 'claude'});
     expect(code, 201);
     (code, body) = await json('GET', '/api/verdicts');
     expect(code, 200);
     expect((body! as JsonMap)['verdicts'], [
       {...asked, 'at': at},
-      {'round': 1, 'verdict': 'approved', 'by': 'Cy', 'at': at},
+      {'round': 1, 'verdict': 'approved', 'by': 'Cy', 'via': 'claude', 'at': at},
     ]);
     // Refused, and nothing kept: each as the galley refuses it.
     final ok = {'round': 1, 'verdict': 'approved', 'by': 'Rae'};
@@ -575,6 +581,8 @@ void main() {
       'an unknown verdict': ({...ok, 'verdict': 'fine'}, 400),
       'a round that is not a number': ({...ok, 'round': '1'}, 400),
       'a blank reviewer': ({...ok, 'by': ' '}, 422),
+      'a name not a reviewer (DESIGN D50)': ({...ok, 'by': 'crawler-3'}, 422),
+      'a via that is not text': ({...ok, 'via': 3}, 400),
       'no round': ({...ok, 'round': 0}, 422),
       'a round not yet pushed': ({...ok, 'round': 2}, 422),
       'a note too long': ({...ok, 'note': 'x' * (maxNoteLength + 1)}, 422),
@@ -589,11 +597,24 @@ void main() {
     expect((await json('DELETE', '/api/verdicts')).$1, 405);
   });
 
-  test('the reviewers are said to be unknown here, not listed as none (DESIGN D36)', () async {
-    final (code, body) = await json('GET', '/api/reviewers');
+  test('the reviewers are said to be unknown until named, not listed as none, and then are '
+      'the names given (DESIGN D36, D50)', () async {
+    var (code, body) = await json('GET', '/api/reviewers');
     expect(code, 200);
     expect(body, {
       'reviewers': {'unknown': LocalGalley.noReviewers},
+    });
+    await LocalGalley(
+      g,
+      repository: dir.path,
+      now: () => clock,
+      newId: () => 'unused',
+    ).changeReviewers(add: ['Rae', 'Cy'], remove: [], by: 'Owner');
+    (code, body) = await json('GET', '/api/reviewers');
+    expect(body, {
+      'reviewers': {
+        'value': ['Cy', 'Rae'],
+      },
     });
     expect((await json('POST', '/api/reviewers', body: {})).$1, 405);
   });

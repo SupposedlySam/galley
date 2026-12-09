@@ -236,6 +236,13 @@ void main() {
         {'by': 'Rae', 'on_newest': null},
       ],
     });
+    // A linked galley's reviewers are its members: listed, and changed by invite and revoke
+    // (DESIGN D50).
+    expect(await owner.run(['reviewers']), 0, reason: '${owner.err}');
+    expect('${owner.out}', 'Reviewers: Rae.\n');
+    expect(await owner.run(['reviewers', '--add', 'Bo']), 1);
+    expect('${owner.err}', contains('are its members: `galley invite` one'));
+    expect(File('${owner.app}/.galley/reviewers.json').existsSync(), isFalse);
 
     final mark = ['mark', '--frame', '$drawn', '--at', '20,20', '--note', 'Cramped'];
     expect(await rae.run([...mark, '--by', 'Someone']), 64);

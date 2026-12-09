@@ -307,6 +307,7 @@ void main() {
           .having((e) => e.kind, 'kind', kind)
           .having((e) => e.message, 'message', contains(message)),
     );
+    setUp(() => local().changeReviewers(add: ['Rae', 'Cy'], remove: [], by: 'Owner'));
 
     test('is kept at the galley\'s time, appended in the order given, and read back from the '
         'file', () async {
@@ -417,6 +418,139 @@ void main() {
       await expectLater(
         local().giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Rae'),
         refused(RefusalKind.damaged, 'verdicts.json[0]'),
+      );
+    });
+  });
+
+  group('who reviews it (DESIGN D50)', () {
+    File file() => File('${g.path}/reviewers.json');
+    Matcher refused(RefusalKind kind, String message) => throwsA(
+      isA<Refused>()
+          .having((e) => e.kind, 'kind', kind)
+          .having((e) => e.message, 'message', contains(message)),
+    );
+
+    test('is unknown until its owner names one, and then no verdict is taken from anyone '
+        'else', () async {
+      expect(
+        (await local().reviewers()),
+        isA<Unrecorded<List<String>>>().having(
+          (u) => u.reason,
+          'reason',
+          contains('galley reviewers --add'),
+        ),
+      );
+      // Unknown is not "everyone": no verdict is taken until one is named.
+      await expectLater(
+        local().giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Rae'),
+        refused(RefusalKind.invalid, 'who reviews this galley is not known'),
+      );
+      expect(await local().changeReviewers(add: ['Rae', 'Cy'], remove: [], by: 'Owner'), [
+        'Cy',
+        'Rae',
+      ]);
+      expect((await local().reviewers()).toJson(), {
+        'value': ['Cy', 'Rae'],
+      });
+      // The population: an agent under its own name, a name in another case, and a reviewer.
+      final cases = <String, String?>{
+        'crawler-3': 'crawler-3 is not one of this galley\'s: Cy, Rae',
+        'rae': 'rae is not one of this galley\'s',
+        ' Rae ': null,
+      };
+      for (final MapEntry(key: by, value: refusal) in cases.entries) {
+        await expectLater(
+          local().giveVerdict(round: 1, kind: VerdictKind.approved, by: by),
+          refusal == null ? completes : refused(RefusalKind.invalid, refusal),
+          reason: by,
+        );
+      }
+      expect([for (final v in await local().verdicts()) v.by], ['Rae']);
+    });
+
+    test(
+      'a verdict an agent gives for a reviewer counts as theirs, and says which agent',
+      () async {
+        await local().changeReviewers(add: ['Rae'], remove: [], by: 'Owner');
+        final given = await local().giveVerdict(
+          round: 1,
+          kind: VerdictKind.approved,
+          by: 'Rae',
+          via: ' claude ',
+        );
+        expect(given.via, 'claude');
+        expect('$given', 'Rae (via claude) approved round 1');
+        final kept = await local().verdicts();
+        expect(kept.single.toJson()['via'], 'claude');
+        expect(Approvals.of(kept).approved(1), isTrue);
+        // The agent's own name is not a reviewer's, with or without --via.
+        await expectLater(
+          local().giveVerdict(round: 1, kind: VerdictKind.approved, by: 'claude', via: 'claude'),
+          refused(RefusalKind.invalid, 'claude is not one of'),
+        );
+      },
+    );
+
+    test('a removed reviewer is a change kept, not a name erased, and gives no more '
+        'verdicts', () async {
+      await local().changeReviewers(add: ['Rae', 'Cy'], remove: [], by: 'Owner');
+      await local().giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Cy');
+      expect(await local().changeReviewers(add: [], remove: ['Cy'], by: 'Owner'), ['Rae']);
+      await expectLater(
+        local().giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Cy'),
+        refused(RefusalKind.invalid, 'Cy is not one of this galley\'s: Rae'),
+      );
+      // Cy's verdict stays, as a revoked reviewer's does on a server (D36).
+      expect([for (final v in await local().verdicts()) v.by], ['Cy']);
+      expect(await local().changeReviewers(add: [], remove: ['Rae'], by: 'Owner'), isEmpty);
+      // Named and all removed is known and empty, not unknown.
+      expect((await local().reviewers()).toJson(), {'value': <String>[]});
+      await expectLater(
+        local().giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Rae'),
+        refused(RefusalKind.invalid, 'this galley has none'),
+      );
+      expect(
+        [for (final c in await local().reviewerChanges()) '$c'],
+        [
+          'Owner named Rae as a reviewer',
+          'Owner named Cy as a reviewer',
+          'Owner removed Cy as a reviewer',
+          'Owner removed Rae as a reviewer',
+        ],
+      );
+      expect([for (final c in await local().reviewerChanges()) c.at], everyElement(at));
+    });
+
+    test('a change that would change nothing it says is refused, and writes nothing', () async {
+      // The population: each way a change is refused before any is written.
+      final cases = <String, (List<String>, List<String>, String, String)>{
+        'nothing named': ([], [], 'Owner', 'name a reviewer to add or remove'),
+        'a blank name': ([' '], [], 'Owner', 'must name the reviewer'),
+        'nobody changing it': (['Rae'], [], ' ', 'must say who changed the list'),
+        'one name both ways': (['Rae'], ['Rae'], 'Owner', 'Rae cannot be both'),
+        'removing one not named': ([], ['Cy'], 'Owner', 'Cy is not a reviewer of this galley'),
+      };
+      for (final MapEntry(key: why, value: (add, remove, by, message)) in cases.entries) {
+        await expectLater(
+          local().changeReviewers(add: add, remove: remove, by: by),
+          refused(RefusalKind.invalid, message),
+          reason: why,
+        );
+      }
+      expect(file().existsSync(), isFalse);
+      // Adding one already named records nothing for them; a name given twice, once.
+      await local().changeReviewers(add: ['Rae', 'Rae'], remove: [], by: 'Owner');
+      await local().changeReviewers(add: ['Rae', 'Cy'], remove: [], by: 'Owner');
+      expect([for (final c in await local().reviewerChanges()) c.name], ['Rae', 'Cy']);
+    });
+
+    test('a reviewers file that does not read is refused as damaged, naming it, and takes no '
+        'verdict', () async {
+      file().writeAsStringSync('[{"name": "Rae", "change": "promoted"}]');
+      await expectLater(local().reviewers(), refused(RefusalKind.damaged, 'reviewers.json[0]'));
+      await expectLater(
+        local().giveVerdict(round: 1, kind: VerdictKind.approved, by: 'Rae'),
+        refused(RefusalKind.damaged, 'reviewers.json[0]'),
       );
     });
   });

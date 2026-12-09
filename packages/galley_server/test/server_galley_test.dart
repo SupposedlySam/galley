@@ -749,9 +749,18 @@ void main() {
             .giveVerdict(round: 2, kind: VerdictKind.approved, by: 'S'),
         throwsA(isA<Refused>().having((r) => r.message, 'message', contains('not a member'))),
       );
+      // Which agent gave it is not stored on a server, so it is refused, not dropped (D50).
+      await expectLater(
+        reviewer.giveVerdict(round: 2, kind: VerdictKind.approved, by: 'Rae', via: 'claude'),
+        throwsA(
+          isA<Refused>()
+              .having((r) => r.kind, 'kind', RefusalKind.invalid)
+              .having((r) => r.message, 'message', contains('without --via')),
+        ),
+      );
       expect(server.verdicts, isEmpty);
-      // The control: the same verdict, on the newest round, is kept.
-      await reviewer.giveVerdict(round: 2, kind: VerdictKind.approved, by: 'Rae');
+      // The control: the same verdict, on the newest round, is kept; a blank via is none.
+      await reviewer.giveVerdict(round: 2, kind: VerdictKind.approved, by: 'Rae', via: ' ');
       expect(server.verdicts, hasLength(1));
     });
 

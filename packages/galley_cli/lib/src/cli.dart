@@ -146,6 +146,7 @@ Future<int> runGalley(List<String> args, [GalleyContext? context]) async {
     ..addCommand(_TriedCommand(c))
     ..addCommand(_Status(c))
     ..addCommand(_Verdict(c))
+    ..addCommand(_Reviewers(c))
     ..addCommand(_Changes(c))
     ..addCommand(_Rounds(c))
     ..addCommand(_Frames(c))
@@ -943,7 +944,14 @@ final class _Verdict extends _GalleyCommand with _OfRound {
     argParser
       ..addFlag('approve', negatable: false, help: 'Approve the round.')
       ..addFlag('ask-changes', negatable: false, help: 'Ask for changes to it.')
-      ..addOption('note', help: 'Why, in a line. Asking for changes, say which.');
+      ..addOption('note', help: 'Why, in a line. Asking for changes, say which.')
+      ..addOption(
+        'via',
+        help:
+            'The agent giving it for --by, who must be a reviewer. Defaults to GALLEY_VIA. '
+            'Recorded with the verdict, which counts as --by\'s.',
+        valueHelp: 'agent',
+      );
     addOfRound();
     addBy();
   }
@@ -953,7 +961,8 @@ final class _Verdict extends _GalleyCommand with _OfRound {
 
   @override
   String get invocation =>
-      'galley verdict (--approve | --ask-changes) [--feature <name> | --round <n>] --by <name>';
+      'galley verdict (--approve | --ask-changes) [--feature <name> | --round <n>] --by <name> '
+      '[--via <agent>]';
 
   @override
   String get description =>
@@ -971,7 +980,13 @@ final class _Verdict extends _GalleyCommand with _OfRound {
     final round = await ofRound(target);
     final RoundVerdict given;
     try {
-      given = await target.giveVerdict(round: round, kind: kind, by: by, note: note);
+      given = await target.giveVerdict(
+        round: round,
+        kind: kind,
+        by: by,
+        note: note,
+        via: _args.option('via') ?? c.environment['GALLEY_VIA'],
+      );
     } on ArgumentError catch (e) {
       throw UsageException('${e.message}', usage);
     }
@@ -979,6 +994,65 @@ final class _Verdict extends _GalleyCommand with _OfRound {
       write({'verdict': given.toJson()});
     } else {
       c.out.writeln('$given.');
+    }
+    return 0;
+  }
+}
+
+/// `galley reviewers`: who may give a verdict in a galley on this machine, and `--add` and
+/// `--remove` to change it (DESIGN D50).
+///
+/// Until its owner names one, no verdict is taken here: a name typed is not a reviewer, and an
+/// agent must not approve its own round under its own name. A person whose agent gives a
+/// verdict for them is named here, and the agent says so with `verdict --via`. In a galley
+/// linked to a server the reviewers are its members, listed here and changed with `invite`
+/// and `revoke`.
+final class _Reviewers extends _GalleyCommand {
+  _Reviewers(super.c) {
+    argParser
+      ..addMultiOption('add', help: 'Name a reviewer. Repeat for more.', valueHelp: 'name')
+      ..addMultiOption('remove', help: 'No longer a reviewer. Repeat for more.', valueHelp: 'name');
+    addBy();
+  }
+
+  @override
+  String get name => 'reviewers';
+
+  @override
+  String get invocation => 'galley reviewers [--add <name>]... [--remove <name>]... [--by <name>]';
+
+  @override
+  String get description => 'Who may give a verdict here, and --add or --remove to change it.';
+
+  @override
+  Future<int> run() async {
+    final (add, remove) = (_args.multiOption('add'), _args.multiOption('remove'));
+    final changing = add.isNotEmpty || remove.isNotEmpty;
+    final Recorded<List<String>> reviewers;
+    if (link case final l?) {
+      if (changing) {
+        throw Refused.invalid(
+          'the reviewers of a galley linked to ${l.url} are its members: `galley invite` one, '
+          'or `galley revoke` one',
+        );
+      }
+      reviewers = await (await acting(needsBy: false)).galley.reviewers();
+    } else if (changing) {
+      reviewers = Known(await local.changeReviewers(add: add, remove: remove, by: by));
+    } else {
+      reviewers = await local.reviewers();
+    }
+    if (_args.flag('json')) {
+      c.out.writeln(const JsonEncoder.withIndent('  ').convert({'reviewers': reviewers.toJson()}));
+      return 0;
+    }
+    switch (reviewers) {
+      case Known(value: []):
+        c.out.writeln('This galley has no reviewers: no verdict is taken until one is named.');
+      case Known(value: final names):
+        c.out.writeln('Reviewers: ${names.join(', ')}.');
+      case Unrecorded(:final reason):
+        c.out.writeln('Who reviews this galley is not known: $reason.');
     }
     return 0;
   }
