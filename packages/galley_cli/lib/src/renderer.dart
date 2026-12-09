@@ -2,6 +2,24 @@ import 'dart:io';
 
 import 'package:galley_core/galley_core.dart';
 
+/// Why a galley test that exited [exit] wrote no `index.json`, for `pack` and `push` to say
+/// after "wrote no index.json" (issue #4).
+///
+/// Observed with `flutter test` 3.50: a file skipped by a tag in `dart_test.yaml` exits 0, and
+/// runs neither `setUpAll` nor `tearDownAll`, so nothing is written and the run reads as passed.
+/// A `--name` that matches no test exits 79. Any other code is the test's own failure, which
+/// the output above says. Rejected: passing `--run-skipped` always (see
+/// [FlutterTestRenderer.testArgs]). Rejected: reading `dart_test.yaml` to find the skip. Its
+/// tags can be set in more than one place, and a guess at them would be a second runner.
+String noRoundWhy(int exit) => switch (exit) {
+  0 =>
+    'It passed and wrote nothing, so no frame ran: the test was skipped (a tag skip in '
+        'dart_test.yaml, as the README suggests, is passed over with '
+        '`galley pack -- --run-skipped`), or it does not call `galley(host)`',
+  79 => 'No test ran: arguments after -- (such as --name) matched none of its frames',
+  _ => 'Its output above says why',
+};
+
 /// Writes a round into a directory. `pack` asks for one, then reads what was written.
 abstract interface class RoundRenderer {
   /// Renders a round into [outDir], which does not exist yet, and returns the exit code.

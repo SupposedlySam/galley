@@ -389,6 +389,34 @@ void main() {
     },
   );
 
+  test('a round that wrote nothing says why by how the test exited: skipped, filtered to '
+      'nothing, or failed (issue #4)', () async {
+    // Observed with flutter test: a file skipped by a tag exits 0 having written nothing, and a
+    // --name that matches no test exits 79.
+    const skipped = 'no frame ran: the test was skipped';
+    const runSkipped = '`galley pack -- --run-skipped`';
+    const filtered = 'matched none of its frames';
+    const failed = 'Its output above says why';
+    fake.finishes = false;
+    for (final (exit, says) in [
+      (0, [skipped, runSkipped]),
+      (79, [filtered]),
+      (1, [failed]),
+    ]) {
+      err.clear();
+      fake.exitCode = exit;
+      expect(await galley(['pack']), 1, reason: 'exit $exit');
+      expect('$err', contains('the galley test exited $exit and wrote no index.json'));
+      for (final phrase in [skipped, runSkipped, filtered, failed]) {
+        expect(
+          '$err',
+          says.contains(phrase) ? contains(phrase) : isNot(contains(phrase)),
+          reason: 'exit $exit: "$phrase"',
+        );
+      }
+    }
+  });
+
   test('a mark on the screen after a tap follows the tap when an edit moves its line (DESIGN '
       'D23)', () async {
     fake.guideLine = 40;

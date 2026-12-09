@@ -4,6 +4,15 @@ A design-review canvas for Flutter apps. Every screen × state × device of an a
 a **frame**. Reviewers pin marks to widgets, the marks are answered, and the reviewers verify
 the answers. Rounds stack, and nothing is erased.
 
+**A frame is a widget test render, not a screenshot of the running app.** Galley renders each
+frame inside the app's own `flutter test`, on the fakes its host gives it, never a real backend.
+So a frame shows what the host mounts: a widget alone on a plain background if that is all it
+mounts, the real screen if it mounts the app's shell. It shows the fakes' data, not a user's.
+Some things a test cannot draw: colour emoji (there is no emoji font, so they come out as
+boxes), platform views and native video. Network images are placeholders. A frame says what it
+had to fake ([below](#what-a-round-contains)). To review a feature as it sits in the app, see
+[Showing a feature inside the app](#showing-a-feature-inside-the-app).
+
 **Status: 0.7.2, the local loop, its canvas, and a server on zonai.** Galley renders and records a round of
 frames from inside an app's own `flutter test`, and `galley_cli` keeps rounds and marks in a local
 galley: pack, mark, pull, answer, verify, with every mark carried into the next round. `galley
@@ -95,9 +104,29 @@ tags:
     skip: "a Galley round; run with --run-skipped"
 ```
 
-Then `flutter test --run-skipped test/galley_test.dart` runs it. Galley does not skip itself
-when `GALLEY_OUT` is unset, because that is how it runs as a CI check, and an unset value must
-not quietly turn the check off.
+Then `flutter test --run-skipped test/galley_test.dart` runs it, and so does
+`galley pack -- --run-skipped`: without it, `pack` finds every frame skipped, writes no round,
+and says so. Galley does not skip itself when `GALLEY_OUT` is unset, because that is how it
+runs as a CI check, and an unset value must not quietly turn the check off.
+
+### Showing a feature inside the app
+
+A reviewer judging whether a feature can ship wants it where it will be: in the app's header,
+tabs and navigation, not alone on a blank page. For that, `mount` returns the app itself, as in
+the host above, opened at the feature's screen (`frame.uri`), with a fake at every boundary the
+app reaches: its API, feature flags, storage, audio, images, the clock. Any boundary left real
+either fails the frame or reaches a real backend, which a frame must not. Plan for the fakes:
+an app tested only one widget at a time often lacks some of them, and they are most of the work.
+
+- **Build the fakes per scenario** (`Fakes.forScenario(frame.scenario.name)` above), so one
+  scenario is "a new user" and another "a full feed", each with data a reviewer can judge.
+- **A tap on the app's chrome is followed too**, when after-taps are on: every tab and menu
+  becomes a frame of its own. Keep a feature's round to the feature's screens.
+- **A controller that keeps a timer** must cancel it when its widget is disposed. Galley takes
+  every frame down before its test ends, and `flutter test` fails a test that leaves a timer
+  pending.
+- **What the test cannot draw** (emoji, platform views, native video) is missing in every
+  frame, however the app is mounted. Judge those on a device.
 
 ## Running rounds: `galley_cli`
 

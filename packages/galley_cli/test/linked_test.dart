@@ -449,6 +449,8 @@ void main() {
       '${owner.err}',
       contains('the render did not finish: the galley test exited 79 and wrote no index.json'),
     );
+    // The reason pack gives too (issue #4): 79 is what flutter test exits when no test ran.
+    expect('${owner.err}', contains('No test ran: arguments after -- (such as --name) matched'));
     expect('${owner.out}', isNot(contains('Pushing')));
     expect(server.rounds, isEmpty, reason: 'no round was begun for it');
 

@@ -4,6 +4,13 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## Unreleased
+
+- Fixed: `pack` and `push` say why a galley test wrote no round (DESIGN D44). On exit 0 no frame
+  ran: the test was skipped, as by the tag skip the README suggests, so pack it with
+  `galley pack -- --run-skipped`, or it does not call `galley(host)`. On exit 79 the arguments
+  after `--` matched no frame.
+
 ## 0.7.2
 
 - Fixed: in `galley changes --json`, every entry in `marks` says `raised_in`, an event as well as

@@ -495,7 +495,7 @@ final class _Pack extends _GalleyCommand {
     if (!g.rounds().contains(n)) {
       throw Refused.environment(
         'round $n did not finish: the galley test exited $exit and wrote no index.json. '
-        'What it did write is kept in ${g.roundPath(n)}.',
+        '${noRoundWhy(exit)}. What it did write is kept in ${g.roundPath(n)}.',
       );
     }
     if (named != null) GalleyDirectory.writeFeature(g.roundPath(n), named);

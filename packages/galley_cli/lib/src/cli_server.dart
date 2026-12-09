@@ -403,7 +403,8 @@ final class _Push extends _LinkedCommand {
       if (!File('${pending.path}/index.json').existsSync()) {
         throw Refused.environment(
           'the render did not finish: the galley test exited $exit and wrote no index.json. '
-          'What it did write is in ${pending.path}, and the next push replaces it.',
+          '${noRoundWhy(exit)}. What it did write is in ${pending.path}, and the next push '
+          'replaces it.',
         );
       }
       if (named != null) GalleyDirectory.writeFeature(pending.path, named);

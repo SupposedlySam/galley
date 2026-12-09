@@ -3040,3 +3040,42 @@ Not done:
   has run is not offered. One is added when a consumer runs on it.
 - **The binary is not notarized.** A browser download is quarantined by macOS. `curl` does not
   quarantine it, and the SHA-256 is the check.
+
+## D44 · A round that wrote nothing says why, by how its test exited (2026-12-09)
+
+The README suggests keeping the galley test out of a plain `flutter test` with a tag skip in
+`dart_test.yaml`. An app that did so ran `galley pack`, and pack said only that the test "exited
+0 and wrote no index.json". The workaround, `galley pack -- --run-skipped`, was in the README,
+but fifty lines below the advice that made it necessary.
+
+- **Observed with `flutter test` 3.50:** a file skipped by a tag exits 0, and runs neither
+  `setUpAll` nor `tearDownAll`, so the packer writes nothing at all. A `--name` that matches no
+  test exits 79. So `pack` and `push` (`noRoundWhy`) say, after "wrote no index.json": on 0,
+  that no frame ran, the test was skipped (passed over with `-- --run-skipped`) or does not
+  call `galley(host)`; on 79, that the arguments after `--` matched no frame; otherwise, that the
+  test's output says why.
+- **The README gives `galley pack -- --run-skipped` beside the tag skip.**
+- Rejected: `pack` always passing `--run-skipped`, as the report suggested. It would also run
+  every test the app skipped inside its galley test on purpose, and `pack` cannot tell which is
+  which (`FlutterTestRenderer.testArgs`). Rejected: reading `dart_test.yaml` to find the skip.
+  Tags can be set in more than one place, and a guess at the runner's rules would be a second
+  runner that can disagree with the first.
+
+## D45 · A frame is a widget test render, and the README says so first (2026-12-09)
+
+A reviewer asked to see a feature "the way it will look in production" and expected
+screenshots of the running app. The first rounds showed the feature's widget alone on a plain
+background, which is what its host mounted. Mounting the app's shell around it, with a fake at
+every boundary, took six rounds, mostly writing fakes the app did not have.
+
+- **The README now opens by saying what a frame is:** a render inside `flutter test`, on the
+  host's fakes, showing what the host mounts. It says what a test cannot draw: colour emoji,
+  platform views and native video, with network images as placeholders. A section, *Showing a
+  feature inside the app*, says what mounting the shell takes.
+- **Not done: capturing frames from the running app** on a device (`integration_test` or the
+  VM service), with real data. Rejected for now. A frame never reaches a real backend (the
+  principle above), so a review cannot leak a user's data or write to a live service, and a
+  round renders the same twice (D4), which real data and a real clock do not. A capture from a
+  device would also need its own anchors: the widget tree, its rects and its source locations
+  are read from the test's binding (`FrameTree`). Revisit it with a reviewer's question that a
+  widget-test frame cannot answer even with the shell mounted, such as emoji or a platform view.
