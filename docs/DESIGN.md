@@ -2933,6 +2933,7 @@ Not done:
 - **Who may give a verdict is not checked locally.** On this machine any `--by` is a reviewer
   (D36), so an agent can approve a round. Whether agents should is the galley owner's call,
   not the format's; it is not refused here.
+  *Decided in D50:* only a reviewer the galley's owner named gives one.
 
 ## D41 · `galley changes` says what happened since a token, and `.galley/changed` says when (2026-12-08)
 
@@ -3172,3 +3173,68 @@ lost when nothing failed.
   throw. A mutant moving it after the record is written survives, because the renderer catches
   nearly every throw, so no toy frame begins and writes nothing; the order is held by its
   comment.
+
+## D50 · Only a named reviewer gives a verdict on this machine, and an agent says it gave one for them (2026-12-09)
+
+On a server only a reviewer gives a verdict (D34, D36). On this machine any `--by` did (D40, Not
+done), so an agent building a feature could approve its own round under its own name, and a gate
+that waits on a human's approval before it merges would open without one. Projects adopting
+Galley had each said that agents mark, answer and verify, and people give verdicts; nothing in
+Galley held them to it. The galley's owner decided that only people give verdicts, and that a
+person who tells their agent "approve it" must still be able to.
+
+- **A galley on this machine keeps the reviewers its owner names** (`galley reviewers --add
+  <name> --remove <name> --by <who>`, `.galley/reviewers.json`, `LocalGalley.changeReviewers`).
+  It is kept as changes (`ReviewerChange`), each with who made it and when, and the reviewers are
+  the names whose last change added them (`reviewersAfter`), sorted as a server's are. Rejected:
+  a list rewritten in place, which would erase that a removed reviewer ever was one while their
+  verdicts stay. A change that would say something it did not do is refused, and writes nothing:
+  removing a name not on the list, a name both added and removed, a blank one. Adding a name
+  already on it records nothing.
+- **A verdict from anyone else is refused** (`verdictByRefusal`, in the core beside
+  `verdictRefusal`), naming the reviewers, so a misspelt name is plain. Names match exactly, as a
+  server's aliases do. Until the owner names one, the reviewers are unknown (D36's unknown, with
+  how to name them as its reason), and no verdict is taken. Rejected: unknown read as everyone,
+  which is the gap this closes; and an empty list on a galley that never named any, which would
+  read as "named and all removed". A verdict given before the list, or by a reviewer since
+  removed, stays and still counts, as a revoked reviewer's does on a server.
+- **Status now names the reviewers still to speak on this machine too**, since `reviewers()` is
+  known once named: D36's `every_reviewer` was always unknown here.
+- **A verdict an agent gives for a reviewer says so** (`verdict --via <agent>`, or `GALLEY_VIA`;
+  `RoundVerdict.via`, `"via"` in its JSON when present). It is the reviewer's verdict and counts
+  as theirs: the person decided, the agent typed it. Status, `changes` and the canvas read it in
+  the verdict's words: "Rae (via claude) approved round 3". Rejected: agents' verdicts kept as
+  advice that never approves (the third option put to the owner). A person who works by talking
+  to their agent could then approve nothing, unless the agent signed as them with nothing to say
+  it had, which is worse than saying so.
+- **The limit, stated:** on this machine a name is still whatever is typed. An agent that types a
+  reviewer's name of its own accord is not stopped, and `--via` is its word for itself. This
+  stops the ordinary case, an agent approving under its own name by accident or a bad brief, and
+  leaves a trace when an agent gives one for a person. Only a server's sign-in stops a name being
+  borrowed. Anyone on the machine can change the list, too, as they can edit `.galley/`; the
+  change is kept with who made it.
+- **Breaking, so 0.8.0** (D8): a galley on this machine that gave verdicts takes none until its
+  owner runs `galley reviewers --add`. `Galley.giveVerdict` takes `via`, so another
+  implementation of `Galley` must add it.
+
+Not done:
+- **A server does not store `via`.** It has no column for it, and dropping it would say the
+  reviewer typed the verdict themselves, so `--via` is refused there, naming why. Adding it is a
+  schema change, for when an agent gives verdicts on a hosted galley; there, an agent acting for a
+  reviewer signs in as them.
+- **The canvas gives no `via`.** A person on the canvas gives their own verdict.
+
+Tested: `verdict_test.dart` (a verdict's `via` read back, blank as none, in its words; a change
+read back, refused fields, an unknown change; the reviewers after changes, sorted; the refusal for
+a reviewer, padded, an agent's own name, another case, none named, unknown);
+`local_galley_test.dart` (unknown until named and no verdict taken; refused names; a verdict via
+an agent kept and counted; a removal kept as a change and the removed reviewer's verdict kept;
+each refused change writing nothing; a damaged file refused as damage);
+`cli_test.dart` (`reviewers` text and JSON, `verdict --via` and `GALLEY_VIA`, status naming the
+silent reviewers); `galley_server_test.dart` (`via` through `serve`, a non-reviewer refused, the
+reviewers route unknown then named); `server_galley_test.dart` (`via` refused on a server, blank
+taken); `linked_test.dart` (a linked galley's reviewers listed, and changing them refused).
+Mutations caught: the name check, unknown taken as anyone, the refusal skipped, never-named read
+as none, adding a reviewer already named, removing one not named, `GALLEY_VIA` ignored, `via`
+dropped by `serve`, the sort, first change winning over last, `via` not written, a server
+taking `via`, and `via` left out of the canvas's verdict line and of `galley changes`.

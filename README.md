@@ -170,7 +170,9 @@ dart run galley_cli:galley image --frame '<key>'   # the frame's PNG, as a path 
 dart run galley_cli:galley answer <mark> fixed --commit <sha> --by me
 dart run galley_cli:galley verify <mark> --by me   # or: reopen <mark> --note '...' --by me
 dart run galley_cli:galley withdraw <mark> --note 'a duplicate of m3' --by me   # yours only
-dart run galley_cli:galley verdict --approve --feature cart --by me   # or --ask-changes --note '...'
+dart run galley_cli:galley reviewers --add Rae --by me   # who may give a verdict here
+dart run galley_cli:galley verdict --approve --feature cart --by Rae   # or --ask-changes --note '...'
+dart run galley_cli:galley verdict --approve --by Rae --via claude   # an agent, for Rae
 dart run galley_cli:galley status --feature cart --json   # is cart's newest round approved?
 dart run galley_cli:galley changes --since <token> --json   # what happened since; and the next token
 ```
@@ -232,11 +234,15 @@ or changed since the round you opened before are listed and marked on the board 
 says whether the round shown is approved, and a reviewer approves it or asks for changes there:
 a round is approved when someone approves it and nobody asks for changes, and `galley status`
 (`--json` for an agent) says which round is approved and what each reviewer last said
-(DESIGN D34), on a server names each reviewer who has not yet given a verdict on the newest
-round (DESIGN D36), and says what the newest round's feature touched (D37). A verdict is
+(DESIGN D34), names each reviewer who has not yet given a verdict on the newest round
+(DESIGN D36), and says what the newest round's feature touched (D37). A verdict is
 taken on the newest round, or on the newest round of its feature while another feature's is
 newer: `galley verdict --approve --feature cart` gives one without the canvas, and
 `galley status --feature cart` is cart's status alone, its marks counted by state (D40).
+Only a reviewer gives a verdict. On a server that is a member invited as one; on this machine,
+a name given to `galley reviewers --add`, and until one is, no verdict is taken (D50). An agent
+working on a feature cannot approve it under its own name. An agent you ask to approve gives the
+verdict as you, with `--via <agent>` (or `GALLEY_VIA`) to say it typed it.
 
 An agent waiting on reviewers starts from `galley changes`, which prints a token. Then
 `galley changes --since <token>` reports the rounds finished, marks raised, events on marks
