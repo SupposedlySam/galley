@@ -529,7 +529,114 @@ void main() {
     });
   });
 
+  group('a filtered run', () {
+    late Directory filtered;
+    late ProcessResult filteredRun;
+
+    setUpAll(() async {
+      filtered = Directory.systemTemp.createTempSync('galley_filtered_');
+      final flutter = '${Platform.environment['FLUTTER_ROOT']}/bin/flutter';
+      // The two frames of the long screen, which capture 4 more beyond them: of the host's 16.
+      filteredRun = await Process.run(flutter, [
+        'test',
+        'test/e2e/toy_round.dart',
+        '--plain-name',
+        'screen=long',
+        '--dart-define=GALLEY_OUT=${filtered.path}',
+      ]);
+    });
+
+    tearDownAll(() => filtered.deleteSync(recursive: true));
+
+    test('plans what it ran, and says what the filter left out', () {
+      final stdout = filteredRun.stdout as String;
+      expect(filteredRun.exitCode, 0, reason: stdout);
+      expect(
+        stdout,
+        contains(
+          'Galley: wrote 6 of 6 planned frames (0 errors) to ${filtered.path}; '
+          "14 of the host's 16 were left out by the test filter",
+        ),
+      );
+      final index = _index(filtered);
+      expect(index.planned, 6);
+      expect(index.frames, hasLength(6));
+      expect(index.missing, 0);
+    });
+
+    test('an unfiltered run says nothing of a filter', () {
+      expect(run.stdout as String, isNot(contains('test filter')));
+    });
+  });
+
+  group('FrameTally', () {
+    test('counts the frames whose test began; the rest were filtered out', () {
+      final tally = FrameTally(hostPlanned: 15)
+        ..started()
+        ..started()
+        ..started();
+      expect(tally.selected, 3);
+      expect(tally.filteredOut, 12);
+    });
+
+    test('what a started frame captured is planned, and is not a frame the filter counts', () {
+      final tally = FrameTally(hostPlanned: 16)
+        ..started()
+        ..started()
+        ..captured(4);
+      expect(tally.planned, 6);
+      expect(tally.filteredOut, 14);
+    });
+
+    test('a frame that began and wrote no record is missing, not filtered out', () {
+      final tally = FrameTally(hostPlanned: 3)
+        ..started()
+        ..started()
+        ..started();
+      final records = [_record('a'), _record('b')];
+      final manifest = tally.manifestOf(records);
+      expect(manifest.planned, 3);
+      expect(manifest.frames, hasLength(2));
+      expect(manifest.missing, 1);
+      expect(
+        tally.summaryOf(Directory('r'), records),
+        'Galley: wrote 2 of 3 planned frames (0 errors) to r',
+      );
+    });
+
+    test('a filtered run plans what began, and its manifest has nothing missing', () {
+      final tally = FrameTally(hostPlanned: 15);
+      final records = [for (var i = 0; i < 13; i++) _record('f$i')];
+      for (final _ in records) {
+        tally.started();
+      }
+      expect(tally.manifestOf(records).planned, 13);
+      expect(tally.manifestOf(records).missing, 0);
+      expect(
+        tally.summaryOf(Directory('r'), records),
+        'Galley: wrote 13 of 13 planned frames (0 errors) to r; '
+        "2 of the host's 15 were left out by the test filter",
+      );
+    });
+  });
+
   group('summary', () {
+    test('a filter is named, with how many it left out of the host plan', () {
+      final line = summary(
+        out: Directory('build/r1'),
+        planned: 13,
+        hostPlanned: 15,
+        filteredOut: 2,
+        rendered: 13,
+        errors: 0,
+      );
+      expect(
+        line,
+        'Galley: wrote 13 of 13 planned frames (0 errors) to build/r1; '
+        "2 of the host's 15 were left out by the test filter",
+      );
+    });
+
     test('without an output directory, it says nothing was kept and how to keep it', () {
       final line = summary(out: null, planned: 155, rendered: 155, errors: 0);
       expect(line, startsWith('Galley: rendered 155 of 155 planned frames (0 errors) twice'));
@@ -572,3 +679,13 @@ final class _DirectoryFiles implements RoundFiles {
 
 Future<bool> Function(String) _exists(Directory root) =>
     (path) async => File('${root.path}/$path').existsSync();
+
+FrameRecord _record(String screen) => FrameRecord(
+  key: FrameKey({'screen': screen}),
+  scenario: 'base',
+  uri: Uri.parse('/$screen'),
+  landing: LandedAt(Uri.parse('/$screen')),
+  status: FrameStatus.rendered,
+  device: DeviceProfile.pixel7,
+  essential: true,
+);

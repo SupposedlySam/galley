@@ -49,10 +49,10 @@ void galley(GalleyHost host) {
   // Taps cost a mount each, so they are explored only for a round that is kept.
   HotspotExplorer? explorer;
   late RoundProvenance provenance;
-  // After-states and pages captured (DESIGN D23, D25): planned once their tap or what is below
-  // is found, so counted in the manifest's `planned` with the frames, which a manifest refuses
-  // to be fewer than.
-  var afterStates = 0;
+  // Frames whose test began, plus the after-states and pages they captured (DESIGN D23, D25):
+  // planned once their tap or what is below is found, so counted in the manifest's `planned`
+  // with the frames, which a manifest refuses to be fewer than.
+  final tally = FrameTally(hostPlanned: frames.length);
 
   setUpAll(() async {
     // Before anything is written (see readProvenance).
@@ -86,6 +86,9 @@ void galley(GalleyHost host) {
 
   for (final frame in frames) {
     testWidgets('$frame', timeout: Timeout.none, (tester) async {
+      // Before anything can throw: a frame whose test started and wrote no record is missing,
+      // not filtered out.
+      tally.started();
       final device = builtIn.deviceOf(frame.key);
       final undo = builtIn.apply(tester, frame.key);
       final made = <FrameRecord>[];
@@ -162,7 +165,7 @@ void galley(GalleyHost host) {
         undo();
       }
       records.addAll(made);
-      afterStates += made.length - 1;
+      tally.captured(made.length - 1);
       if (out != null) {
         for (final r in made) {
           _writeJson('${out.path}/records/${fileName(r.key)}.json', r.toJson());
@@ -182,26 +185,13 @@ void galley(GalleyHost host) {
   tearDownAll(() {
     // Said either way. A round with no output directory looked like a bug to the first adopting
     // app: 155 renders, "All tests passed!", and no files.
-    print(
-      summary(
-        out: out,
-        planned: frames.length + afterStates,
-        rendered: records.length,
-        errors: records.where((r) => r.status == FrameStatus.error).length,
-      ),
-    );
+    print(tally.summaryOf(out, records));
     final costed = RoundCosts(costs);
     costed.lines().forEach(print);
     if (out == null) return;
     _writeJson('${out.path}/round.json', provenance.toJson());
     _writeJson('${out.path}/costs.json', costed.toJson());
-    _writeJson(
-      '${out.path}/index.json',
-      RoundManifest(
-        frames: [for (final r in records) 'records/${fileName(r.key)}.json'],
-        planned: frames.length + afterStates,
-      ).toJson(),
-    );
+    _writeJson('${out.path}/index.json', tally.manifestOf(records).toJson());
   });
 }
 
@@ -434,22 +424,82 @@ Set<String> flutterCapabilities(GalleyHost host) => {
   if (host.scrollPages > 0) Capability.scrollPages,
 };
 
+/// Which of the host's frames this run set out to render.
+///
+/// `flutter test --name` / `--plain-name` filters after `galley()` has declared every frame, so
+/// the host's plan is not what a filtered run planned. Counting it as such made a run asked for
+/// one scenario say "13 of 15 planned frames" and read as 2 frames lost, when nothing failed. A
+/// frame is *selected* once its test body begins; one whose body never ran was left out by the
+/// filter. Counting by start, not by record, keeps a frame that began and wrote nothing missing:
+/// counting records would make `planned` equal `rendered` and hide it. The after-states and pages
+/// are added only by the frames that ran, so a filtered frame's are not counted either.
+@visibleForTesting
+class FrameTally {
+  /// A tally for a host that plans [hostPlanned] frames.
+  FrameTally({required this.hostPlanned});
+
+  /// Every frame the host plans, filtered or not.
+  final int hostPlanned;
+
+  int _selected = 0;
+  int _captured = 0;
+
+  /// The frames whose test began.
+  int get selected => _selected;
+
+  /// The frames the test filter left out.
+  int get filteredOut => hostPlanned - _selected;
+
+  /// The frames this run set out to render: those selected, and what they captured beyond them.
+  int get planned => _selected + _captured;
+
+  /// A frame's test began.
+  void started() => _selected++;
+
+  /// A started frame captured [n] after-states and pages beyond itself.
+  void captured(int n) => _captured += n;
+
+  /// The line closing the round, for the [records] written.
+  String summaryOf(Directory? out, List<FrameRecord> records) => summary(
+    out: out,
+    planned: planned,
+    filteredOut: filteredOut,
+    hostPlanned: hostPlanned,
+    rendered: records.length,
+    errors: records.where((r) => r.status == FrameStatus.error).length,
+  );
+
+  /// The index of the round: [records] listed, and the frames this run set out to render.
+  RoundManifest manifestOf(List<FrameRecord> records) => RoundManifest(
+    frames: [for (final r in records) 'records/${fileName(r.key)}.json'],
+    planned: planned,
+  );
+}
+
 /// The line printed at the end of a round: how many frames rendered, and where they went.
 ///
-/// [rendered] can be below [planned] when a run was filtered (`--plain-name`) or cut short.
+/// [planned] is the frames whose tests began and what they captured (see [FrameTally]);
+/// [rendered] is below it only for frames that began and wrote no record. A positive
+/// [filteredOut] says how many of the [hostPlanned] frames the test filter left out, so a
+/// filtered run does not read as one that lost frames.
 @visibleForTesting
 String summary({
   required Directory? out,
   required int planned,
+  int filteredOut = 0,
+  int? hostPlanned,
   required int rendered,
   required int errors,
 }) {
   final counts = '$rendered of $planned planned frames ($errors errors)';
+  final filter = filteredOut > 0
+      ? "; $filteredOut of the host's $hostPlanned were left out by the test filter"
+      : '';
   if (out == null) {
     return 'Galley: rendered $counts twice and wrote nothing: GALLEY_OUT is not set. '
-        'Add --dart-define=GALLEY_OUT=<dir> to keep the round.';
+        'Add --dart-define=GALLEY_OUT=<dir> to keep the round$filter.';
   }
-  return 'Galley: wrote $counts to ${out.path}';
+  return 'Galley: wrote $counts to ${out.path}$filter';
 }
 
 /// The failure message of an error frame: every fact a reader needs to find it, in one place.
