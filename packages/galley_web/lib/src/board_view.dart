@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:galley_core/galley_core.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'board.dart';
@@ -8,6 +10,7 @@ import 'canvas_model.dart';
 import 'canvas_view.dart';
 import 'composer.dart';
 import 'frame_tile.dart';
+import 'pointer_navigation.dart';
 
 /// The board, panned and zoomed, drawing only what is in view.
 ///
@@ -133,13 +136,13 @@ class BoardViewState extends State<BoardView> {
   void zoomBy(double factor) {
     final viewport = _viewport;
     if (viewport == null) return;
-    final f = (scale * factor).clamp(minScale, maxScale) / scale;
-    final cx = viewport.width / 2, cy = viewport.height / 2;
-    _transform.value = Matrix4.identity()
-      ..translateByDouble(cx, cy, 0, 1)
-      ..scaleByDouble(f, f, f, 1)
-      ..translateByDouble(-cx, -cy, 0, 1)
-      ..multiply(_transform.value);
+    _transform.value = zoomedAt(
+      _transform.value,
+      Offset(viewport.width / 2, viewport.height / 2),
+      factor,
+      min: minScale,
+      max: maxScale,
+    );
   }
 
   /// Zooms to [to] (1 is 100%), about the middle of the view.
@@ -182,7 +185,7 @@ class BoardViewState extends State<BoardView> {
           listenable: widget.view,
           builder: (context, _) => Stack(
             children: [
-              Positioned.fill(child: _viewer(size)),
+              Positioned.fill(child: _navigable(_viewer(size))),
               if (widget.view.draft case final d?) _composerAt(d, size),
             ],
           ),
@@ -213,8 +216,75 @@ class BoardViewState extends State<BoardView> {
     child: Composer(model: widget.model, view: widget.view, draft: draft),
   );
 
+  /// The pointer's navigation of the board, as Figma's is (DESIGN D20), round [viewer].
+  ///
+  /// Observed on [InteractiveViewer] as it came: the wheel zoomed, Shift and the wheel zoomed,
+  /// a sideways turn did nothing, and Cmd or Ctrl made no difference. Drag, and a trackpad's
+  /// two-finger drag, already panned, with either tool, and a trackpad's pinch already zoomed.
+  /// So the wheel is taken from the viewer: its `scaleEnabled` is off, which stops its wheel
+  /// zoom, and the zoom it gave up is done here, for the wheel with Cmd or Ctrl, for a browser's
+  /// pinch (a [PointerScaleEvent]), and, from the viewer's own gesture callbacks, for a
+  /// trackpad's or a touch screen's pinch. Rejected: a `Listener` over the viewer that undoes
+  /// its wheel zoom, because the viewer's own listener runs first and the undo would flicker
+  /// through its change; and an `scaleFactor` made huge, which also scales the viewer's
+  /// pinch fling.
+  Widget _navigable(Widget viewer) => MouseRegion(
+    // A hand while Space is held, over what the tiles do not cover: they say it themselves.
+    cursor: widget.view.panHeld ? SystemMouseCursors.grab : MouseCursor.defer,
+    child: Listener(onPointerSignal: _signal, child: viewer),
+  );
+
+  /// A wheel turn or a pinch from the browser: Cmd or Ctrl and the wheel zoom about the pointer,
+  /// a plain wheel and Shift and the wheel pan. A trackpad's scroll is the viewer's: it pans
+  /// it already, in both directions.
+  void _signal(PointerSignalEvent event) {
+    switch (event) {
+      case PointerScaleEvent(:final localPosition, :final scale):
+        _zoomAt(localPosition, scale);
+      case PointerScrollEvent(kind: PointerDeviceKind.trackpad):
+        break;
+      case PointerScrollEvent(:final localPosition, :final scrollDelta):
+        final keys = HardwareKeyboard.instance;
+        if (keys.isControlPressed || keys.isMetaPressed) {
+          _zoomAt(localPosition, wheelZoom(scrollDelta));
+        } else {
+          _transform.value = panned(
+            _transform.value,
+            wheelPan(scrollDelta, shift: keys.isShiftPressed),
+          );
+        }
+    }
+  }
+
+  void _zoomAt(Offset focal, double factor) =>
+      _transform.value = zoomedAt(_transform.value, focal, factor, min: minScale, max: maxScale);
+
+  /// The scale the pinch under way has reached, from the start of the gesture.
+  double _pinched = 1;
+
+  void _pinchStart(ScaleStartDetails details) => _pinched = 1;
+
+  /// A pinch: the viewer, with its scale off, does not move the board for it, and passes the
+  /// gesture on. Told from a wheel turn (which the viewer also reports here, with no pointers
+  /// down) by the pointers it has.
+  void _pinch(ScaleUpdateDetails details) {
+    if (details.pointerCount == 0 || details.scale == 1.0 && _pinched == 1.0) return;
+    final factor = details.scale / _pinched;
+    _pinched = details.scale;
+    _transform.value = zoomedAt(
+      panned(_transform.value, details.focalPointDelta),
+      details.localFocalPoint,
+      factor,
+      min: minScale,
+      max: maxScale,
+    );
+  }
+
   Widget _viewer(Size size) => InteractiveViewer.builder(
     transformationController: _transform,
+    scaleEnabled: false,
+    onInteractionStart: _pinchStart,
+    onInteractionUpdate: _pinch,
     boundaryMargin: const EdgeInsets.all(double.infinity),
     minScale: minScale,
     maxScale: maxScale,

@@ -25,6 +25,12 @@ final class CanvasView extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether Space is held for panning: a drag pans, and a click does nothing, whatever tool is
+  /// in hand (DESIGN D20). Not the tool: the tool is what comes back when Space is let go.
+  bool get panHeld => _panHeld;
+  bool _panHeld = false;
+  set panHeld(bool held) => _set(() => _panHeld = held);
+
   /// Whether pins are drawn on the frames at all (`Shift+C`).
   bool get showPins => _showPins;
   bool _showPins = true;

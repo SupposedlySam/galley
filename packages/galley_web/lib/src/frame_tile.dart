@@ -259,7 +259,9 @@ class _FrameTileState extends State<FrameTile> {
       _ => null,
     };
     final screen = MouseRegion(
-      cursor: !markable
+      cursor: view.panHeld
+          ? SystemMouseCursors.grab
+          : !markable
           ? SystemMouseCursors.zoomIn
           : !commenting || tree == null
           ? MouseCursor.defer
@@ -268,7 +270,11 @@ class _FrameTileState extends State<FrameTile> {
           _hover(commenting ? tree?.deepestAt(e.localPosition.dx, e.localPosition.dy) : null),
       onExit: (_) => _hover(null),
       child: GestureDetector(
+        // With Space held a click is the start of a pan that did not move: it marks nothing and
+        // opens nothing. Rejected: leaving it to the drag, which is cancelled only once the
+        // pointer has moved past the slop, so a still click would have commented.
         onTapUp: (e) => switch ((markable, view.tool)) {
+          _ when view.panHeld => null,
           (false, _) => widget.onOpen(),
           (true, CanvasTool.comment) => _comment(context, tree, e.localPosition),
           // Move, on a frame already large: a click to look, which leaves nothing.

@@ -237,7 +237,11 @@ class _CanvasPageState extends State<CanvasPage> {
   /// back out one step. In the preview, `Page Down` and `Page Up` move a page below the fold
   /// (DESIGN D25). Returns whether the key was the canvas's.
   bool _key(KeyEvent event) {
-    if (event is! KeyDownEvent || !mounted) return false;
+    if (!mounted) return false;
+    // Space is a hold, not a press: let go is always the canvas's to see, wherever the focus
+    // went while it was held, or the hand would stay.
+    if (event.logicalKey == LogicalKeyboardKey.space) return _space(event);
+    if (event is! KeyDownEvent) return false;
     final state = widget.model.state;
     if (state is! Shown || _typing()) return false;
     final previewing = _previewOf(state) != null;
@@ -273,6 +277,27 @@ class _CanvasPageState extends State<CanvasPage> {
     }
     if (act == null) return false;
     act();
+    return true;
+  }
+
+  /// Space held pans on drag with any tool (DESIGN D20, as Figma's). Taken only when no field
+  /// has the keyboard, so a space typed into a note is a space; and not when Cmd, Ctrl or Alt
+  /// is held, which are the browser's. Returns whether the key was the canvas's.
+  bool _space(KeyEvent event) {
+    if (event is KeyUpEvent) {
+      _view.panHeld = false;
+      return false;
+    }
+    final keys = HardwareKeyboard.instance;
+    if (widget.model.state is! Shown ||
+        _previewOf(widget.model.state as Shown) != null ||
+        _typing() ||
+        keys.isControlPressed ||
+        keys.isMetaPressed ||
+        keys.isAltPressed) {
+      return false;
+    }
+    _view.panHeld = true;
     return true;
   }
 
