@@ -351,6 +351,9 @@ final class FrameRenderer {
   /// [tree] as one string, to tell whether a tap changed the app's widgets.
   static String _shape(FrameTree tree) => jsonEncode([for (final n in tree.nodes) n.toJson()]);
 
+  /// Fake time pumped after the app is taken down; see [unmount].
+  static const teardownTime = Duration(milliseconds: 200);
+
   /// Takes the app down and forgets its images, so the next render starts where the last did.
   ///
   /// Returns what taking it down threw: a `dispose` that throws is reported by Flutter while it
@@ -358,12 +361,24 @@ final class FrameRenderer {
   /// Left there, it failed the frame's test after its record was written as rendered, so a
   /// round said "0 errors" while its test exited 1. Collected here instead, it is the caller's
   /// to record: the packer makes it the frame's error, the explorer the tap's unknown.
+  ///
+  /// Then pumps [teardownTime] so teardown that ends on a later tick can end.
   static Future<List<String>> unmount(WidgetTester tester) async {
     final errors = <String>[];
     final previousOnError = FlutterError.onError;
     FlutterError.onError = (details) => errors.add(_describe(details));
     try {
       await tester.pumpWidget(const SizedBox.shrink());
+      // Fake time for teardown that finishes after `dispose` returns: a controller that cancels
+      // its timer on the next tick, or from an async stop, leaves that timer pending, and
+      // flutter_test fails the test that ends with one ("A Timer is still pending even after the
+      // widget tree was disposed"). Observed with a 16 ms position ticker. Bounded, not a
+      // pumpAndSettle: a timer that is never cancelled is still pending after it, so a real
+      // leak fails as before, and a periodic one cannot make this wait. A pump of fake time
+      // costs no real time, and it runs after the frame is captured, so it cannot change a
+      // render (D4). Rejected: a host hook for app teardown. It would put the app's knowledge of
+      // its own timers into the host, and the pump covers every teardown that ends soon.
+      await tester.pump(teardownTime);
     } on Object catch (e, stack) {
       errors.add('$e\n${_firstFrames(stack)}');
     } finally {

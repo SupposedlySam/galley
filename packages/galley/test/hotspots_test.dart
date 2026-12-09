@@ -5,9 +5,11 @@ import 'package:galley/src/capture.dart';
 import 'package:galley/src/explore.dart';
 import 'package:galley/src/fonts.dart';
 import 'package:galley/src/hotspots.dart';
+import 'package:galley/src/packer.dart' show mismatchOf;
 import 'package:galley/src/render.dart';
 import 'package:galley_core/galley_core.dart';
 
+import 'support/ticker_screen.dart';
 import 'support/toy_app.dart';
 import 'toy_host.dart';
 
@@ -531,6 +533,37 @@ void main() {
       expect(down.single, contains('gone on leaving'));
       // Taken down all the same: the next render starts from nothing.
       expect(find.byType(ThrowsOnLeaving), findsNothing);
+    });
+  });
+
+  group('FrameRenderer.unmount, pumping teardown time', () {
+    testWidgets('lets a teardown that ends within the bound end, and no later', (tester) async {
+      final ended = <String>[];
+      final renderer = rendererOf(
+        ToyHost(
+          bare: MaterialApp(home: TeardownTimers(onEnded: ended.add)),
+        ),
+      );
+      final frame = toyFrame('/x');
+      await onFrame(tester, frame, () => renderer.render(tester, frame));
+      expect(ended, isEmpty);
+      await FrameRenderer.unmount(tester);
+      expect(ended, ['next tick', 'within the bound']);
+      // Not unbounded: a timer past the bound is left pending, so a leak still fails.
+      await tester.pump(const Duration(seconds: 1));
+      expect(ended, ['next tick', 'within the bound', 'past the bound']);
+    });
+
+    testWidgets('does not change what the next render of a ticking frame captures', (tester) async {
+      final host = ToyHost(bare: const MaterialApp(home: TickerScreen(TimerEnding.inDispose)));
+      final renderer = rendererOf(host);
+      final frame = toyFrame('/x');
+      final first = await onFrame(tester, frame, () => renderer.render(tester, frame));
+      expect(await FrameRenderer.unmount(tester), isEmpty);
+      final second = await onFrame(tester, frame, () => renderer.render(tester, frame));
+      await FrameRenderer.unmount(tester);
+      expect(second.pixels!.digest, first.pixels!.digest);
+      expect(mismatchOf(first, second, 1.0), isNull);
     });
   });
 
