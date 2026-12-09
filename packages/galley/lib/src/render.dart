@@ -185,7 +185,9 @@ final class FrameRenderer {
     }
 
     final tree = recorder.record(tester);
-    final targets = errors.isEmpty ? finder.find(tester) : null;
+    final targets = errors.isEmpty
+        ? finder.find(tester, scope: host.afterTapScopeFor(frame.scenario))
+        : null;
     final semantics = errors.isEmpty ? semanticsDigest(tester) : null;
     final pixels = await _capture(tester);
     final view = tester.binding.renderViews.single;

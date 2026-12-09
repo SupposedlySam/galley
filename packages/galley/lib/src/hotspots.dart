@@ -9,7 +9,7 @@ import 'capture.dart';
 final class TapTarget {
   /// A target with identity [id] at [rect], labelled [label], tapped at [at], or at the
   /// middle of [rect] when it is null.
-  const TapTarget({required this.id, required this.rect, this.label, this.at});
+  const TapTarget({required this.id, required this.rect, this.label, this.at, this.inScope = true});
 
   /// Its identity across the frames of one screen ([Hotspot.id]).
   final String id;
@@ -26,6 +26,10 @@ final class TapTarget {
 
   /// Where a tap lands: [at], or the middle of [rect].
   Offset get tapPoint => at ?? Offset(rect.left + rect.width / 2, rect.top + rect.height / 2);
+
+  /// Whether it is in the subtree whose taps are captured ([GalleyScenario.afterTapScope]):
+  /// true when the scenario names none. Not part of its identity.
+  final bool inScope;
 
   /// The hotspot this target is, once a tap found where it [leads].
   Hotspot leading(Lead leads) => Hotspot(id: id, rect: rect, label: label, leads: leads);
@@ -58,7 +62,10 @@ final class HotspotFinder {
   ///
   /// Throws a [StateError] when semantics are off: then nothing offers a tap, and an empty list
   /// would read as a screen with nothing to tap.
-  List<TapTarget> find(WidgetTester tester) {
+  ///
+  /// With [scope], a target is [TapTarget.inScope] when the app widget it is in is under a widget
+  /// with that key.
+  List<TapTarget> find(WidgetTester tester, {Key? scope}) {
     final view = tester.binding.renderViews.single;
     final root = view.owner?.semanticsOwner?.rootSemanticsNode;
     if (root == null) {
@@ -97,6 +104,7 @@ final class HotspotFinder {
               rect: LogicalRect(rect.left, rect.top, rect.width, rect.height),
               label: data.label.isEmpty ? null : data.label,
               at: carrier == null ? null : _uncovered(tester, rect, carrier),
+              inScope: scope == null || _under(owners[node.id], scope),
             ),
           );
         }
@@ -215,6 +223,20 @@ final class HotspotFinder {
       }
     }
     return null;
+  }
+
+  /// Whether [owner]'s widget, or one above it, has the key [scope].
+  static bool _under(RenderObject? owner, Key scope) {
+    final creator = owner?.debugCreator;
+    if (creator is! DebugCreator) return false;
+    var found = creator.element.widget.key == scope;
+    if (!found) {
+      creator.element.visitAncestorElements((e) {
+        found = e.widget.key == scope;
+        return !found;
+      });
+    }
+    return found;
   }
 
   /// The app widget [owner] was built under, as `file:line:column` and its key.

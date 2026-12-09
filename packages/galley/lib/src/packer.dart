@@ -73,6 +73,7 @@ void galley(GalleyHost host) {
       explorer = HotspotExplorer(
         renderer,
         depth: host.afterTapDepth,
+        depthFor: host.afterTapDepthFor,
         opensByTapOnly: host.opensByTapOnly,
       );
     }
@@ -425,7 +426,11 @@ Set<String> flutterCapabilities(GalleyHost host) => {
   Capability.a11y,
   Capability.hotspots,
   Capability.fakeTime,
-  if (host.afterTapDepth > 0) Capability.afterTap,
+  // Claimed when any scenario captures them, not by the host's depth alone: a scenario's own
+  // depth can be 0 under a host's 1, or 1 under a host's 0. A round some of whose scenarios
+  // capture none still claims it, and `pack --check` only refuses a frame that shows an
+  // after-state without the claim, never a claim on frames that have none.
+  if (host.scenarios.any((s) => host.afterTapDepthFor(s) > 0)) Capability.afterTap,
   if (host.scrollPages > 0) Capability.scrollPages,
 };
 

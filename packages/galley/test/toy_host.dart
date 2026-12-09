@@ -66,3 +66,40 @@ GalleyFrame toyFrame(
 
 /// This package's root: where `flutter test` runs.
 String packageRoot() => Uri.base.toFilePath().replaceAll(RegExp(r'/$'), '');
+
+/// A host with two scenarios on the shell screen, "shell" and "plain", that differ in what their
+/// taps capture, by name.
+class PerScenarioHost extends ToyHost {
+  PerScenarioHost({this.hostDepth = 1, this.depths = const {}, this.scopes = const {}})
+    : super(screens: {'/shell': (_) => const ShellScreen()});
+
+  final int hostDepth;
+  final Map<String, int> depths;
+
+  @override
+  int get afterTapDepth => hostDepth;
+  final Map<String, Key> scopes;
+
+  @override
+  List<GalleyScenario> get scenarios => [
+    GalleyScenario('shell', screens: [Uri.parse('/shell')]),
+    GalleyScenario('plain', screens: [Uri.parse('/shell')]),
+  ];
+
+  @override
+  int afterTapDepthFor(GalleyScenario scenario) => depths[scenario.name] ?? afterTapDepth;
+
+  @override
+  Key? afterTapScopeFor(GalleyScenario scenario) => scopes[scenario.name];
+}
+
+/// [toyFrame] in the scenario [name], on the shell screen.
+GalleyFrame shellFrame(String name) {
+  final base = toyFrame('/shell');
+  return GalleyFrame(
+    key: FrameKey({...base.key.values, 'scenario': name}),
+    scenario: GalleyScenario(name, screens: [Uri.parse('/shell')]),
+    uri: base.uri,
+    essential: true,
+  );
+}

@@ -147,6 +147,49 @@ class MurmuringLabel extends StatelessWidget {
   }
 }
 
+/// A feature inside an app shell: the shell's chrome (a header button that changes the screen
+/// in place, a tab that goes elsewhere) outside [feature], and the feature's own button inside.
+class ShellScreen extends StatefulWidget {
+  const ShellScreen({super.key});
+
+  /// What a host names as the subtree whose taps are captured.
+  static const feature = ValueKey('feature');
+
+  @override
+  State<ShellScreen> createState() => _ShellScreenState();
+}
+
+class _ShellScreenState extends State<ShellScreen> {
+  var _header = 0;
+  var _count = 0;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Column(
+        children: [
+          ElevatedButton(
+            onPressed: () => setState(() => _header++),
+            child: Text('Header $_header'),
+          ),
+          KeyedSubtree(
+            key: ShellScreen.feature,
+            child: ElevatedButton(
+              onPressed: () => setState(() => _count++),
+              child: Text('Feature $_count'),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () =>
+                (Router.of(context).routerDelegate as ToyDelegate).go(Uri.parse('/home')),
+            child: const Text('Tab'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// A screen of buttons, one for each thing a tap can do: go elsewhere, change this screen, do
 /// nothing visible, throw, and one disabled.
 class TapScreen extends StatefulWidget {

@@ -37,6 +37,24 @@ void main() {
     });
   });
 
+  test('after-taps are claimed while any scenario captures them, and not when none does', () {
+    // Some scenarios capture none: the round still has after-states from the other, so claims it.
+    expect(
+      flutterCapabilities(PerScenarioHost(depths: {'shell': 0})),
+      contains(Capability.afterTap),
+    );
+    // The host captures none, and one scenario asks for them.
+    expect(
+      flutterCapabilities(PerScenarioHost(hostDepth: 0, depths: {'shell': 1})),
+      contains(Capability.afterTap),
+    );
+    // Every scenario captures none, so no frame of the round can show one: not claimed.
+    expect(
+      flutterCapabilities(PerScenarioHost(depths: {'shell': 0, 'plain': 0})),
+      isNot(contains(Capability.afterTap)),
+    );
+  });
+
   test('what it names is a round core accepts, with motion never among it', () {
     final named = flutterCapabilities(_Configured(captureAfterTaps: true, scrollPages: 2));
     expect(Capability.registry.containsAll(named), isTrue);

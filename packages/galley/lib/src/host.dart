@@ -68,6 +68,39 @@ abstract class GalleyHost {
   /// its rounds as they were. Rejected: a deeper default before its cost is measured on an app.
   int get afterTapDepth => captureAfterTaps ? 1 : 0;
 
+  /// How many taps deep a kept round captures [scenario]'s screens: [afterTapDepth] unless a
+  /// scenario is to differ. 0 captures none of its taps, while other scenarios keep theirs.
+  ///
+  /// Observed on the first adopting app: a scenario that mounts the whole app shell, so its
+  /// frame looks like the real screen, had every tab and header control tapped and captured.
+  /// 89 of a round's 102 frames were after-states, mostly of the shell, and buried the 13 the
+  /// reviewer had to judge. [afterTapDepth] is one setting for every scenario, so turning it off
+  /// for that one turned it off for all.
+  ///
+  /// A method on the host and not a field of [GalleyScenario], which is core's `ScreenScenario`
+  /// so that a producer that is not Flutter derives the same frames; a capture depth is not part
+  /// of what a scenario plans. An app overrides it by name: `scenario.name == 'shell' ? 0 :
+  /// afterTapDepth`. It wins over [captureAfterTaps], so a host that turned after-taps off can
+  /// ask for them on the one scenario reviewed for them. A negative depth is an error.
+  int afterTapDepthFor(GalleyScenario scenario) => afterTapDepth;
+
+  /// The widget key of a subtree of [scenario]'s frames whose taps are captured, or null, the
+  /// default, for every tap on screen.
+  ///
+  /// A tap outside it is still followed and recorded as a hotspot, so a reviewer sees where the
+  /// shell's tab leads. It is only not captured as a frame of its own: its lead is a change in
+  /// place that was not captured, which the canvas says, as for a tap deeper than
+  /// [afterTapDepth], and never a tap that changes nothing. A tap is in the subtree when the
+  /// app widget that builds it is under a widget with this key (`==`), so a `GlobalKey` or a
+  /// `ValueKey` on the feature's own body both do. It applies at every depth, so the taps of a
+  /// dialog the feature opens, which sit in the app's overlay and not under the key, are not
+  /// captured; to capture them too, key a widget above both. A key found nowhere in a frame
+  /// leaves that frame's taps all uncaptured.
+  ///
+  /// Rejected: a predicate over the tap, which cannot see the widget tree its id is made from;
+  /// a list of excluded keys, which grows with every control the shell gains.
+  Key? afterTapScopeFor(GalleyScenario scenario) => null;
+
   /// How many pages below the fold a kept round captures of each screen as the app opens it
   /// (DESIGN D25): each page the screen's main scroll view scrolled seven eighths of its height
   /// further, as a frame of its own, while there is more below. 0, the default, captures none.

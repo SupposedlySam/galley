@@ -663,6 +663,87 @@ void main() {
       expect((off.firstWhere((h) => h.label == 'Count 0').leads as ChangesHere).after, isNull);
     });
 
+    group('per scenario', () {
+      /// The hotspots of the shell screen in scenario [name], explored under [host].
+      Future<Map<String, Lead>> shellLeads(
+        WidgetTester tester,
+        PerScenarioHost host,
+        String name,
+      ) async {
+        final frame = shellFrame(name);
+        final renderer = rendererOf(host);
+        final hotspots = await onFrame(tester, frame, () async {
+          final targets = (await renderer.render(tester, frame)).targets!;
+          await FrameRenderer.unmount(tester);
+          return HotspotExplorer(
+            renderer,
+            depth: host.afterTapDepth,
+            depthFor: host.afterTapDepthFor,
+          ).explore(tester, frame, targets);
+        });
+        return {for (final h in hotspots) h.label!.split(' ').first: h.leads};
+      }
+
+      testWidgets('a scenario at depth 0 captures none while another still does, and its taps '
+          'are still recorded, saying they were not captured', (tester) async {
+        final host = PerScenarioHost(depths: {'shell': 0});
+        final shell = await shellLeads(tester, host, 'shell');
+        final plain = await shellLeads(tester, host, 'plain');
+        // The population: every tap of the other scenario is captured where it changes in place.
+        expect((plain['Header'] as ChangesHere).after, isNotNull);
+        expect((plain['Feature'] as ChangesHere).after, isNotNull);
+        expect(plain['Tab'], isA<LeadsTo>());
+        // None of this one's, though each is followed and still says what it did.
+        expect(shell.keys, plain.keys, reason: 'no hotspot dropped');
+        expect(shell['Header'], isA<ChangesHere>());
+        expect((shell['Header'] as ChangesHere).after, isNull);
+        expect((shell['Feature'] as ChangesHere).after, isNull);
+        expect(shell['Tab'], isA<LeadsTo>(), reason: 'followed, not unknown or stays here');
+      });
+
+      testWidgets('a scenario with its own depth wins over a host that captures none', (
+        tester,
+      ) async {
+        final host = PerScenarioHost(hostDepth: 0, depths: {'shell': 1});
+        final shell = await shellLeads(tester, host, 'shell');
+        final plain = await shellLeads(tester, host, 'plain');
+        expect((shell['Feature'] as ChangesHere).after, isNotNull);
+        expect((plain['Feature'] as ChangesHere).after, isNull);
+      });
+
+      testWidgets('a scope captures the taps inside it only, and the rest are followed', (
+        tester,
+      ) async {
+        final host = PerScenarioHost(scopes: {'shell': ShellScreen.feature});
+        final shell = await shellLeads(tester, host, 'shell');
+        final plain = await shellLeads(tester, host, 'plain');
+        expect((shell['Feature'] as ChangesHere).after, isNotNull, reason: 'inside the scope');
+        expect(
+          (shell['Header'] as ChangesHere).after,
+          isNull,
+          reason: 'outside it: changes the screen, not captured',
+        );
+        expect(shell['Tab'], isA<LeadsTo>(), reason: 'outside, and still followed');
+        // Another scenario has no scope: all of them are captured.
+        expect((plain['Header'] as ChangesHere).after, isNotNull);
+        expect((plain['Feature'] as ChangesHere).after, isNotNull);
+      });
+
+      testWidgets('a scope whose key is nowhere in the frame captures none of its taps', (
+        tester,
+      ) async {
+        final host = PerScenarioHost(scopes: {'shell': const ValueKey('misspelt')});
+        final shell = await shellLeads(tester, host, 'shell');
+        expect((shell['Feature'] as ChangesHere).after, isNull);
+        expect((shell['Header'] as ChangesHere).after, isNull);
+      });
+
+      testWidgets('a negative depth for a scenario is an error', (tester) async {
+        final host = PerScenarioHost(depths: {'shell': -1});
+        await expectLater(shellLeads(tester, host, 'shell'), throwsArgumentError);
+      });
+    });
+
     testWidgets('the taps of a screen after a tap are followed from there, once per screen, and '
         'at the default depth none is captured again', (tester) async {
       final host = ToyHost(screens: {'/asking': (_) => const AskingScreen()});

@@ -26,6 +26,9 @@ import 'render.dart';
 /// each [ChangesHere] on a screen fewer than [depth] taps deep is [ChangesHere.captured] with
 /// the key of the screen after it ([FrameKey.afterTap] of [afterOf] its id), and the packer
 /// renders that frame. Deeper, it is a [ChangesHere] not captured, which the canvas says.
+/// The depth is the scenario's own ([depthFor]) when the host sets one, else [depth]. A tap
+/// outside the scenario's [GalleyHost.afterTapScopeFor] is followed and is a lead not captured, as one deeper is, so
+/// a tap left alone is never read as a tap that does nothing.
 ///
 /// **So does a tap to a screen only a tap opens** (DESIGN D26): a [LeadsTo] whose uri
 /// [opensByTapOnly] says no uri opens with its state, within the same [depth], is
@@ -38,6 +41,7 @@ final class HotspotExplorer {
     this.renderer, {
     this.limit = defaultLimit,
     this.depth = 1,
+    this.depthFor,
     this.opensByTapOnly = _noUri,
   }) {
     if (depth < 0) throw ArgumentError.value(depth, 'depth', 'must not be negative');
@@ -52,6 +56,17 @@ final class HotspotExplorer {
   /// capture the first screens in the planner's order deeply and the last not at all, and
   /// change which with every screen added.
   final int depth;
+
+  /// How many taps deep a scenario captures, when it is not [depth] for every scenario
+  /// ([GalleyHost.afterTapDepthFor]).
+  final int Function(GalleyScenario scenario)? depthFor;
+
+  /// How many taps deep [frame]'s scenario captures: [depthFor] its scenario, else [depth].
+  int depthOf(GalleyFrame frame) {
+    final own = depthFor?.call(frame.scenario) ?? depth;
+    if (own < 0) throw ArgumentError.value(own, 'depth', 'must not be negative');
+    return own;
+  }
 
   /// Whether a screen is one only a tap opens ([GalleyHost.opensByTapOnly]).
   final bool Function(Uri uri) opensByTapOnly;
@@ -118,7 +133,12 @@ final class HotspotExplorer {
         if (down.isNotEmpty) {
           lead = LeadUnknown('${_reached(lead)}taking the app down after threw: ${down.first}');
         }
-        if (after.length < depth) lead = _captured(lead, here.afterTap(afterOf(target.id)));
+        // Followed whatever the scope, so a tap left alone says where it went; only the frame
+        // after it is not planned. Rejected: not following it, which would say "unknown" of
+        // every tab a reviewer can see leads somewhere.
+        if (after.length < depthOf(frame) && target.inScope) {
+          lead = _captured(lead, here.afterTap(afterOf(target.id)));
+        }
         _leads[cached] = lead;
       }
       hotspots.add(target.leading(lead));
