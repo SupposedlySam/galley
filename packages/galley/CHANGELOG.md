@@ -14,6 +14,10 @@ patch (DESIGN D8).
   shell need not capture every tab (DESIGN D48). A tap outside the scope is still followed and
   says where it leads; only its after-state is not captured. A round claims `after-tap` when
   any scenario captures them. Both default to what a host did before.
+- Fixed: a run filtered with `--name` or `--plain-name` no longer reports the frames the filter
+  left out, or their after-states and pages, as missing (DESIGN D49). `planned` is the frames
+  that ran plus what they captured, and the summary says how many of the host's frames were
+  left out.
 
 ## 0.7.2
 

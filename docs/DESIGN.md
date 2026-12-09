@@ -3150,3 +3150,25 @@ was one setting for every scenario, so turning it off for the shell turned it of
 - **The round claims `after-tap` when any scenario captures them.** `pack --check` refuses only
   an after-state without the claim, so a round where some scenarios capture none reads right.
 - A scope key found nowhere in a frame leaves its taps uncaptured, not an error.
+
+## D49 · A filtered run plans what it ran (2026-12-09)
+
+`flutter test --name` filters after `galley()` has declared every frame, so a run asked for one
+scenario wrote "13 of 15 planned frames" and an `index.json` with 2 missing, read as 2 frames
+lost when nothing failed.
+
+- **`planned` is the frames whose test began, plus the after-states and pages they captured**
+  (`FrameTally`). A frame is selected once its test body begins; one whose body never ran was
+  left out by the filter, and so were its after-states. The summary and `index.json` read the
+  same tally, so they always agree.
+- **Counted by start, not by record**, so a frame that began and wrote nothing is still
+  missing. Counting records would make `planned` equal `rendered` and hide it.
+- **The summary says what the filter left out**, in frames of the host's plan: "14 of the
+  host's 16 were left out by the test filter". Absent when nothing was.
+- Rejected: a new `index.json` field for the host's plan. Format 1 readers refuse unknown
+  fields (D39), and nothing reads it. Rejected: keeping `planned` as the host's plan, which is
+  the defect.
+- Not proven load-bearing: that `started()` is called before anything in the frame's test can
+  throw. A mutant moving it after the record is written survives, because the renderer catches
+  nearly every throw, so no toy frame begins and writes nothing; the order is held by its
+  comment.
