@@ -3079,3 +3079,22 @@ every boundary, took six rounds, mostly writing fakes the app did not have.
   device would also need its own anchors: the widget tree, its rects and its source locations
   are read from the test's binding (`FrameTree`). Revisit it with a reviewer's question that a
   widget-test frame cannot answer even with the shell mounted, such as emoji or a platform view.
+
+## D46 · Taking a frame down gives teardown a bounded time to finish (2026-12-09)
+
+An adopting app's audio controller cancels its 16 ms position ticker one tick after `dispose`.
+flutter_test fails a test that ends with a timer pending, so the frame's test failed with "A
+Timer is still pending even after the widget tree was disposed", and the host had to tear the
+controller down by hand. Reproduced through the real packer with a zero-length timer and with
+an async stop that awaits 5 ms.
+
+- **`FrameRenderer.unmount` pumps 200 ms of fake time after the shrink** (`teardownTime`). It
+  runs after the frame is captured, so it cannot change a render (D4), and fake time costs no
+  real time.
+- **Bounded, not `pumpAndSettle`.** A timer that is never cancelled is still pending after the
+  pump, so a real leak fails as before; a periodic timer cannot make the pump wait. Tested both
+  ways: next-tick and async endings pass, a never-cancelled timer still fails, and a plain
+  `pump()` in its place fails the first two.
+- Rejected: a host hook for app teardown. It would put the app's knowledge of its own timers
+  into the host, which is the plumbing the report was about. A teardown that needs longer than
+  200 ms still fails, named, and is the evidence that would justify one.
