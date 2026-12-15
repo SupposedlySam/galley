@@ -13,7 +13,9 @@ Hosting costs money and mails real people: both are the owner's to decide.
 
 - A Fly.io account, and `flyctl` signed in to it.
 - An SMTP relay that will send from an address you own (a transactional mail provider). Fly.io
-  does not send mail. Without a relay, nobody can sign in: the codes are mailed.
+  does not send mail. Without a relay, nobody can sign in: the codes are mailed. Or, instead of
+  a relay, Cloudflare Access in front of the server, which signs reviewers in as the person it
+  proved ([Behind Cloudflare Access](#behind-cloudflare-access)).
 - The app's checkout with `galley_cli` in its dev dependencies (README).
 
 ## 1. Write the bundle
@@ -103,6 +105,8 @@ What each setting does:
 | `GALLEY_SMTP_USERNAME`, `_PASSWORD` | Set together, or neither. |
 | `GALLEY_MAIL_FROM`, `_NAME` | The sender. The address is required with a relay. |
 | `GALLEY_PROXY_HEADER` | The header the proxy names the client in (below). |
+| `GALLEY_ACCESS_TEAM`, `_AUD` | Set together, or neither: the Cloudflare Access application in front of the server, by its team domain and audience tag. No relay then ([Behind Cloudflare Access](#behind-cloudflare-access)). |
+| `GALLEY_ACCESS_MAIL_PORT` | Behind Access, the loopback port the front door takes zonai's codes on (`8025`). Set it only when that port is taken. |
 | `GALLEY_DATA`, `GALLEY_HTTP` | Where the data is kept (`/data` in the image), and what to listen on (`0.0.0.0:8080`). |
 | `GALLEY_ZONAI_PORT` | The port zonai listens on, on `127.0.0.1` only, behind the front door (`8090`). On a machine that runs other services, set it to a free port: zonai cannot share one. |
 | `JWT_SECRET`, `PASSWORD_SECRET` | zonai's own. Left unset, they are made on the first start and kept in `/data/secrets.env`, readable by the server only, so a sign-in outlives a restart. Set both as secrets to choose them. |
@@ -191,6 +195,60 @@ unset `GALLEY_PROXY_HEADER` and say so in this repo's issues. Fly's docs do not 
 Seen on 2026-11-29: the proxy replaced it. The 11th code was 429, and codes asked for after it,
 naming `203.0.113.9` and then `198.51.100.7`, were each 429 at once.
 
+## Behind Cloudflare Access
+
+A server behind a Cloudflare Access application needs no mail relay. Access proves who each
+reviewer is, and the server signs them in as that person (DESIGN D51). This replaces the relay
+and the `[env]` lines for it. Fly is not needed: a Cloudflare Tunnel to any machine will do.
+
+1. **Put the server behind Access.** Run a Cloudflare Tunnel to the front door
+   (`http://localhost:8080`), and protect its hostname with a self-hosted Access application.
+   Its policy decides who reaches the server at all.
+2. **Set the server's environment.** Leave out every `GALLEY_SMTP_*` and `GALLEY_MAIL_*`
+   setting: beside Access they are refused at start, since a code mailed out would be a way in
+   that Access never saw.
+
+   | Variable | Value |
+   |---|---|
+   | `GALLEY_ACCESS_TEAM` | The team domain, as Zero Trust's settings show it: `<team>.cloudflareaccess.com`. |
+   | `GALLEY_ACCESS_AUD` | The Access application's audience (AUD) tag, from its overview. |
+   | `GALLEY_PROXY_HEADER` | `Cf-Connecting-IP`, but only if nothing reaches the server except the tunnel. |
+
+   zonai still mails each code, but to the front door's own catcher on loopback
+   (`GALLEY_ACCESS_MAIL_PORT`, 8025), which keeps no mail. `galley host` with
+   `GALLEY_ACCESS_TEAM` set picks a free port for it.
+3. **Invite people as before.** Access decides who reaches the server. Invites, grants and
+   `GALLEY_OWNERS` still decide who may sign up to a galley (step 4). Someone Access lets in but
+   nobody invited is told so.
+
+**In a browser,** a reviewer who opens the server's address goes through Access's own sign-in,
+and the canvas then signs them in with no email to type. Signing out of Galley does not sign
+them out of Access: the page says so, and offers to sign in again.
+
+**From the command line,** every request needs the reviewer's Access token, since the server
+checks every request, not only a sign-in:
+
+```sh
+cloudflared access login https://galley.example.com
+export GALLEY_ACCESS_TOKEN=$(cloudflared access token -app=https://galley.example.com)
+dart run galley_cli:galley login https://galley.example.com    # no --email
+```
+
+The CLI sends `GALLEY_ACCESS_TOKEN` to an `https` server only, as `cf-access-token`. When the
+token runs out, run `cloudflared access token` again. An Access service token gets through to
+the server but cannot sign in: it names no person.
+
+**Checking it.** `/healthz` and `/readyz` answer anyone, for the supervisor. Every other path,
+`/status` and `/version` included, is 403 `access_required` without a token Access signed:
+
+```sh
+curl -s https://galley.example.com/version          # 403, unless the request came through Access
+curl -fsS -H "cf-access-token: $GALLEY_ACCESS_TOKEN" https://galley.example.com/status
+```
+
+`/status` names `access`: whether the server could fetch the team's signing keys. Without them,
+it refuses everyone with 503.
+
 ## Updating
 
 Update the server before the app's `galley_cli`: a push of 0.5.2 or later writes a round's
@@ -226,5 +284,8 @@ Galley's clients make, and never a superuser's sign-in, whose token would pass e
   of 467 files from a pinned `v0.5.2` finished in one go, with no `--resume` and no limit
   met, where 0.5.1's push of the same files had needed three tries a minute apart.
 - Backups are Fly's daily snapshots of the volume, and nothing else.
+- Cloudflare Access is stood in for in Galley's tests, as DESIGN D51 says: keys made for the
+  tests, and their certs served on loopback. It has not been run behind a real Access
+  application.
 - Only an owner in `GALLEY_OWNERS`, or someone an admin granted, makes a galley (DESIGN
   D38). A maker can still fill the disk: there is no quota on rounds (DESIGN D15).

@@ -3238,3 +3238,96 @@ Mutations caught: the name check, unknown taken as anyone, the refusal skipped, 
 as none, adding a reviewer already named, removing one not named, `GALLEY_VIA` ignored, `via`
 dropped by `serve`, the sort, first change winning over last, `via` not written, a server
 taking `via`, and `via` left out of the canvas's verdict line and of `galley changes`.
+
+## D51 · A server behind Cloudflare Access signs its reviewers in as Access proved them (2026-12-15)
+
+A hosted server signed reviewers in only by a code it mailed them (D19), so its operator needed
+a mail relay, with credentials, before anybody could sign in. An operator whose server already
+sits behind Cloudflare Access asked for it to sign in the person Access has proved, with no
+relay. Access puts its proof on every request: a JWT in `Cf-Access-Jwt-Assertion`, signed by a
+key the team publishes. The question was how to make a zonai session from that without a second
+way into zonai, and without letting a request that reached the origin around Access in.
+
+- **Settings** (`CloudflareAccess`, in `OperatorSettings`): `GALLEY_ACCESS_TEAM` (the team
+  domain, `<team>.cloudflareaccess.com`) and `GALLEY_ACCESS_AUD` (the application's audience
+  tag), both or neither. One without the other, a mail port without either, a port that is not
+  one and a team that is not a bare domain are refused at start, naming the setting.
+- **zonai's own code flow, kept inside the server** (`AccessSignIn`, `POST /access`). In Access
+  mode the relay is the front door's own catcher on loopback (`GALLEY_ACCESS_MAIL_PORT`, 8025),
+  which keeps no mail. The door asks zonai for a code for the verified email, as a reviewer
+  typing it would, takes the code from its catcher, confirms it, and answers the session with
+  the email added. So zonai's sign-up hook still decides who may sign in (an invite, or
+  `GALLEY_OWNERS`), and zonai is unchanged. Rejected: a superuser token minting sessions, which
+  would be a second way into zonai, with every power, held by the door; and a zonai auth
+  provider for Access, which zonai does not have. A `GALLEY_SMTP_*` or `GALLEY_MAIL_*` setting
+  beside Access is refused: a code mailed out would be a way in that Access never saw.
+- **Every request is checked, not only a sign-in** (`AccessGate`): the canvas, `/status`,
+  `/version` and zonai's routes all need the token, and a request without a good one is 403
+  `access_required` before anything else is asked. The origin may be reachable around Access (a
+  tunnel's address, a forgotten DNS record), which is why Cloudflare tells an origin to verify
+  the token. Only `/healthz` and `/readyz` stay open, for the supervisor. A token is taken when
+  it is RS256 with a `kid` the team publishes at `/cdn-cgi/access/certs`, from a key of at least
+  2048 bits; its signature verifies with the whole encoded block compared, not the digest parsed
+  out of it; its `aud` holds the audience and its `iss` is the team; and it is inside `exp` and
+  `nbf`, give or take 30 seconds. An unknown `kid` fetches the keys again, at most once every 30
+  seconds, and a fetch replaces them, so a withdrawn key stops being taken. Keys that cannot be
+  fetched refuse with 503, and `/status` says so. Rejected: a JWT library, which would bring
+  every other algorithm too, when `alg` is the field a forger picks.
+- **Who a request is from comes from the verified token alone.** `Cf-Access-Authenticated-User-
+  Email` is a header, which anyone reaching the origin directly can write, so it is never read.
+- **No code is asked for or given from outside in Access mode:** `/auth` and `/auth/confirm` are
+  403 `access_sign_in`, saying how to sign in. A refresh still passes. `/access` is 404 when the
+  server is not behind Access, so a client can tell the two apart.
+- **An email nobody invited is told so** (403 `not_invited`), unlike a code asked for by email,
+  which is answered as sent whoever is asked about (D19). There the asker could be anyone; here
+  Access proved who is asking, and they learn only about themselves.
+- **A service token passes the gate but cannot sign in** (403 `access_no_person`): it names no
+  person, and a session is one. A request it makes still writes as the session it carries, as
+  every request does. Rejected: a second identity check on writes, matching the token's person
+  to the session's. An agent answering marks holds its member's session, which is today's rule.
+- **One sign-in per email at a time,** so each takes the code its own request made, and only a
+  code mailed to that email. Each code request carries the client's address, so zonai's limit on
+  codes counts every reviewer separately, behind a tunnel with `GALLEY_PROXY_HEADER`.
+- **The canvas tries Access first** at a server's address with no kept sign-in, and shows the
+  email form only when `/access` is 404. After signing out through Access it says so
+  (`SignedOut`) rather than signing straight back in.
+- **The CLI** sends `GALLEY_ACCESS_TOKEN` (what `cloudflared access token -app=<url>` prints) as
+  `cf-access-token` on every request, over https only, and `galley login <url>` with no
+  `--email` signs in through `/access`. Rejected: sending it over http, where it could be read on
+  the way. `galley host` starts no mail catcher of its own in Access mode, and gives the door a
+  free port for its own.
+- **A patch, 0.8.1** (D8): `GalleyAuth` gains `throughAccess`, which another implementation must
+  add, but the only implementations are Galley's own, and nothing an app or a reviewer does
+  changes.
+
+Not done:
+- **Not tried against a real Cloudflare.** Access is stood in for, as the tests below describe:
+  keys made for the tests, their certs served on loopback, the team setting pointed at them.
+  The token's form is Cloudflare's documented one.
+- **A service token cannot sign in**, so an agent with only one cannot act on a galley here; it
+  signs in as a person, through Access, once.
+- **The CLI sends only `cf-access-token`.** A service token's `CF-Access-Client-Id` and `-Secret`
+  headers are not sent.
+
+Tested: `operator_test.dart` (the application read, the relay as the catcher, a team as an
+address, nothing changed with neither set, each refused setting); `access_gate_test.dart` (a
+token taken and its person named, a service token and a blank email naming nobody, every forged
+or stale token refused by name, the leeway, a refetch on a new key but not within the wait, a
+withdrawn key dropped, unfetchable keys as 503); `access_door_test.dart` (a sign-in by zonai's
+code with the client's address, a missing session, the forgeable header ignored, two at once,
+another person's code not taken, an uninvited email, a service token asking zonai nothing, no
+code, POST only, every refusal asking zonai nothing, every route gated, `/auth` closed);
+`front_door_test.dart` (off Access, its headers change nothing); `zonai_connection_test.dart`
+(`throughAccess`, 404 as null, refusals, the headers on every request and retry);
+`server_entry_test.dart` (the canvas tries Access, refused, absent, and signed out);
+`access_token_test.dart` and `linked_test.dart` (the token over https only, login with no
+`--email`); `host_test.dart` (a real zonai behind a stand-in Access, from login to members, with
+nothing mailed). Mutations caught: each check in the gate (no token, `alg`, an unknown key, the
+signature, a short key, the signature's length, the block compared only at its end, `aud` as one
+string or a list, `iss`, `exp` with and without leeway, no `exp`, `nbf`, the refetch wait and no
+refetch, keys merged rather than replaced, a blank email); in the sign-in (the per-email lock,
+another person's code, the uninvited refusal, the email added, the client's address); in the
+door (`/auth/confirm` open, `/access` by GET, `/access` answered off Access); in the settings
+(the relay beside Access, half set, a stray port, a port too large, a team with user info, the
+team not read as its origin); the header not added, 404 not read as null, and signing out
+straight back in. Two more (no key, no person) are refused by the compiler: the types say them.
