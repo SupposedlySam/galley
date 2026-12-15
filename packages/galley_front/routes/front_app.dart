@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:galley_front/galley_front.dart';
 import 'package:galley_front/revali.dart';
+import 'package:galley_server/mail_sink.dart';
 import 'package:http/http.dart' as http;
 import 'package:revali_router/revali_router.dart';
 
@@ -22,7 +23,12 @@ final class FrontApp extends AppConfig {
   /// Who zonai is asked through, for every request the door passes or asks about.
   final _client = http.Client();
 
-  late final FrontDoor _door = FrontDoor.serving(settings, _client);
+  /// The door to zonai, made apart from the rest so the readiness check below has it whenever
+  /// revali asks, before or after the dependencies are configured.
+  late final ZonaiDoor _zonai = ZonaiDoor(_client, settings.zonai);
+
+  /// Behind Cloudflare Access, the catcher zonai mails its codes to (docs/DESIGN.md D51).
+  MailSink? _mail;
 
   /// With no proxy to trust, the connection's address; behind one, its header's last address,
   /// the one the proxy itself wrote (revali's `TrustedProxy`, rightmost by default).
@@ -38,11 +44,21 @@ final class FrontApp extends AppConfig {
   /// Ready when zonai is: a door that cannot reach zonai serves no reviewer, while one whose
   /// relay is down still serves those signed in (`FrontStatus`).
   @override
-  HealthSettings get health => HealthSettings(checks: [ProblemCheck('zonai', _door.zonai.problem)]);
+  HealthSettings get health => HealthSettings(checks: [ProblemCheck('zonai', _zonai.problem)]);
+
+  /// The door, with its catcher bound first: a port another program holds stops the door
+  /// here, naming it, rather than leaving every sign-in to wait for a code it never sees.
+  @override
+  Future<void> configureDependencies(DI di) async {
+    final mail = _mail = await FrontDoor.openMail(settings);
+    di.registerSingleton<FrontDoor>(
+      FrontDoor.serving(settings, _client, zonai: _zonai, mail: mail),
+    );
+  }
 
   @override
-  Future<void> configureDependencies(DI di) async => di.registerSingleton<FrontDoor>(_door);
-
-  @override
-  Future<void> onServerStopped() async => _client.close();
+  Future<void> onServerStopped() async {
+    await _mail?.close();
+    _client.close();
+  }
 }

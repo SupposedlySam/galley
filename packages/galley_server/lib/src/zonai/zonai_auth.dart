@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:galley_core/galley_core.dart';
+import 'package:http/http.dart' as http;
 import 'package:zonai_client/gen/interfaces.dart' show AuthDataSource;
 import 'package:zonai_client/zonai_client.dart';
 
@@ -7,12 +10,15 @@ import '../store.dart';
 import 'zonai_refusals.dart';
 
 /// Signing in to a Galley server built on zonai, by the code it mails (zonai's one-time
-/// passcode on the `users` table).
+/// passcode on the `users` table), or through Cloudflare Access at the front door.
 final class ZonaiAuth implements GalleyAuth {
-  /// Signing in through [auth].
-  const ZonaiAuth(this._auth);
+  /// Signing in through [auth], and through Access by posting to the front door at [root]
+  /// with [http].
+  const ZonaiAuth(this._auth, this._http, this._root);
 
   final AuthDataSource _auth;
+  final http.Client _http;
+  final Uri _root;
 
   /// zonai declines the sign-up of an email nobody invited with a 403 and Galley's reason
   /// ([SignIn.declined]), and mails an invited one its code. The front door answers both alike
@@ -53,6 +59,45 @@ final class ZonaiAuth implements GalleyAuth {
         token: token,
       ),
       _ => throw Refused.environment('signing in as $email: the server answered $answer'),
+    };
+  }
+
+  /// `POST /access` at the front door, which is not zonai's and so not [_auth]'s. 404 is a
+  /// door that does not sign in through Access (it answers so whenever Access is off), and
+  /// any other refusal is the door's, read as zonai's are.
+  @override
+  Future<Session?> throughAccess() async {
+    const what = 'signing in through Cloudflare Access';
+    final response = await ZonaiRefusals.call(
+      what,
+      () => _http.post(_root.replace(path: '${_root.path}/access')),
+    );
+    if (response.statusCode == 404) return null;
+    if (response.statusCode != 200) {
+      throw ZonaiRefusals.of(
+        ServerException.fromBody(
+          message: response.reasonPhrase ?? '${response.statusCode}',
+          statusCode: response.statusCode,
+          body: response.body,
+        ),
+        what,
+      );
+    }
+    final Object? answer;
+    try {
+      answer = jsonDecode(response.body);
+    } on FormatException {
+      throw const Refused.environment('$what: the server did not answer as a Galley server');
+    }
+    return switch (answer) {
+      {
+        'data': {
+          'accessToken': final String token,
+          'user': {'id': final String id, 'email': final String email},
+        },
+      } =>
+        Session(userId: id, email: email, token: token),
+      _ => throw Refused.environment('$what: the server answered $answer'),
     };
   }
 

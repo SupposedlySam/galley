@@ -15,6 +15,11 @@ import 'sign_in.dart';
 /// - `GALLEY_PROXY_HEADER`: the header the proxy in front of the server names the client in,
 ///   such as Fly's `Fly-Client-IP`. Set only behind a proxy that sets it, since a client
 ///   reached directly would name any address it liked (docs/HOSTING.md).
+/// - `GALLEY_ACCESS_TEAM` and `GALLEY_ACCESS_AUD`, both or neither: the Cloudflare Access
+///   application the server sits behind (docs/DESIGN.md D51), by its team domain and audience
+///   tag. A reviewer is then signed in as the identity Access proves, and no code is mailed:
+///   the relay is the front door's own catcher, on loopback at `GALLEY_ACCESS_MAIL_PORT`
+///   (8025), and a `GALLEY_SMTP_*` or `GALLEY_MAIL_*` setting beside them is refused.
 ///
 /// A setting that cannot be read is refused, naming it, and the server does not start: a
 /// server that started with its mail half set would refuse every sign-in later, where nobody
@@ -29,17 +34,22 @@ final class OperatorSettings {
     required this.relay,
     required this.owners,
     required this.proxyHeader,
+    required this.access,
   });
 
   /// The settings [environment] states, or a [FormatException] naming the first it cannot
   /// read.
   factory OperatorSettings.from(Map<String, String> environment) {
     String env(String name) => (environment[name] ?? '').trim();
+    final access = CloudflareAccess._from(env);
     return OperatorSettings._(
       url: _url(env('GALLEY_URL')),
-      relay: Relay._from(env, environment['GALLEY_SMTP_PASSWORD'] ?? ''),
+      relay: access == null
+          ? Relay._from(env, environment['GALLEY_SMTP_PASSWORD'] ?? '')
+          : Relay._catcher(env, access),
       owners: _owners(env('GALLEY_OWNERS')),
       proxyHeader: _header(env('GALLEY_PROXY_HEADER')),
+      access: access,
     );
   }
 
@@ -48,7 +58,12 @@ final class OperatorSettings {
 
   /// The mail relay, or null when none is stated. A server without one mails no code, so
   /// nobody can sign in: the front door's health says so (D19), never a silent success.
+  /// Behind Cloudflare Access, the front door's own catcher ([CloudflareAccess.mailPort]).
   final Relay? relay;
+
+  /// The Cloudflare Access application the server sits behind, or null when it signs in by
+  /// mailed codes alone.
+  final CloudflareAccess? access;
 
   /// Who may sign up uninvited and make a galley, in the one form emails are compared in
   /// ([SignIn.emailOf]).
@@ -107,6 +122,29 @@ final class Relay {
     required this.from,
     required this.name,
   });
+
+  /// The front door's own catcher, which [access] makes the relay: zonai mails it each code,
+  /// and the door alone reads them (docs/DESIGN.md D51). Refused beside a relay of the
+  /// operator's: a code mailed out of the server would be a way in that Access never saw.
+  static Relay _catcher(String Function(String) env, CloudflareAccess access) {
+    final stated = ['GALLEY_SMTP_HOST', ..._settings].where((n) => env(n).isNotEmpty);
+    if (stated.isNotEmpty) {
+      throw FormatException(
+        'galley: ${stated.join(', ')} set with GALLEY_ACCESS_TEAM: behind Cloudflare Access no '
+        'code is mailed, so unset them',
+      );
+    }
+    return Relay._(
+      host: '127.0.0.1',
+      port: access.mailPort,
+      tls: false,
+      username: '',
+      password: '',
+      // `.invalid` is reserved (RFC 2606): nothing is ever mailed from it, or to it.
+      from: 'galley@galley.invalid',
+      name: 'Galley',
+    );
+  }
 
   static const _settings = [
     'GALLEY_SMTP_PORT',
@@ -187,6 +225,70 @@ final class Relay {
   /// which relay may go without a login.
   bool get local =>
       host == 'localhost' || host == '::1' || host == '[::1]' || host.startsWith('127.');
+}
+
+/// The Cloudflare Access application a server sits behind (docs/DESIGN.md D51): whose tokens
+/// the front door takes, and where it finds the keys they are signed with.
+final class CloudflareAccess {
+  const CloudflareAccess._({required this.issuer, required this.audience, required this.mailPort});
+
+  static CloudflareAccess? _from(String Function(String) env) {
+    final (team, audience) = (env('GALLEY_ACCESS_TEAM'), env('GALLEY_ACCESS_AUD'));
+    final portText = env('GALLEY_ACCESS_MAIL_PORT');
+    if (team.isEmpty && audience.isEmpty) {
+      if (portText.isEmpty) return null;
+      throw const FormatException(
+        'galley: GALLEY_ACCESS_MAIL_PORT set without GALLEY_ACCESS_TEAM and GALLEY_ACCESS_AUD',
+      );
+    }
+    if (team.isEmpty || audience.isEmpty) {
+      throw const FormatException(
+        'galley: GALLEY_ACCESS_TEAM and GALLEY_ACCESS_AUD are set together',
+      );
+    }
+    final port = portText.isEmpty
+        ? 8025
+        : RegExp(r'^[0-9]+$').hasMatch(portText)
+        ? int.parse(portText)
+        : 0;
+    if (port < 1 || port > 65535) {
+      throw FormatException('galley: GALLEY_ACCESS_MAIL_PORT is not a port: $portText');
+    }
+    return CloudflareAccess._(issuer: _issuer(team), audience: audience, mailPort: port);
+  }
+
+  /// The team domain as the issuer Access names in its tokens: `https://<team domain>`.
+  ///
+  /// A bare host name, as Cloudflare's dashboard shows it (`<team>.cloudflareaccess.com`), is
+  /// taken as https. An address with a scheme is taken as it is, so a test can stand a
+  /// certificate server of its own on loopback in Access's place; only its origin counts.
+  static String _issuer(String team) {
+    final uri = Uri.tryParse(team.contains('://') ? team : 'https://$team');
+    final ok =
+        uri != null &&
+        (uri.scheme == 'https' || uri.scheme == 'http') &&
+        uri.host.isNotEmpty &&
+        uri.userInfo.isEmpty &&
+        (uri.path.isEmpty || uri.path == '/') &&
+        !uri.hasQuery &&
+        !uri.hasFragment;
+    if (!ok) {
+      throw FormatException('galley: GALLEY_ACCESS_TEAM is not a team domain: $team');
+    }
+    return uri.origin;
+  }
+
+  /// Who signs the tokens, as their `iss` says it: the team domain's origin.
+  final String issuer;
+
+  /// The application's audience tag, which a token's `aud` must hold.
+  final String audience;
+
+  /// The loopback port the front door takes zonai's mail on.
+  final int mailPort;
+
+  /// Where the keys the tokens are signed with are published.
+  Uri get certs => Uri.parse('$issuer/cdn-cgi/access/certs');
 }
 
 bool _isEmail(String text) => RegExp(r'^[^\s@]+@[^\s@]+$').hasMatch(text);

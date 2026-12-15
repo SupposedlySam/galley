@@ -32,12 +32,22 @@ final class ZonaiConnection implements GalleyConnection {
   /// A rate limit is waited out for up to [longestWait] ([RetryingClient.longest]). Zero for a
   /// connection made on someone else's behalf, the front door's: it answers them busy at once
   /// and they wait, so one request is never held by two waits stacked.
+  ///
+  /// Every request carries [headers] as well: what a proxy in front of the server asks for,
+  /// such as the `cf-access-token` Cloudflare Access takes from a client that is not a browser
+  /// (docs/DESIGN.md D51). They are added beneath the retries, so a request sent again carries
+  /// them again.
   factory ZonaiConnection(
     Uri url, {
     http.Client? client,
     Duration longestWait = RetryingClient.window,
+    Map<String, String> headers = const {},
   }) {
-    final retrying = RetryingClient(client ?? http.Client(), longest: longestWait);
+    final base = client ?? http.Client();
+    final retrying = RetryingClient(
+      headers.isEmpty ? base : _Headed(base, headers),
+      longest: longestWait,
+    );
     final root = url.replace(path: url.path.replaceFirst(RegExp(r'/+$'), ''));
     return ZonaiConnection._(
       url,
@@ -66,7 +76,7 @@ final class ZonaiConnection implements GalleyConnection {
   final Server _server;
 
   @override
-  late final GalleyAuth auth = ZonaiAuth(_server.auth);
+  late final GalleyAuth auth = ZonaiAuth(_server.auth, _http, _root);
 
   /// Its rows and bytes, as [session]'s user.
   @override
@@ -80,4 +90,21 @@ final class ZonaiConnection implements GalleyConnection {
 
   @override
   void close() => _http.close();
+}
+
+/// [_inner], with [_headers] on every request, over any the request set itself.
+final class _Headed extends http.BaseClient {
+  _Headed(this._inner, this._headers);
+
+  final http.Client _inner;
+  final Map<String, String> _headers;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    request.headers.addAll(_headers);
+    return _inner.send(request);
+  }
+
+  @override
+  void close() => _inner.close();
 }

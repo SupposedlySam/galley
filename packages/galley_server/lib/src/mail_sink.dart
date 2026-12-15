@@ -11,13 +11,19 @@ import 'dart:io';
 ///
 /// Only loopback: a relay that took mail from the network would be anyone's to fill.
 final class MailSink {
-  MailSink._(this._server) {
+  MailSink._(this._server, this._keep) {
     _server.listen(_serve);
   }
 
-  /// A sink on a free port of this machine's loopback.
-  static Future<MailSink> start() async =>
-      MailSink._(await ServerSocket.bind(InternetAddress.loopbackIPv4, 0));
+  /// A sink on [port] of this machine's loopback, a free one when 0.
+  ///
+  /// Unless [keep], no message is kept once it is told to [arrived]: a front door that takes
+  /// every sign-in's code for as long as it runs (docs/DESIGN.md D51) would otherwise hold
+  /// them all. [messages], [next] and [countTo] then see none.
+  static Future<MailSink> start({int port = 0, bool keep = true}) async =>
+      MailSink._(await ServerSocket.bind(InternetAddress.loopbackIPv4, port), keep);
+
+  final bool _keep;
 
   final ServerSocket _server;
   final _messages = <Mail>[];
@@ -73,7 +79,7 @@ final class MailSink {
         inData = false;
         final mail = Mail._parse(lines);
         lines.clear();
-        _messages.add(mail);
+        if (_keep) _messages.add(mail);
         _arrived.add(mail);
         socket.write('250 ok\r\n');
         return;

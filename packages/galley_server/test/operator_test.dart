@@ -127,4 +127,78 @@ void main() {
       );
     });
   });
+
+  group('behind Cloudflare Access', () {
+    const access = {'GALLEY_ACCESS_TEAM': 'team.cloudflareaccess.com', 'GALLEY_ACCESS_AUD': 'aud1'};
+
+    test('the application is read, and the relay is the door\'s own catcher', () {
+      final settings = OperatorSettings.from({...access, 'GALLEY_ACCESS_MAIL_PORT': '9025'});
+      final a = settings.access!;
+      expect(
+        (a.issuer, a.audience, a.mailPort, '${a.certs}'),
+        (
+          'https://team.cloudflareaccess.com',
+          'aud1',
+          9025,
+          'https://team.cloudflareaccess.com/cdn-cgi/access/certs',
+        ),
+      );
+      final r = settings.relay!;
+      expect(
+        (r.host, r.port, r.tls, r.username, r.password, r.from, r.local),
+        ('127.0.0.1', 9025, false, '', '', 'galley@galley.invalid', true),
+      );
+      expect(OperatorSettings.from(access).access!.mailPort, 8025);
+    });
+
+    test('a team given as an address is taken by its origin, so a test can stand in', () {
+      CloudflareAccess of(String team) =>
+          OperatorSettings.from({...access, 'GALLEY_ACCESS_TEAM': team}).access!;
+      expect(
+        [
+          for (final t in ['http://127.0.0.1:4100', 'https://team.example/', ' team.example:8443 '])
+            of(t).issuer,
+        ],
+        ['http://127.0.0.1:4100', 'https://team.example', 'https://team.example:8443'],
+      );
+    });
+
+    test('with neither set, nothing about mail changes', () {
+      final none = OperatorSettings.from({...relay});
+      expect((none.access, none.relay!.host), (null, 'smtp.example.com'));
+    });
+
+    test('a setting that does not read, or a relay beside it, is refused, naming it', () {
+      expect(
+        [
+          refusal({'GALLEY_ACCESS_TEAM': 'team.cloudflareaccess.com'}),
+          refusal({'GALLEY_ACCESS_AUD': 'aud1'}),
+          refusal({'GALLEY_ACCESS_MAIL_PORT': '9025'}),
+          refusal({...access, 'GALLEY_ACCESS_MAIL_PORT': '0'}),
+          refusal({...access, 'GALLEY_ACCESS_MAIL_PORT': 'x'}),
+          refusal({...access, 'GALLEY_ACCESS_MAIL_PORT': '65536'}),
+          refusal({...access, 'GALLEY_ACCESS_TEAM': 'ftp://team.example'}),
+          refusal({...access, 'GALLEY_ACCESS_TEAM': 'https://team.example/certs'}),
+          refusal({...access, 'GALLEY_ACCESS_TEAM': 'https://u@team.example'}),
+          refusal({...access, ...relay}),
+          refusal({...access, 'GALLEY_MAIL_NAME': 'Reviews'}),
+        ],
+        [
+          'galley: GALLEY_ACCESS_TEAM and GALLEY_ACCESS_AUD are set together',
+          'galley: GALLEY_ACCESS_TEAM and GALLEY_ACCESS_AUD are set together',
+          'galley: GALLEY_ACCESS_MAIL_PORT set without GALLEY_ACCESS_TEAM and GALLEY_ACCESS_AUD',
+          'galley: GALLEY_ACCESS_MAIL_PORT is not a port: 0',
+          'galley: GALLEY_ACCESS_MAIL_PORT is not a port: x',
+          'galley: GALLEY_ACCESS_MAIL_PORT is not a port: 65536',
+          'galley: GALLEY_ACCESS_TEAM is not a team domain: ftp://team.example',
+          'galley: GALLEY_ACCESS_TEAM is not a team domain: https://team.example/certs',
+          'galley: GALLEY_ACCESS_TEAM is not a team domain: https://u@team.example',
+          'galley: GALLEY_SMTP_HOST, GALLEY_MAIL_FROM set with GALLEY_ACCESS_TEAM: behind '
+              'Cloudflare Access no code is mailed, so unset them',
+          'galley: GALLEY_MAIL_NAME set with GALLEY_ACCESS_TEAM: behind Cloudflare Access no '
+              'code is mailed, so unset them',
+        ],
+      );
+    });
+  });
 }

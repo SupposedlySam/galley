@@ -109,12 +109,45 @@ void main() {
       ('GET', '/api'): '404',
       ('POST', '/api/marks'): '404',
       ('GET', '/apis'): 'canvas',
+      // Signing in through Cloudflare Access is a server behind it's alone (D51).
+      ('POST', '/access'): '404',
+      ('GET', '/access'): '404',
       ('POST', '/'): '404',
       ('PUT', '/galleys/ga1'): '404',
       ('DELETE', '/'): '404',
     };
     final seen = {for (final (m, path) in routes.keys) (m, path): await reached(m, path)};
     expect(seen, routes);
+  });
+
+  test('off Cloudflare Access, the headers Access sets change nothing', () async {
+    // Access's email header is a header, which anyone can write; its token, a token nobody
+    // here verifies. Neither signs anyone in, and neither reaches zonai.
+    final forged = {
+      'cf-access-authenticated-user-email': 'mallory@example.com',
+      'cf-access-jwt-assertion': 'a.b.c',
+    };
+    final upstream = <Map<String, String>>[];
+    final watched = FrontDoor(
+      zonai: ZonaiDoor(
+        MockClient((r) async {
+          upstream.add(r.headers);
+          return http.Response('{"data":null}', 200);
+        }),
+        Uri.parse('http://127.0.0.1:8090'),
+      ),
+      files: door.files,
+      status: door.status,
+      canvas: door.canvas,
+    );
+    Future<int> status(String method, String path) async => (await watched.answer(
+      FrontRequest(method: method, path: path, headers: forged, client: '203.0.113.7'),
+    )).status;
+    expect(await status('POST', '/access'), 404);
+    expect(upstream, isEmpty);
+    expect(await status('GET', '/db/list'), 200);
+    expect(upstream.single.keys, isNot(contains(startsWith('cf-access'))));
+    expect(upstream.single['x-forwarded-for'], '203.0.113.7');
   });
 
   test('galley serve\'s API is refused in JSON, saying how a galley here opens', () async {

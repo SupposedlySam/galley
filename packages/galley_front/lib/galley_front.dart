@@ -2,6 +2,8 @@
 /// reach, in front of zonai, the bytes and the canvas.
 library;
 
+export 'src/access_gate.dart';
+export 'src/access_sign_in.dart';
 export 'src/blob_store.dart';
 export 'src/canvas.dart';
 export 'src/exchange.dart';

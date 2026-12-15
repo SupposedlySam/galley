@@ -23,8 +23,10 @@ Dart: the CLI and the canvas share it, and it never imports Flutter.
   what is built on it. A request is sent again only when sending it twice cannot do
   harm (`RetryingClient`).
 - **The operator's settings**, read from the server's environment on every start
-  (`OperatorSettings`, DESIGN D18), and `MailSink`, the relay that keeps the codes of a
-  server that is not hosted.
+  (`OperatorSettings`, DESIGN D18), with the Cloudflare Access application a server may sit
+  behind (`CloudflareAccess`, D51), and `MailSink`, the relay that keeps the codes of a server
+  that is not hosted, or that signs in through Access. `testing.dart` stands in for Access in
+  tests too (`TestKey`, `testAccess`).
 
 The server itself is not here: it is `galley_zonai` and `galley_front`, run by `galley host` and
 written out by `galley bundle` (galley_cli).

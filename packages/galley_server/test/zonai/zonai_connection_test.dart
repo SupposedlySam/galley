@@ -381,6 +381,101 @@ void main() {
     });
   });
 
+  group('a sign-in through Cloudflare Access', () {
+    test(
+      'is a POST to the front door\'s /access, carrying no session, and is its session',
+      () async {
+        answer = (_) => _data({
+          'accessToken': 'acc',
+          'user': {'id': 'u9', 'email': 'rae@x.test'},
+        });
+        final session = await zonai.auth.throughAccess();
+        expect((session?.userId, session?.email, session?.token), ('u9', 'rae@x.test', 'acc'));
+        final r = sent.single;
+        expect(
+          (r.method, '${r.url}', r.headers['authorization']),
+          ('POST', 'https://galley.test/access', null),
+        );
+      },
+    );
+
+    test('is null where the door answers 404, as one does with Access off', () async {
+      answer = (_) => _error(404, 'nothing is here', code: 'not_found');
+      expect(await zonai.auth.throughAccess(), isNull);
+    });
+
+    test('refused by the door is refused, with the door\'s words', () async {
+      for (final (status, kind) in [
+        (403, RefusalKind.missing),
+        (502, RefusalKind.environment),
+        (503, RefusalKind.environment),
+      ]) {
+        answer = (_) => _error(status, 'rae@x.test is not invited', code: 'not_invited');
+        await expectLater(
+          zonai.auth.throughAccess(),
+          throwsA(_refused(kind, contains('signing in through Cloudflare Access'))),
+          reason: '$status',
+        );
+      }
+      answer = (_) => _error(403, 'rae@x.test is not invited', code: 'not_invited');
+      await expectLater(
+        zonai.auth.throughAccess(),
+        throwsA(_refused(RefusalKind.missing, contains('rae@x.test is not invited'))),
+      );
+    });
+
+    test('answered without a whole session is refused, never a session', () async {
+      for (final body in [
+        jsonEncode({'data': null}),
+        jsonEncode({
+          'data': {
+            'accessToken': 'acc',
+            'user': {'id': 'u9'},
+          },
+        }),
+        '<html>a proxy</html>',
+      ]) {
+        answer = (_) => http.Response(body, 200);
+        await expectLater(
+          zonai.auth.throughAccess(),
+          throwsA(_refused(RefusalKind.environment)),
+          reason: body,
+        );
+      }
+    });
+  });
+
+  group('the headers it is given', () {
+    test('are on every request, sent again with each retry, over any the request set', () async {
+      var calls = 0;
+      final seen = <String?>[];
+      final at = ZonaiConnection(
+        Uri.parse('https://galley.test'),
+        headers: {'cf-access-token': 'cf'},
+        longestWait: Duration.zero,
+        client: MockClient((request) async {
+          seen.add(request.headers['cf-access-token']);
+          // A busy answer first, to be tried again at once, so the second is a retry.
+          return ++calls == 1
+              ? http.Response('', 503, headers: {'retry-after': '0'})
+              : _data({'items': <Object?>[], 'total': 0});
+        }),
+      );
+      addTearDown(at.close);
+      await at.as(_session).members('ga1');
+      await at.auth.throughAccess().then((_) {}, onError: (_) {});
+      await at.as(_session).hasBytes(_sha).then((_) {}, onError: (_) {});
+      expect(calls, 4, reason: 'the members twice, the sign-in and the bytes once each');
+      expect(seen, ['cf', 'cf', 'cf', 'cf']);
+    });
+
+    test('are none when none are given', () async {
+      answer = (_) => _data({'items': <Object?>[], 'total': 0});
+      await store.members('ga1');
+      expect(sent.single.headers.keys, isNot(contains('cf-access-token')));
+    });
+  });
+
   group('its URL', () {
     // The CLI gives every server's URL ending in `/` (galley_cli's `serverUrl`), and
     // revali_client 3.1.0 joins a base and a path as text (`'$base$path'`): a base kept as

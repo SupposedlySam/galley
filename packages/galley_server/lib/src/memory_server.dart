@@ -75,6 +75,11 @@ final class MemoryServer implements GalleyConnection {
   /// The codes [auth] mailed, by email.
   final mailed = <String, String>{};
 
+  /// Whom Cloudflare Access proves the person signing in to be, when the server is behind it:
+  /// an email, or `''` for a service token, which names no person. Null, as it starts, when
+  /// the server is not behind Access, and [GalleyAuth.throughAccess] answers null.
+  String? access;
+
   /// How many times bytes were read, by SHA-256.
   final reads = <String, int>{};
 
@@ -746,6 +751,20 @@ final class _MemoryAuth implements GalleyAuth {
   Future<Session> signIn(String email, String code) async {
     final mailed = _server.mailed.remove(email);
     if (mailed == null || mailed != code) throw const Refused.invalid('the code is not right');
+    return _server._issue(_server.user(email));
+  }
+
+  /// As the front door does (galley_front's `AccessSignIn`): only a user the server has.
+  @override
+  Future<Session?> throughAccess() async {
+    final email = _server.access;
+    if (email == null) return null;
+    if (email.isEmpty) {
+      throw const Refused.missing('a Cloudflare Access service token names no person');
+    }
+    if (!_server._users.containsKey(email)) {
+      throw Refused.missing('$email is not invited to a galley on this server');
+    }
     return _server._issue(_server.user(email));
   }
 

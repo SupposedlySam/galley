@@ -205,6 +205,15 @@ abstract interface class GalleyAuth {
 
   /// [session], renewed.
   Future<Session> refresh(Session session);
+
+  /// Signs in as the person Cloudflare Access proved the request is from, with no code
+  /// (docs/DESIGN.md D51): the request carries Access's proof, which a browser behind Access
+  /// sends unasked and the CLI sends as `GALLEY_ACCESS_TOKEN` says.
+  ///
+  /// Null when the server does not sign in through Access, so the caller asks for an email
+  /// and mails a code instead. Refused when it does and this person may not sign in: an
+  /// email nobody invited, or a service token, which names no person.
+  Future<Session?> throughAccess();
 }
 
 /// One file of a round: its path in the round, its SHA-256 as lower-case hex, and its size.
