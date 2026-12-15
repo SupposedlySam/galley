@@ -52,7 +52,9 @@ void main() {
         out.clear();
         err.clear();
         connected.clear();
-        if (args.first == 'login') email = args[args.indexOf('--email') + 1].toLowerCase();
+        if (args.first == 'login' && args.contains('--email')) {
+          email = args[args.indexOf('--email') + 1].toLowerCase();
+        }
         final closed = server.closes;
         final code = await runGalley(
           ['--app', app.path, ...args],
@@ -115,6 +117,52 @@ void main() {
     expect('${stranger.err}', contains('If nobody@example.com is invited'));
     expect('${stranger.err}', contains('no code was given'));
     expect(Directory('${stranger.app}/cache/sessions').existsSync(), isFalse);
+  });
+
+  group('login with no --email, through Cloudflare Access (DESIGN D51)', () {
+    test('signs in as the person Access proved, mails nothing, and keeps the session', () async {
+      server.user('rae@example.com');
+      server.access = 'rae@example.com';
+      final rae = machine('rae');
+      expect(await rae.run(['login', url]), 0);
+      expect(
+        '${rae.out}',
+        'Signed in to $connectedTo as rae@example.com, through Cloudflare Access.\n',
+      );
+      expect(server.mailed, isEmpty);
+      expect(Directory('${rae.app}/cache/sessions').listSync(), hasLength(1));
+      // The session kept is one the server takes: a command made with it gets an answer.
+      expect(await rae.run(['link', url, '--create', 'Notes', '--alias', 'Rae']), 0);
+    });
+
+    test('of a server not behind Access says --email is needed, and keeps nothing', () async {
+      final m = machine('off');
+      expect(await m.run(['login', url]), 64);
+      expect('${m.err}', contains('--email is required: $connectedTo does not sign in through'));
+      expect(Directory('${m.app}/cache/sessions').existsSync(), isFalse);
+    });
+
+    test('of a person nobody invited says so, and keeps nothing', () async {
+      server.access = 'nobody@example.com';
+      final m = machine('nobody');
+      expect(await m.run(['login', url]), 1);
+      expect('${m.err}', contains('nobody@example.com is not invited'));
+      expect(Directory('${m.app}/cache/sessions').existsSync(), isFalse);
+    });
+
+    test('with --send or --code is refused: those are for a mailed code', () async {
+      server.access = 'rae@example.com';
+      server.user('rae@example.com');
+      final m = machine('both');
+      for (final extra in [
+        ['--send'],
+        ['--code', '1'],
+      ]) {
+        expect(await m.run(['login', url, ...extra]), 64, reason: '$extra');
+        expect('${m.err}', contains('need --email'));
+      }
+      expect(Directory('${m.app}/cache/sessions').existsSync(), isFalse);
+    });
   });
 
   group('login in two steps', () {

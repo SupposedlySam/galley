@@ -65,7 +65,7 @@ A galley can live on a Galley server instead (DESIGN D15). Its commands:
 ```sh
 dart run galley_cli:galley host [--port 8090] [--data <dir>] [--owner you@example.com] [--web <dir>]
 dart run galley_cli:galley bundle <dir> [--platform linux-x64|linux-arm64] [--web <dir>]
-dart run galley_cli:galley login <url> --email you@example.com
+dart run galley_cli:galley login <url> [--email you@example.com]
 dart run galley_cli:galley link <url> (--create '<name>' | --galley <id>) [--alias <name>]
 dart run galley_cli:galley push [--resume]
 dart run galley_cli:galley invite <email>
@@ -79,5 +79,7 @@ dart run galley_cli:galley unlink
 Galley's tables, rules and hooks, the front door, both compiled for that platform, the canvas,
 and a `run` and `Dockerfile`.
 The server's settings are its environment's (`GALLEY_URL`, `GALLEY_SMTP_*`, `GALLEY_MAIL_*`,
-`GALLEY_PROXY_HEADER`, `GALLEY_OWNERS`), applied on every start (DESIGN D18).
+`GALLEY_PROXY_HEADER`, `GALLEY_OWNERS`, `GALLEY_ACCESS_*`), applied on every start (DESIGN D18).
+Behind Cloudflare Access (DESIGN D51), `login` takes no `--email`, and every command sends
+`GALLEY_ACCESS_TOKEN`, to an `https` server only, as `cf-access-token`.
 [docs/HOSTING.md](../../docs/HOSTING.md) hosts it on Fly.io.

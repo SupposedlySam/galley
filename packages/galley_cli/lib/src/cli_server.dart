@@ -153,7 +153,13 @@ abstract class _LinkedCommand extends _GalleyCommand {
 final class _Login extends _GalleyCommand {
   _Login(super.c) {
     argParser
-      ..addOption('email', help: 'The email you were invited with.', valueHelp: 'email')
+      ..addOption(
+        'email',
+        help:
+            'The email you were invited with. Not given, you sign in as the person Cloudflare '
+            'Access says you are, where the server is behind it (GALLEY_ACCESS_TOKEN).',
+        valueHelp: 'email',
+      )
       ..addFlag(
         'send',
         negatable: false,
@@ -170,12 +176,12 @@ final class _Login extends _GalleyCommand {
   String get name => 'login';
 
   @override
-  String get invocation => 'galley login <url> --email <email> [--send | --code <code>]';
+  String get invocation => 'galley login <url> [--email <email> [--send | --code <code>]]';
 
   @override
   String get description =>
-      'Sign in to a Galley server by the code it mails you. The sign-in is kept in your user '
-      'cache, never in .galley/.';
+      'Sign in to a Galley server by the code it mails you, or through Cloudflare Access where '
+      'it is behind it. The sign-in is kept in your user cache, never in .galley/.';
 
   @override
   Future<int> run() async {
@@ -183,13 +189,14 @@ final class _Login extends _GalleyCommand {
     if (rest.length != 1) throw UsageException('give the server\'s URL', usage);
     final url = serverUrl(rest.single);
     final email = _args.option('email');
-    if (email == null || email.trim().isEmpty) {
-      throw UsageException('--email is required', usage);
-    }
     final given = _args.option('code');
     final send = _args.flag('send');
     if (given != null && send) throw UsageException('give --send or --code, not both', usage);
     final sign = SignIn(c.connection(url).auth);
+    if (email == null || email.trim().isEmpty) {
+      if (given != null || send) throw UsageException('--send and --code need --email', usage);
+      return _throughAccess(url, sign);
+    }
     final String? code;
     if (given != null) {
       code = given;
@@ -214,6 +221,21 @@ final class _Login extends _GalleyCommand {
     final session = await sign.withCode(email, code);
     _sessions(c).write(url, session, at: c.now());
     c.out.writeln('Signed in to $url as ${session.email}.');
+    return 0;
+  }
+
+  /// No email given: through Cloudflare Access (D51), where the server signs in through it.
+  /// A server that does not is a usage error, since then an email was needed after all.
+  Future<int> _throughAccess(Uri url, SignIn sign) async {
+    final session = await sign.auth.throughAccess();
+    if (session == null) {
+      throw UsageException(
+        '--email is required: $url does not sign in through Cloudflare Access',
+        usage,
+      );
+    }
+    _sessions(c).write(url, session, at: c.now());
+    c.out.writeln('Signed in to $url as ${session.email}, through Cloudflare Access.');
     return 0;
   }
 }

@@ -71,7 +71,10 @@ final class LocalServer {
   /// [environment] is added to what both run with: an operator's settings (DESIGN D18), as
   /// GALLEY_OWNERS or GALLEY_SMTP_HOST, which a hosted server reads by the same names, so a
   /// test of one here tests the other. With no GALLEY_SMTP_HOST, mail goes to a relay of this
-  /// process's own, which writes each code to [otpDirectory].
+  /// process's own, which writes each code to [otpDirectory]. Behind Cloudflare Access
+  /// (GALLEY_ACCESS_TEAM, DESIGN D51) nobody is mailed a code: the front door catches zonai's
+  /// mail itself, on a free port given as GALLEY_ACCESS_MAIL_PORT unless one was, and neither
+  /// relay is set, as the door refuses one there.
   ///
   /// Throws [Refused] saying why it could not.
   static Future<LocalServer> start({
@@ -102,8 +105,9 @@ final class LocalServer {
     setMode('$data/otp', 0x1c0);
     final secrets = _secretsOf(data);
 
-    final relayed = (environment['GALLEY_SMTP_HOST'] ?? '').trim().isNotEmpty;
-    final sink = relayed ? null : await MailSink.start();
+    bool given(String name) => (environment[name] ?? '').trim().isNotEmpty;
+    final behindAccess = given('GALLEY_ACCESS_TEAM');
+    final sink = given('GALLEY_SMTP_HOST') || behindAccess ? null : await MailSink.start();
     sink?.arrived.listen((mail) => _writeCode('$data/otp', mail, log));
     final front = Uri.parse('http://127.0.0.1:${port == 0 ? await _freePort() : port}');
     final operator = {
@@ -116,6 +120,8 @@ final class LocalServer {
         // `.invalid` is reserved (RFC 2606): nothing is ever mailed from it, or to it.
         'GALLEY_MAIL_FROM': 'galley@galley.invalid',
       },
+      if (behindAccess && !given('GALLEY_ACCESS_MAIL_PORT'))
+        'GALLEY_ACCESS_MAIL_PORT': '${await _freePort()}',
     };
 
     final zonaiAt = await _freePort();

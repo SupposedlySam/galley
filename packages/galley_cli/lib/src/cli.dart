@@ -7,6 +7,7 @@ import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 import 'package:galley_core/galley_core.dart';
 import 'package:galley_server/galley_server.dart';
+import 'package:http/http.dart' as http;
 
 import 'bundle.dart';
 import 'canvas.dart';
@@ -50,7 +51,7 @@ final class GalleyContext {
        untilStopped = untilStopped ?? _untilSignalled,
        fetch = fetch ?? httpFetch,
        canvas = canvas ?? pinnedCanvas,
-       _connect = connect ?? ZonaiConnection.new,
+       _connect = connect ?? zonaiConnecting(environment ?? Platform.environment),
        readLine = readLine ?? stdin.readLineSync,
        typed = typed ?? (() => stdin.hasTerminal);
 
@@ -69,7 +70,8 @@ final class GalleyContext {
   /// What renders a round for `pack`.
   final MakeRenderer renderer;
 
-  /// Read for `GALLEY_BY`, and for where the canvas is cached (`GALLEY_CACHE`, `HOME`, ...).
+  /// Read for `GALLEY_BY`, `GALLEY_ACCESS_TOKEN`, and for where the canvas is cached
+  /// (`GALLEY_CACHE`, `HOME`, ...).
   final Map<String, String> environment;
 
   /// Completes when `serve` should stop: on Ctrl-C, or on SIGTERM where there is one.
@@ -90,6 +92,28 @@ final class GalleyContext {
   GalleyConnection connection(Uri url) => _connections[url] ??= _connect(url);
   final GalleyConnection Function(Uri url) _connect;
   final _connections = <Uri, GalleyConnection>{};
+
+  /// galley_server's zonai client, carrying `GALLEY_ACCESS_TOKEN` from [environment] as the
+  /// `cf-access-token` header Cloudflare Access reads (docs/DESIGN.md D51): a token from
+  /// `cloudflared access token -app <url>`, or `cloudflared access login`'s, for a server
+  /// behind Access.
+  ///
+  /// Only to a server reached over https: Access serves nothing else, and a token sent in the
+  /// clear could be replayed by whoever read it. Rejected: one token setting per server, as a
+  /// command reaches the one server it names or its galley is linked to.
+  ///
+  /// [client] is package:http's default when null; a test gives its own.
+  static GalleyConnection Function(Uri url) zonaiConnecting(
+    Map<String, String> environment, {
+    http.Client? client,
+  }) {
+    final token = environment['GALLEY_ACCESS_TOKEN']?.trim() ?? '';
+    return (url) => ZonaiConnection(
+      url,
+      client: client,
+      headers: {if (token.isNotEmpty && url.scheme == 'https') 'cf-access-token': token},
+    );
+  }
 
   /// Closes every connection a command made.
   void _closeConnections() {

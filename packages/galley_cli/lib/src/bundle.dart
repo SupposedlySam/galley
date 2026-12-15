@@ -81,9 +81,10 @@ void writeBundle({
 const runScript = r'''#!/bin/sh
 # A Galley server, written by `galley bundle` (docs/HOSTING.md). Its galleys are kept in
 # $GALLEY_DATA, and it listens on $GALLEY_HTTP (0.0.0.0:8080). Its settings are the
-# environment's: GALLEY_URL, GALLEY_SMTP_*, GALLEY_MAIL_*, GALLEY_PROXY_HEADER and
-# GALLEY_OWNERS, applied on every start. zonai listens behind it on 127.0.0.1, at
-# $GALLEY_ZONAI_PORT (8090); set that on a machine where 8090 is taken.
+# environment's: GALLEY_URL, GALLEY_SMTP_*, GALLEY_MAIL_*, GALLEY_PROXY_HEADER,
+# GALLEY_OWNERS and, behind Cloudflare Access, GALLEY_ACCESS_* in place of a relay, applied
+# on every start. zonai listens behind it on 127.0.0.1, at $GALLEY_ZONAI_PORT (8090); set that
+# on a machine where 8090 is taken (and GALLEY_ACCESS_MAIL_PORT where 8025 is).
 set -eu
 umask 077
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)

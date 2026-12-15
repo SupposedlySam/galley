@@ -19,6 +19,8 @@ import 'package:galley_cli/galley_cli.dart';
 import 'package:galley_cli/src/linked.dart' show SessionStore;
 import 'package:galley_server/galley_server.dart';
 import 'package:galley_server/mail_sink.dart';
+import 'package:galley_server/testing.dart' show TestKey, certsOf, claimsFor;
+import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
 import 'support/round.dart';
@@ -231,6 +233,109 @@ void main() {
     });
   });
 
+  // Behind Cloudflare Access (DESIGN D51), with real zonai: the door catches zonai's mail
+  // itself, so a person signs in with nothing mailed and nothing typed. Access is stood in for
+  // by a team on loopback publishing a test key, and its edge by a client that adds the
+  // header the edge adds.
+  group('a server it starts behind Cloudflare Access', () {
+    late LocalServer server;
+    late HttpServer team;
+    late String issuer;
+    final logged = <String>[];
+    const audience = 'galley-aud';
+
+    setUpAll(() async {
+      team = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      team.listen((request) {
+        request.response
+          ..headers.contentType = ContentType.json
+          ..write(certsOf([TestKey.served]));
+        request.response.close();
+      });
+      issuer = 'http://127.0.0.1:${team.port}';
+      server = await LocalServer.start(
+        data: '${tmp.path}/behind_access',
+        cache: cache,
+        port: 0,
+        canvas: canvas(),
+        environment: {
+          'GALLEY_OWNERS': ownerEmail,
+          'GALLEY_ACCESS_TEAM': issuer,
+          'GALLEY_ACCESS_AUD': audience,
+        },
+        log: logged.add,
+      );
+    });
+    tearDownAll(() async {
+      await server.close();
+      await team.close(force: true);
+    });
+    tearDown(() => printOnFailure(logged.join('\n')));
+
+    /// What Access's edge adds to a request from [email].
+    Map<String, String> edge(String email) {
+      final claims = claimsFor(
+        OperatorSettings.from({'GALLEY_ACCESS_TEAM': issuer, 'GALLEY_ACCESS_AUD': audience})
+            .access!,
+        email: email,
+        now: DateTime.now(),
+      );
+      return {'cf-access-jwt-assertion': TestKey.served.sign(claims)};
+    }
+
+    test('signs in the person Access proved through the CLI, mailing and writing nothing, and '
+        'their session works', () async {
+      final app = Directory('${tmp.path}/access_owner')..createSync();
+      final out = StringBuffer(), err = StringBuffer();
+      Future<int> run(List<String> args) {
+        out.clear();
+        err.clear();
+        return runGalley(
+          ['--app', app.path, ...args],
+          GalleyContext(
+            out: out,
+            err: err,
+            connect: (url) => ZonaiConnection(url, headers: edge(ownerEmail)),
+            environment: {'GALLEY_CACHE': '${app.path}/cache'},
+            readLine: () => fail('nothing is typed'),
+            typed: () => true,
+          ),
+        );
+      }
+
+      final url = '${server.url}';
+      expect(await run(['login', url]), 0, reason: '$err');
+      expect('$out', contains('as $ownerEmail, through Cloudflare Access'));
+      expect(await run(['link', url, '--create', 'Notes', '--alias', 'Owner']), 0, reason: '$err');
+      expect(await run(['members']), 0, reason: '$err');
+      expect('$out', contains('Owner'));
+      expect(Directory(server.otpDirectory).listSync(), isEmpty, reason: 'no code was written');
+    });
+
+    test('refuses a request without Access\'s token, and a code asked for with it', () async {
+      Future<(int, String)> post(String path, Map<String, String> headers) async {
+        final r = await http.post(
+          server.url.resolve(path),
+          headers: {'content-type': 'application/json', ...headers},
+          body: jsonEncode({'type': 'sendOtp', 'table': 'users', 'email': ownerEmail}),
+        );
+        return (r.statusCode, r.body);
+      }
+
+      final bare = await post('/access', const {});
+      expect(bare.$1, 403, reason: bare.$2);
+      expect(bare.$2, contains('access_required'));
+      final asked = await post('/auth', edge(ownerEmail));
+      expect(asked.$1, 403, reason: asked.$2);
+      expect(asked.$2, contains('access_sign_in'));
+      // A positive control: the same token signs in.
+      expect((await post('/access', edge(ownerEmail))).$1, 200);
+      final stranger = await post('/access', edge('nobody@example.com'));
+      expect(stranger.$1, 403, reason: stranger.$2);
+      expect(stranger.$2, contains('not_invited'));
+    });
+  });
+
   group('the host command', () {
     test('refuses a --web with no build in it, before starting anything', () async {
       final err = StringBuffer();
@@ -364,6 +469,9 @@ final class _WrittenAuth implements GalleyAuth {
 
   @override
   Future<Session> refresh(Session session) => _auth.refresh(session);
+
+  @override
+  Future<Session?> throughAccess() => _auth.throughAccess();
 }
 
 final class _Rendering implements RoundRenderer {
