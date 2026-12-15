@@ -123,6 +123,19 @@ class _StepForm extends StatelessWidget {
             const SizedBox(height: 12),
             TextButton(onPressed: entry.signOut, child: const Text('Sign out')),
           ],
+          SignedOut(:final email) => [
+            Text(
+              'Signed out of Galley as $email. Cloudflare Access, which this server signs in '
+              'through, still knows you: sign in again through it, or sign out of Access too at '
+              '/cdn-cgi/access/logout.',
+              style: text.bodyMedium,
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: entry.busy ? null : entry.retry,
+              child: Text('Sign in again as $email'),
+            ),
+          ],
           Barred(:final message) => [
             SelectableText(message),
             const SizedBox(height: 16),

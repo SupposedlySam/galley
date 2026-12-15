@@ -8,8 +8,9 @@ import 'canvas_model.dart';
 import 'page_address.dart';
 import 'session_store.dart';
 
-// The way into a galley on a server (docs/DESIGN.md D15): sign in by a mailed code, be a
-// member of the galley, then the canvas. Who may read what is the server's rule; this only
+// The way into a galley on a server (docs/DESIGN.md D15): sign in by a mailed code, or through
+// Cloudflare Access where the server is behind it (D51), be a member of the galley, then the
+// canvas. Who may read what is the server's rule; this only
 // asks, and says what it answered.
 //
 // The galley is the one the page's address names (`?galley=<id>`). At the server's bare
@@ -29,6 +30,9 @@ abstract interface class Door {
 
   /// See [SignIn.refresh].
   Future<Session> refresh(Session session);
+
+  /// See [GalleyAuth.throughAccess].
+  Future<Session?> throughAccess();
 
   /// See [ServerAccount.places].
   Future<List<GalleyPlace>> places(Session session);
@@ -62,6 +66,9 @@ final class ServerDoor implements Door {
 
   @override
   Future<Session> refresh(Session session) => _signIn.refresh(session);
+
+  @override
+  Future<Session?> throughAccess() => connection.auth.throughAccess();
 
   @override
   Future<List<GalleyPlace>> places(Session session) =>
@@ -142,6 +149,16 @@ final class Barred extends EntryStep {
   final String message;
 }
 
+/// Signed out of a server that signs in through Cloudflare Access, as [email]: Access still
+/// knows them, so signing in again needs nothing typed, and is not done until they ask.
+final class SignedOut extends EntryStep {
+  /// Signed out as [email].
+  const SignedOut(this.email);
+
+  /// Who signed out.
+  final String email;
+}
+
 /// In: the [canvas] of the galley, as the member.
 final class Entered extends EntryStep {
   /// In, on [canvas].
@@ -192,28 +209,52 @@ final class ServerEntry extends ChangeNotifier {
 
   Session? _session;
 
-  /// From the sign-in kept on this browser, renewed, or to the email form.
+  /// From the sign-in kept on this browser, renewed, or a new one: through Cloudflare Access
+  /// where the server signs in through it, else the email form.
   ///
   /// A kept sign-in that cannot be renewed is not forgotten: the next sign-in replaces it.
   /// Rejected: clearing it on any refusal, since the server unreachable for a moment would
   /// then sign the member out.
+  ///
+  /// Access is asked first, and the email form is for a server that answers it is not behind
+  /// Access (D51). Rejected: a setting in the page saying which, which a server that changed
+  /// would contradict; the server is the one that knows.
   Future<void> start() => _run(() async {
     final kept = store.read();
-    if (kept == null) return _go(const AskingEmail());
+    if (kept == null) return _anew();
     final Session renewed;
     try {
       renewed = await door.refresh(kept);
     } on Refused catch (e) {
-      return _go(
-        AskingEmail(
-          'The sign-in kept on this browser, as ${kept.email}, was not renewed: ${e.message}. '
-          'Sign in again.',
-        ),
+      return _anew(
+        'The sign-in kept on this browser, as ${kept.email}, was not renewed: ${e.message}. '
+        'Sign in again.',
       );
     }
     store.write(renewed);
     await _open(renewed);
   });
+
+  /// Whether the member signed in through Access, so signing out does not offer a form the
+  /// server would refuse.
+  bool _byAccess = false;
+
+  /// A new sign-in: through Access, or the email form, after [why].
+  ///
+  /// A refusal through Access is the end of the way in, with the server's reason: the email
+  /// form would be refused too, as a server behind Access mails no code.
+  Future<void> _anew([String? why]) async {
+    final Session? session;
+    try {
+      session = await door.throughAccess();
+    } on Refused catch (e) {
+      return _go(Barred(e.message));
+    }
+    if (session == null) return _go(AskingEmail(why));
+    _byAccess = true;
+    store.write(session);
+    await _open(session);
+  }
 
   /// Renews the session the canvas is open as, and keeps the renewed one: run every
   /// [SignIn.renewAfter] while a member is signed in, so a canvas left open overnight is still
@@ -317,14 +358,16 @@ final class ServerEntry extends ChangeNotifier {
 
   /// Forgets the sign-in on this browser.
   void signOut() {
+    final email = _session?.email;
     _renewing?.cancel();
     _renewing = null;
     store.clear();
     _session = null;
-    _go(const AskingEmail());
+    _go(_byAccess && email != null ? SignedOut(email) : const AskingEmail());
   }
 
-  /// Tries the galley again as the member signed in, or from the start when nobody is.
+  /// Tries the galley again as the member signed in, or from the start when nobody is: after
+  /// signing out through Access, that is signing in again.
   Future<void> retry() => switch (_session) {
     final s? => _run(() => _open(s)),
     null => start(),

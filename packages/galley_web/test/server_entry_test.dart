@@ -38,6 +38,13 @@ final class _FakeDoor implements Door {
   Refused? placesRefused;
   List<GalleyPlace> places_ = [];
   final requested = <String>[];
+
+  /// Whom Cloudflare Access signs in, where the server is behind it; null where it is not.
+  Session? access;
+  Refused? accessRefused;
+
+  /// How many times a sign-in through Access was asked for.
+  var accessAsked = 0;
   final joined = <(String, String)>[];
   final galleys = <(Session, String)>[];
 
@@ -71,6 +78,13 @@ final class _FakeDoor implements Door {
       email: session.email,
       token: 't${int.parse(session.token.substring(1)) + 1}',
     );
+  }
+
+  @override
+  Future<Session?> throughAccess() async {
+    accessAsked++;
+    if (accessRefused case final e?) throw e;
+    return access;
   }
 
   @override
@@ -135,6 +149,7 @@ void main() {
       final entry = entryOf(store);
       await entry.start();
       expect(entry.step, isA<AskingEmail>().having((s) => s.why, 'why', isNull));
+      expect(door.accessAsked, 1, reason: 'a server not behind Access is asked, and says so');
 
       await entry.sendCode('rae');
       expect(entry.step, isA<AskingEmail>().having((s) => s.why, 'why', contains('not an email')));
@@ -196,6 +211,7 @@ void main() {
       expect(entry.step, isA<Entered>());
       expect(door.galleys, [(_renewed, 'g1')]);
       expect(door.requested, isEmpty);
+      expect(door.accessAsked, 0, reason: 'a kept sign-in renewed needs no new one');
     });
 
     test('that is not renewed says so, names whose it was, and is not forgotten', () async {
@@ -310,6 +326,63 @@ void main() {
       (entry.step as Entered).canvas.signedIn!.signOut();
       expect(store.read(), isNull);
       expect(entry.step, isA<AskingEmail>().having((s) => s.why, 'why', isNull));
+    });
+  });
+
+  group('behind Cloudflare Access', () {
+    setUp(() => door.access = _rae);
+
+    test('a new visit signs in with nothing typed, keeps the sign-in, and goes in', () async {
+      final store = MemorySessionStore();
+      final entry = entryOf(store);
+      await entry.start();
+      expect(entry.step, isA<Entered>());
+      expect(store.read(), _rae);
+      expect(door.galleys, [(_rae, 'g1')]);
+      expect(door.accessAsked, 1);
+      expect(door.requested, isEmpty);
+    });
+
+    test(
+      'a refusal is the end of the way in, with the server\'s reason, and no email form',
+      () async {
+        door.accessRefused = const Refused.missing(
+          'signing in through Cloudflare Access: rae@example.com is not invited to a galley',
+        );
+        final store = MemorySessionStore();
+        final entry = entryOf(store);
+        await entry.start();
+        expect(
+          entry.step,
+          isA<Barred>().having((s) => s.message, 'message', contains('not invited')),
+        );
+        expect(store.read(), isNull);
+        expect(door.galleys, isEmpty);
+      },
+    );
+
+    test('a kept sign-in not renewed is replaced by a new one, with nothing typed', () async {
+      door.refreshRefused = const Refused.environment('renewing: ${SignIn.ranOut}');
+      const kept = Session(userId: 'u-rae', email: 'rae@example.com', token: 't0');
+      final store = MemorySessionStore(kept);
+      final entry = entryOf(store);
+      await entry.start();
+      expect(entry.step, isA<Entered>());
+      expect(store.read(), _rae);
+      expect(door.accessAsked, 1);
+    });
+
+    test('signing out says Access still knows them, and signs in again only when asked', () async {
+      final store = MemorySessionStore();
+      final entry = entryOf(store);
+      await entry.start();
+      (entry.step as Entered).canvas.signedIn!.signOut();
+      expect(store.read(), isNull);
+      expect(entry.step, isA<SignedOut>().having((s) => s.email, 'email', 'rae@example.com'));
+      expect(door.accessAsked, 1, reason: 'not signed straight back in');
+      await entry.retry();
+      expect(entry.step, isA<Entered>());
+      expect((door.accessAsked, store.read()), (2, _rae));
     });
   });
 
@@ -455,6 +528,34 @@ void main() {
   });
 
   group('the page', () {
+    testWidgets('behind Cloudflare Access opens with nothing typed, and signed out, offers to '
+        'sign in again', (tester) async {
+      tester.view
+        ..physicalSize = const Size(1600, 1000)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      door.access = _rae;
+      final store = MemorySessionStore();
+      final entry = entryOf(store);
+      await tester.pumpWidget(ServerCanvasApp(entry: entry));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Mail me a code'), findsNothing);
+      expect(find.text('Round 1 · 1 frame · 0 comments'), findsOneWidget);
+
+      await tester.tap(find.text('Rae'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Cloudflare Access'), findsOneWidget);
+      expect(find.text('Mail me a code'), findsNothing);
+      await tester.tap(find.text('Sign in again as rae@example.com'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Round 1 · 1 frame · 0 comments'), findsOneWidget);
+      entry.dispose();
+    });
+
     testWidgets('asks for the email, then the code, and the canvas names the member with a way '
         'out', (tester) async {
       tester.view
