@@ -4,6 +4,18 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.8.1
+
+- Added: `CloudflareAccess`, read from `GALLEY_ACCESS_TEAM`, `GALLEY_ACCESS_AUD` and
+  `GALLEY_ACCESS_MAIL_PORT` (DESIGN D51). Behind Access the relay is the front door's own
+  catcher, and a `GALLEY_SMTP_*` or `GALLEY_MAIL_*` setting beside it is refused at start.
+- Added: `GalleyAuth.throughAccess()` signs in as the person Cloudflare Access proved, or is
+  null when the server is not behind Access. Another implementation of `GalleyAuth` must add it;
+  Galley's own are the only ones.
+- Added: `ZonaiConnection` takes `headers`, sent on every request and retry.
+- Added: `testing.dart` stands in for Access (`TestKey`, `testAccess`, `certsOf`, `claimsFor`),
+  and `MemoryServer.access`.
+
 ## 0.8.0
 
 - Changed: a verdict given with `via` is refused, naming why: a server does not store which

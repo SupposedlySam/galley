@@ -13,7 +13,7 @@ boxes), platform views and native video. Network images are placeholders. A fram
 had to fake ([below](#what-a-round-contains)). To review a feature as it sits in the app, see
 [Showing a feature inside the app](#showing-a-feature-inside-the-app).
 
-**Status: 0.8.0, the local loop, its canvas, and a server on zonai.** Galley renders and records a round of
+**Status: 0.8.1, the local loop, its canvas, and a server on zonai.** Galley renders and records a round of
 frames from inside an app's own `flutter test`, and `galley_cli` keeps rounds and marks in a local
 galley: pack, mark, pull, answer, verify, with every mark carried into the next round. `galley
 serve` serves that galley on this machine, with the canvas, where its owner marks the round in a
@@ -41,7 +41,7 @@ dev_dependencies:
     git:
       url: https://github.com/SupposedlySam/galley
       path: packages/galley
-      ref: v0.8.0
+      ref: v0.8.1
 ```
 
 Write one host in `test/`. It is the app's only Galley code:
@@ -152,7 +152,7 @@ dev_dependencies:
     git:
       url: https://github.com/SupposedlySam/galley
       path: packages/galley_cli
-      ref: v0.8.0
+      ref: v0.8.1
 ```
 
 Add `.galley/` to `.gitignore`. Otherwise the earlier rounds make every later round look as if
@@ -305,6 +305,11 @@ no keyboard runs it, it mails the code and stops, as `--send` does, and says to 
 CLI needs Dart 3.13.3 or later: an older `dart` on the PATH refuses to resolve it. `serve` and
 `bundle` build a server with the pinned zonai, which needs the Dart it was built with (3.14.0
 for zonai 0.16.1), and they say so when the `dart` running them is another.
+
+A server behind Cloudflare Access mails no code (DESIGN D51): it signs in the person Access
+proved. There, `galley login <url>` takes no `--email`, and every command sends the token in
+`GALLEY_ACCESS_TOKEN` (`cloudflared access token -app=<url>` prints it); a browser signs in with
+nothing typed. [docs/HOSTING.md](docs/HOSTING.md#behind-cloudflare-access) sets one up.
 
 `link` and `invite` print the galley's canvas, `<url>/?galley=<id>`. A reviewer opens it, signs
 in with the email they were invited by and the code mailed to it, and says the alias to sign

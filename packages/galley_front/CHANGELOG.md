@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.8.1
+
+- Added: behind Cloudflare Access (DESIGN D51), every request but `/healthz` and `/readyz` must
+  carry a token Access signed, verified against the team's keys, or is refused 403.
+  `POST /access` signs in as the person it proves, by zonai's own code, which the door's
+  catcher takes; `/auth` and `/auth/confirm` are refused from outside. `/status` names
+  `access`. Off Access, `/access` is 404 and nothing else changes.
+
 ## 0.8.0
 
 - No change.

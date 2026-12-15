@@ -4,6 +4,10 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.8.1
+
+- No change.
+
 ## 0.8.0
 
 - Breaking: `Galley.giveVerdict` takes `via`, the agent that gave a verdict for its reviewer

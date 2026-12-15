@@ -4,6 +4,15 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.8.1
+
+- Changed: `galley serve` serves the canvas built in 0.8.1.
+- Added: `galley login <url>` with no `--email` signs in through Cloudflare Access (DESIGN D51).
+- Added: `GALLEY_ACCESS_TOKEN` is sent as `cf-access-token` on every request to an `https`
+  server.
+- Added: `galley host` with `GALLEY_ACCESS_TEAM` set starts no mail catcher of its own, and
+  gives the front door a free port for its.
+
 ## 0.8.0
 
 - Changed: `galley serve` serves the canvas built in 0.8.0.
