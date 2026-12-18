@@ -55,6 +55,10 @@ final class LocalServer {
   /// Where a sign-in code is written, as `<otpDirectory>/<email>`, when no relay is given.
   String get otpDirectory => '$data/otp';
 
+  /// Whether a sign-in code is written to [otpDirectory]: not when the operator's relay mails
+  /// it, nor behind Cloudflare Access, where none is sent.
+  bool get writesCodes => _sink != null;
+
   final _Running _zonai, _front;
   final MailSink? _sink;
 
@@ -68,13 +72,22 @@ final class LocalServer {
   /// a built canvas, is served at `/`, from the same origin as the API (DESIGN D15); without
   /// one, `/` serves the empty `public` in [data].
   ///
-  /// [environment] is added to what both run with: an operator's settings (DESIGN D18), as
-  /// GALLEY_OWNERS or GALLEY_SMTP_HOST, which a hosted server reads by the same names, so a
-  /// test of one here tests the other. With no GALLEY_SMTP_HOST, mail goes to a relay of this
-  /// process's own, which writes each code to [otpDirectory]. Behind Cloudflare Access
-  /// (GALLEY_ACCESS_TEAM, DESIGN D51) nobody is mailed a code: the front door catches zonai's
-  /// mail itself, on a free port given as GALLEY_ACCESS_MAIL_PORT unless one was, and neither
-  /// relay is set, as the door refuses one there.
+  /// Both run with [inherited] (this process's environment unless given) and [environment]
+  /// over it: an operator's settings (DESIGN D18), as GALLEY_OWNERS or GALLEY_SMTP_HOST, which
+  /// a hosted server reads by the same names, so a test of one here tests the other. With no
+  /// GALLEY_SMTP_HOST, mail goes to a relay of this process's own, which writes each code to
+  /// [otpDirectory]. Behind Cloudflare Access (GALLEY_ACCESS_TEAM, DESIGN D51) nobody is mailed
+  /// a code: the front door catches zonai's mail itself, on a free port given as
+  /// GALLEY_ACCESS_MAIL_PORT unless one was, and neither relay is set, as the door refuses one
+  /// there. GALLEY_URL is the door's loopback address unless one is given: behind a tunnel, it
+  /// is the address reviewers open.
+  ///
+  /// Each of those is decided from the very map the two run with, and they inherit nothing
+  /// else. Observed in 0.8.1 (issue #11): the decision read [environment] alone while the
+  /// programs also inherited this process's, so GALLEY_ACCESS_TEAM exported in the shell
+  /// reached the door beside the relay that was set for want of it, and the door refused to
+  /// start. Rejected: reading only [environment], and inheriting nothing, since zonai needs a
+  /// PATH and a HOME, and an operator who exported a setting meant it.
   ///
   /// Throws [Refused] saying why it could not.
   static Future<LocalServer> start({
@@ -83,6 +96,7 @@ final class LocalServer {
     int port = 8090,
     String? canvas,
     Map<String, String> environment = const {},
+    Map<String, String>? inherited,
     void Function(String line)? log,
     void Function(String line)? say,
   }) async {
@@ -105,15 +119,17 @@ final class LocalServer {
     setMode('$data/otp', 0x1c0);
     final secrets = _secretsOf(data);
 
-    bool given(String name) => (environment[name] ?? '').trim().isNotEmpty;
+    final settings = {...inherited ?? Platform.environment, ...environment};
+    bool given(String name) => (settings[name] ?? '').trim().isNotEmpty;
     final behindAccess = given('GALLEY_ACCESS_TEAM');
     final sink = given('GALLEY_SMTP_HOST') || behindAccess ? null : await MailSink.start();
     sink?.arrived.listen((mail) => _writeCode('$data/otp', mail, log));
     final front = Uri.parse('http://127.0.0.1:${port == 0 ? await _freePort() : port}');
     final operator = {
-      ...environment,
-      // Its own address, so a link it mails and the origin it grants are where it answers.
-      'GALLEY_URL': '$front',
+      ...settings,
+      // Its own address unless the operator's is given, so a link it mails and the origin it
+      // grants are where it answers.
+      if (!given('GALLEY_URL')) 'GALLEY_URL': '$front',
       if (sink != null) ...{
         'GALLEY_SMTP_HOST': '127.0.0.1',
         'GALLEY_SMTP_PORT': '${sink.port}',
@@ -261,6 +277,7 @@ final class _Running {
       args,
       workingDirectory: workingDirectory,
       environment: environment,
+      includeParentEnvironment: false,
     );
     final tail = <String>[];
     for (final stream in [process.stdout, process.stderr]) {

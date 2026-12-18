@@ -1276,7 +1276,8 @@ final class _Host extends _GalleyCommand {
   @override
   String get description =>
       'Run a Galley server on this machine: Galley\'s zonai project behind its front door, on '
-      'loopback. Sign-in codes are written to its data directory, not mailed. Stops on Ctrl-C.';
+      'loopback. Sign-in codes are written to its data directory, unless GALLEY_SMTP_HOST or '
+      'GALLEY_ACCESS_TEAM is set (docs/HOSTING.md). Stops on Ctrl-C.';
 
   @override
   Future<int> run() async {
@@ -1311,6 +1312,9 @@ final class _Host extends _GalleyCommand {
       // The operator's setting a hosted server reads (DESIGN D18), so `--owner` here is
       // GALLEY_OWNERS there, made by the same hook.
       environment: {'GALLEY_OWNERS': ?_args.option('owner')},
+      // The operator's other settings, as GALLEY_ACCESS_TEAM or GALLEY_URL, are read from the
+      // environment it was run in, as a hosted server reads them (docs/HOSTING.md).
+      inherited: c.environment,
       say: c.out.writeln,
     );
     try {
@@ -1319,7 +1323,12 @@ final class _Host extends _GalleyCommand {
       }
       c.out
         ..writeln('Hosting $data at ${server.url}  (Ctrl-C stops it)')
-        ..writeln('Sign-in codes are written to ${server.otpDirectory}');
+        ..writeln(switch (c.environment['GALLEY_ACCESS_TEAM']) {
+          _ when server.writesCodes => 'Sign-in codes are written to ${server.otpDirectory}',
+          final team? when team.trim().isNotEmpty =>
+            'Reviewers sign in through Cloudflare Access ($team)',
+          _ => 'Sign-in codes are mailed through ${c.environment['GALLEY_SMTP_HOST']}',
+        });
       if (canvas case NoCanvas(:final why)) {
         // Said, as `serve` says it (DESIGN D14): the API answers, and the CLI works; a
         // reviewer's link would open nothing.

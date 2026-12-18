@@ -12,6 +12,7 @@
 @Timeout(Duration(minutes: 10))
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -333,6 +334,64 @@ void main() {
       final stranger = await post('/access', edge('nobody@example.com'));
       expect(stranger.$1, 403, reason: stranger.$2);
       expect(stranger.$2, contains('not_invited'));
+    });
+
+    // Issue #11: `galley host` judged Access from its `--owner` alone while its programs
+    // inherited the shell's GALLEY_ACCESS_TEAM, so a relay was set beside it and the door
+    // refused to start; and GALLEY_URL was always replaced by loopback.
+    test('the host command, run with Access\'s settings and GALLEY_URL in its environment, '
+        'serves behind Access at that address, writing no code', () async {
+      final data = '${tmp.path}/host_access';
+      final out = StringBuffer(), err = StringBuffer();
+      final stop = Completer<void>();
+      final hosted = runGalley(
+        ['host', '--port', '0', '--data', data, '--web', canvas()],
+        GalleyContext(
+          out: out,
+          err: err,
+          untilStopped: () => stop.future,
+          environment: {
+            ...Platform.environment,
+            'GALLEY_CACHE': cache.root,
+            'GALLEY_OWNERS': ownerEmail,
+            'GALLEY_ACCESS_TEAM': issuer,
+            'GALLEY_ACCESS_AUD': audience,
+            'GALLEY_URL': 'https://galley.example.com',
+          },
+        ),
+      );
+      addTearDown(() async {
+        if (!stop.isCompleted) stop.complete();
+        await hosted;
+      });
+      final at = RegExp(r'Hosting .* at (\S+)  ');
+      final deadline = DateTime.now().add(const Duration(minutes: 2));
+      while (at.firstMatch('$out') == null) {
+        expect(DateTime.now().isBefore(deadline), isTrue, reason: 'not started: $out $err');
+        final code = await Future.any([
+          hosted.then<int?>((c) => c),
+          Future<int?>.delayed(const Duration(milliseconds: 100)),
+        ]);
+        expect(code, isNull, reason: 'it stopped: $err');
+      }
+      final url = Uri.parse(at.firstMatch('$out')![1]!);
+      expect('$out', contains('Reviewers sign in through Cloudflare Access ($issuer)'));
+
+      final bare = await http.get(url.resolve('/version'));
+      expect(bare.statusCode, 403, reason: bare.body);
+      expect(bare.body, contains('access_required'));
+      final through = await http.get(url.resolve('/version'), headers: edge(ownerEmail));
+      expect(through.statusCode, 200, reason: through.body);
+      expect(through.headers['access-control-allow-origin'], 'https://galley.example.com');
+      final signedIn = await http.post(
+        url.resolve('/access'),
+        headers: {'content-type': 'application/json', ...edge(ownerEmail)},
+      );
+      expect(signedIn.statusCode, 200, reason: signedIn.body);
+      expect(Directory('$data/otp').listSync(), isEmpty, reason: 'no code was written');
+
+      stop.complete();
+      expect(await hosted, 0, reason: '$err');
     });
   });
 
