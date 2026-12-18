@@ -217,6 +217,11 @@ and the `[env]` lines for it. Fly is not needed: a Cloudflare Tunnel to any mach
    zonai still mails each code, but to the front door's own catcher on loopback
    (`GALLEY_ACCESS_MAIL_PORT`, 8025), which keeps no mail. `galley host` with
    `GALLEY_ACCESS_TEAM` set picks a free port for it.
+
+   `galley host` reads these from the environment it is run in, as a hosted server does
+   (0.8.2 or later). Export `GALLEY_URL` as the address reviewers open, too: without it,
+   `galley host` names its own loopback address, and a browser at the tunnel's address is not
+   the origin it grants. Point the tunnel at the port `galley host` prints.
 3. **Invite people as before.** Access decides who reaches the server. Invites, grants and
    `GALLEY_OWNERS` still decide who may sign up to a galley (step 4). Someone Access lets in but
    nobody invited is told so.

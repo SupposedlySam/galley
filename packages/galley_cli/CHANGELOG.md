@@ -4,6 +4,19 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.8.2
+
+- Changed: `galley serve` serves the canvas built in 0.8.2.
+- Fixed: `galley host` serves behind Cloudflare Access. It now passes the operator's settings
+  from its environment (`GALLEY_ACCESS_TEAM`, `GALLEY_ACCESS_AUD`, `GALLEY_PROXY_HEADER` and the
+  rest) to the server it starts, which decides Access or mail from exactly what its programs
+  run with. Before, a `GALLEY_ACCESS_TEAM` exported in the shell made the front door refuse to
+  start (issue #11).
+- Fixed: `galley host` keeps a `GALLEY_URL` that is set, rather than replacing it with its
+  loopback address.
+- Changed: `galley host` says how reviewers sign in: through Access, by a relay, or by the codes
+  it writes.
+
 ## 0.8.1
 
 - Changed: `galley serve` serves the canvas built in 0.8.1.

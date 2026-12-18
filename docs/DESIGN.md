@@ -3331,3 +3331,15 @@ door (`/auth/confirm` open, `/access` by GET, `/access` answered off Access); in
 (the relay beside Access, half set, a stray port, a port too large, a team with user info, the
 team not read as its origin); the header not added, 404 not read as null, and signing out
 straight back in. Two more (no key, no person) are refused by the compiler: the types say them.
+
+Corrected in 0.8.2 (issue #11): `galley host` could not serve behind Access. `LocalServer`
+decided Access or mail from the settings it was handed (`--owner` alone, from the CLI), while
+zonai and the door also inherited the shell's environment. So `GALLEY_ACCESS_TEAM`, exported as
+this document says, reached the door beside the relay that was set for want of it, and the door
+refused to start. And `GALLEY_URL` was always replaced by the door's loopback address, so the
+origin it granted was not the one reviewers open. Now `galley host` passes its environment, and
+`LocalServer` decides from the very map the two run with, inheriting nothing beside it; a
+`GALLEY_URL` that is given is kept. The tests above missed it because they handed `LocalServer`
+the settings directly, which is not how the command reaches it. `host_test.dart` now runs the
+command with Access's settings in its environment. Mutations caught: deciding from the given
+settings alone, `GALLEY_URL` replaced by loopback, and the command not passing its environment.
