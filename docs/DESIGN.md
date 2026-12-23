@@ -3081,6 +3081,27 @@ every boundary, took six rounds, mostly writing fakes the app did not have.
   are read from the test's binding (`FrameTree`). Revisit it with a reviewer's question that a
   widget-test frame cannot answer even with the shell mounted, such as emoji or a platform view.
 
+Corrected 2026-12-23: a test can draw colour emoji. An adopting app, whose chat is full of
+them, loaded the machine's emoji font in a test, and text naming it as a fallback drew in
+colour. So the question above did not need the running app.
+
+- **Galley loads the machine's emoji font** (`GalleyFonts`): `Apple Color Emoji` on macOS and
+  `Noto Color Emoji` on Linux, each under its own name. It is never bundled: Apple's may not be
+  redistributed, and Noto would add 10 MB to every adopting app.
+- **The app names it, in its theme.** Measured on Flutter 3.50.0: the test engine draws an emoji
+  only from a font the text's own style names. Loading the font is not enough, nor is adding it
+  to the app's own family, and a `DefaultTextStyle` around the app does not reach a style with
+  `inherit: false`. Rejected: Galley rewriting each paragraph's text before the capture, since
+  the app's next build puts its own back, and the frame would no longer be what the app asked
+  for. Naming the family changes nothing on a device.
+- **An emoji drawn as a box is a finding** (`emoji-font`), saying what to name, or that the
+  machine has no emoji font. Which fonts have emoji is asked of their pixels, not their names,
+  since an app may ship its own.
+- Not done: emoji in a text field being edited, which no font finding reads. Not tried on Linux.
+- Tested in `fonts_test.dart`, each finding against whether the frame has colour. Mutations
+  caught: how a child span inherits its fonts (4), which fonts have emoji (2), what counts as an
+  emoji (2), the font not loaded, where fonts are looked for (3), and the advice.
+
 ## D46 · Taking a frame down gives teardown a bounded time to finish (2026-12-09)
 
 An adopting app's audio controller cancels its 16 ms position ticker one tick after `dispose`.

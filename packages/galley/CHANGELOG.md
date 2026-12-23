@@ -4,6 +4,14 @@ All notable changes to this package. It follows [semantic versioning](https://se
 1.0, a minor version is a breaking change, and every other release, new features included, is a
 patch (DESIGN D8).
 
+## 0.8.3
+
+- Added: colour emoji (DESIGN D45). Galley loads the machine's emoji font, `Apple Color Emoji`
+  on macOS or `Noto Color Emoji` on Linux, and draws emoji from it wherever the app's style
+  names it in `fontFamilyFallback`, as in its theme. Frames of an app that already names one
+  change.
+- Added: emoji drawn as boxes are an `emoji-font` finding on their frame, saying what to name.
+
 ## 0.8.2
 
 - No change.

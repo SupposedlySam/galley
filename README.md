@@ -8,12 +8,12 @@ the answers. Rounds stack, and nothing is erased.
 frame inside the app's own `flutter test`, on the fakes its host gives it, never a real backend.
 So a frame shows what the host mounts: a widget alone on a plain background if that is all it
 mounts, the real screen if it mounts the app's shell. It shows the fakes' data, not a user's.
-Some things a test cannot draw: colour emoji (there is no emoji font, so they come out as
-boxes), platform views and native video. Network images are placeholders. A frame says what it
-had to fake ([below](#what-a-round-contains)). To review a feature as it sits in the app, see
+Some things a test cannot draw: platform views and native video. Emoji are boxes until the app's
+theme names an emoji font. Network images are placeholders. A frame says what it had to fake
+([below](#what-a-round-contains)). For emoji, and to review a feature as it sits in the app, see
 [Showing a feature inside the app](#showing-a-feature-inside-the-app).
 
-**Status: 0.8.2, the local loop, its canvas, and a server on zonai.** Galley renders and records a round of
+**Status: 0.8.3, the local loop, its canvas, and a server on zonai.** Galley renders and records a round of
 frames from inside an app's own `flutter test`, and `galley_cli` keeps rounds and marks in a local
 galley: pack, mark, pull, answer, verify, with every mark carried into the next round. `galley
 serve` serves that galley on this machine, with the canvas, where its owner marks the round in a
@@ -41,7 +41,7 @@ dev_dependencies:
     git:
       url: https://github.com/SupposedlySam/galley
       path: packages/galley
-      ref: v0.8.2
+      ref: v0.8.3
 ```
 
 Write one host in `test/`. It is the app's only Galley code:
@@ -138,8 +138,19 @@ an app tested only one widget at a time often lacks some of them, and they are m
   frame down before its test ends and gives teardown 200 ms of fake time to finish (D46), so a
   cancel on the next tick is fine; a timer never cancelled fails the test, as `flutter test`
   fails any test that leaves one pending.
-- **What the test cannot draw** (emoji, platform views, native video) is missing in every
-  frame, however the app is mounted. Judge those on a device.
+- **Emoji** are drawn in colour once the app's styles name an emoji font, which a test, unlike a
+  device, never falls back to by itself. Name both in the theme; on a device it changes nothing:
+
+  ```dart
+  ThemeData(fontFamilyFallback: const ['Apple Color Emoji', 'Noto Color Emoji'])
+  ```
+
+  Galley loads whichever is installed on the machine that packs: Apple's on macOS, Noto on Linux
+  (Debian's `fonts-noto-color-emoji`). A style that does not inherit the theme's, or a span that
+  names its own `fontFamily`, needs the fallback too. Emoji still drawn as boxes are a finding on
+  their frame. Pack on one kind of machine, or every frame with emoji differs between rounds.
+- **What the test cannot draw** (platform views, native video) is missing in every frame,
+  however the app is mounted. Judge those on a device.
 
 ## Running rounds: `galley_cli`
 
@@ -152,7 +163,7 @@ dev_dependencies:
     git:
       url: https://github.com/SupposedlySam/galley
       path: packages/galley_cli
-      ref: v0.8.2
+      ref: v0.8.3
 ```
 
 Add `.galley/` to `.gitignore`. Otherwise the earlier rounds make every later round look as if

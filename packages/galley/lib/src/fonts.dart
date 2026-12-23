@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:galley_core/galley_core.dart';
@@ -16,14 +18,63 @@ import 'package:galley_core/galley_core.dart';
 /// the frame asked for and that was not loaded, as a finding on the card. Text that names no
 /// family at all also gets one: on a device it is drawn in the platform's font, here in the
 /// test font.
+///
+/// **Emoji (DESIGN D45).** A device falls back to its emoji font for text that names none. The
+/// test engine falls back to nothing, so the machine's emoji font is loaded under its own name
+/// ([emojiFamilies]), and a style draws from it only by naming it in `fontFamilyFallback`. That
+/// is the app's to do, in its theme: naming it changes nothing on a device, which draws from
+/// that font anyway, or does not have it. Emoji whose style names no font that has them is a
+/// finding.
 final class GalleyFonts {
-  GalleyFonts._(this.loaded, this.notes);
+  GalleyFonts._(this.loaded, this.notes, this._drawEmoji);
 
   /// The test engine's own font. Text drawn in it is boxes.
   static const testFont = 'FlutterTest';
 
-  /// Loads every family. Call once, from `setUpAll`.
-  static Future<GalleyFonts> load() async {
+  /// The emoji fonts looked for on the machine, by the family each is loaded under: its own
+  /// name, so that a style naming it means the same font on a device that has it.
+  static const emojiFamilies = ['Apple Color Emoji', 'Noto Color Emoji'];
+
+  /// Where fonts are installed: macOS's, then the usual places on Linux.
+  static List<String> get fontDirectories => [
+    '/System/Library/Fonts',
+    '/usr/share/fonts',
+    '/usr/local/share/fonts',
+    if (Platform.environment['HOME'] case final home?) ...[
+      '$home/.local/share/fonts',
+      '$home/.fonts',
+    ],
+  ];
+
+  /// The machine's emoji fonts under [directories], by family: `Apple Color Emoji.ttc` and
+  /// `NotoColorEmoji.ttf`, each the first found. A directory that is absent or cannot be read
+  /// holds none.
+  ///
+  /// Read from the machine and never bundled: Apple's may not be redistributed, and a bundled
+  /// Noto would add its 10 MB to every app that adopts Galley.
+  static Map<String, File> emojiFontsIn(List<String> directories) {
+    const files = {
+      'Apple Color Emoji.ttc': 'Apple Color Emoji',
+      'NotoColorEmoji.ttf': 'Noto Color Emoji',
+    };
+    final found = <String, File>{};
+    for (final directory in directories) {
+      try {
+        for (final file in Directory(directory).listSync(recursive: true).whereType<File>()) {
+          if (files[file.uri.pathSegments.last] case final family?) {
+            found.putIfAbsent(family, () => file);
+          }
+        }
+      } on FileSystemException {
+        continue;
+      }
+    }
+    return found;
+  }
+
+  /// Loads every family, and the emoji fonts under [emojiFrom] ([fontDirectories] unless
+  /// given). Call once, from `setUpAll`.
+  static Future<GalleyFonts> load({List<String>? emojiFrom}) async {
     final loaded = <String>{};
     final notes = <String>[];
     final manifest = await _manifest();
@@ -58,8 +109,57 @@ final class GalleyFonts {
         'Roboto was not loaded: FLUTTER_ROOT is ${root == null ? 'unset' : 'without material_fonts'}',
       );
     }
-    return GalleyFonts._(Set.unmodifiable(loaded), List.unmodifiable(notes));
+
+    final emoji = emojiFontsIn(emojiFrom ?? fontDirectories);
+    for (final MapEntry(key: family, value: file) in emoji.entries) {
+      final loader = FontLoader(family)
+        ..addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())));
+      await loader.load();
+      loaded.add(family);
+    }
+    if (emoji.isEmpty) {
+      notes.add('no emoji font is installed: looked for ${emojiFamilies.join(' and ')}');
+    }
+    return GalleyFonts._(Set.unmodifiable(loaded), List.unmodifiable(notes), {
+      for (final family in loaded)
+        if (await _drawsEmoji(family)) family,
+    });
   }
+
+  /// Whether [family] has emoji: it draws one otherwise than it draws U+10FFFF, which is no
+  /// character, so no font has it. Asked of the pixels and not of the name, since an app may
+  /// ship an emoji font under any.
+  static Future<bool> _drawsEmoji(String family) async {
+    Future<ByteData> draw(String text) async {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(fontFamily: family, fontSize: 20),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final recorder = ui.PictureRecorder();
+      painter.paint(Canvas(recorder), Offset.zero);
+      painter.dispose();
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(40, 40);
+      picture.dispose();
+      final bytes = (await image.toByteData())!;
+      image.dispose();
+      return bytes;
+    }
+
+    return !listEquals(
+      Uint8List.sublistView(await draw('\u{1F600}')),
+      Uint8List.sublistView(await draw('\u{10FFFF}')),
+    );
+  }
+
+  /// Text a device draws from its emoji font: a character shown as an emoji by default, or one
+  /// asked to be by U+FE0F. A digit or `©` alone is text.
+  // The lint does not know Emoji_Presentation; the engine does, and fonts_test matches by it.
+  // ignore: valid_regexps
+  static final _emoji = RegExp(r'\p{Emoji_Presentation}|\p{Emoji}\u{FE0F}', unicode: true);
 
   /// The families that were loaded.
   final Set<String> loaded;
@@ -67,13 +167,28 @@ final class GalleyFonts {
   /// What could not be loaded, and why.
   final List<String> notes;
 
+  /// Those of [loaded] that have emoji.
+  final Set<String> _drawEmoji;
+
   /// One finding for each family the text under [root] asked for and did not get.
   List<Finding> missingIn(RenderObject root) {
     final missing = <String, int>{};
     var unnamed = 0;
+    var boxedEmoji = 0;
 
-    void span(InlineSpan s, String? inherited) {
-      final family = s.style?.fontFamily ?? inherited;
+    // [fonts] is what the engine draws a span from: its family, then its fallbacks. A span that
+    // names a family replaces its parent's fallbacks too, even when it names none of its own
+    // (measured 2026-12-23: emoji in such a child is a box under a parent that draws it).
+    void span(InlineSpan s, String? inherited, List<String> fonts) {
+      final style = s.style;
+      final family = style?.fontFamily ?? inherited;
+      final fallback = style?.fontFamilyFallback ?? const [];
+      if (style?.fontFamily != null || fallback.isNotEmpty) {
+        fonts = [?style?.fontFamily, ...fallback];
+      }
+      if (s is TextSpan && _emoji.hasMatch(s.text ?? '') && !fonts.any(_drawEmoji.contains)) {
+        boxedEmoji++;
+      }
       if (s is TextSpan && (s.text?.trim().isNotEmpty ?? false)) {
         if (family == null) {
           unnamed++;
@@ -82,13 +197,13 @@ final class GalleyFonts {
         }
       }
       s.visitDirectChildren((child) {
-        span(child, family);
+        span(child, family, fonts);
         return true;
       });
     }
 
     void visit(RenderObject r) {
-      if (r is RenderParagraph) span(r.text, null);
+      if (r is RenderParagraph) span(r.text, null, const []);
       r.visitChildren(visit);
     }
 
@@ -108,7 +223,21 @@ final class GalleyFonts {
               '$unnamed text span(s) name no font family. A device draws them in its own font; '
               'this frame draws them in the test font',
         ),
+      if (boxedEmoji > 0)
+        Finding(
+          kind: 'emoji-font',
+          message:
+              '$boxedEmoji text span(s) have emoji and name no font that has them, so they are '
+              'drawn as boxes; a device draws them. ${_emojiRemedy()}',
+        ),
     ];
+  }
+
+  String _emojiRemedy() {
+    final here = emojiFamilies.where(loaded.contains);
+    return here.isEmpty
+        ? 'No emoji font is installed on the machine that rendered this'
+        : 'Name "${here.join('", "')}" in their fontFamilyFallback, as in ThemeData\'s';
   }
 
   static Future<List<({String family, List<String> assets})>> _manifest() async {

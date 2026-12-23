@@ -56,6 +56,10 @@ Paths are under the SDK's `packages/`. Galley supports Flutter 3.47.4 (Dart 3.13
   `flutter_tools/lib/src/test/flutter_tester_device.dart:118`). Real glyphs need `FontLoader`.
   Roboto is not in an app's `FontManifest.json`; the SDK keeps it in
   `bin/cache/artifacts/material_fonts/Roboto-*.ttf`.
+- The test engine falls back to no font of the machine's: an emoji is a box unless its own style
+  names a loaded font that has it. A child span that names a `fontFamily` drops its parent's
+  `fontFamilyFallback`; one that names only an empty fallback keeps it (measured 2026-12-23 on
+  3.50.0, `packages/galley/test/fonts_test.dart`).
 - A `Text` with no `Material` ancestor gets the fallback error style, in `monospace`. Two
   different strings in it rendered pixel-identical in the test font (measured 2026-11-25), so a
   pixel check alone cannot tell them apart.
