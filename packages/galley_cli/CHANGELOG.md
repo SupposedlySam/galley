@@ -6,7 +6,7 @@ patch (DESIGN D8).
 
 ## 0.8.2
 
-- Changed: `galley serve` serves the canvas built in 0.8.2.
+- Unchanged: `galley serve` serves the canvas built in 0.8.1.
 - Fixed: `galley host` serves behind Cloudflare Access. It now passes the operator's settings
   from its environment (`GALLEY_ACCESS_TEAM`, `GALLEY_ACCESS_AUD`, `GALLEY_PROXY_HEADER` and the
   rest) to the server it starts, which decides Access or mail from exactly what its programs
